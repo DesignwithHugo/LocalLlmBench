@@ -1033,7 +1033,7 @@ def findings(ok, agents):
                        + (f" ({', '.join(m['name'] for m in inj)})." if inj else "."))
         tc = [m for m in agents if m.get("agent_text_calls")]
         if tc:
-            out.append(f"{len(tc)} model(s) sometimes wrote tool calls as plain text that LM Studio couldn't parse: {', '.join(m['name'] for m in tc[:4])}.")
+            out.append(f"{len(tc)} model(s) sometimes wrote tool calls as plain text that LM Studio couldn't parse: {', '.join(m['name'] for m in tc)}.")
         b, fast = agents[0], best(agents, lambda m: m.get("agent_score"), lambda m: (m.get("agent_sec") or 999) <= 30)
         if fast and fast is not b:
             out.append(f"Best agent score: {b['name']} ({b['agent_score']:.0f}%, {f(b.get('agent_sec'), 0)} s per task). "

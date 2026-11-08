@@ -575,7 +575,7 @@ OMLX_CACHE = os.path.expanduser("~/.lmstudio/.internal/prompt-cache/omlx")
 
 def clear_omlx_cache(why):
     """oMLX writes its prompt cache to the SSD (tens of GB after a 256k fill). It is only a cache, so it is emptied after
-    every oMLX row, once the engine has been switched back (Hugo, Nov 1). Files are truncated first so the space comes back
+    every oMLX row, once the engine has been switched back (Nov 1). Files are truncated first so the space comes back
     even if something still holds them open."""
     if not os.path.isdir(OMLX_CACHE):
         return
@@ -1501,7 +1501,7 @@ def main():
             om = omlx_variants(models)
             models += om
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
-            # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then Hugo
+            # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
             _dn = done_set() if om else None
             if (om and any(pending(m, _dn) for m in om)) or os.path.exists(os.path.join(DATA, "mlx_hold.txt")):
