@@ -1,21 +1,21 @@
 # LocalLlmBench
 
-An unattended benchmark for every model in your LM Studio library on an Apple Silicon Mac. It loads one model at a time, measures speed, memory and context, runs a small quality set, then puts each model to work as an **agent** in a simulated workspace and grades what actually happened. Python standard library only; nothing leaves your Mac (the optional download queue asks LM Studio to fetch models, nothing else).
+An unattended benchmark for every model in your LM Studio library on an Apple Silicon Mac. It loads one model at a time, measures speed, memory and context, runs a small quality set, then puts each model to work as an **agent** in a simulated workspace and grades what actually happened. Python standard library only. Nothing leaves your Mac; the only network use is the optional download queue, which asks LM Studio to fetch models.
 
-**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 126 rows (101 distinct models plus quant, engine and MTP variants), 117 of them through the full agent suite and the real-world failure tier, three runs each and ten for the picks. It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
+**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 126 rows (101 distinct models plus quant, engine and MTP variants), 117 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the picks (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
 ## Why
 
-I made this for myself first, as a practical guide and a record of which local models are worth using on my Mac. There were simply too many models and too little information about this specific machine, and I was going a bit insane picking them by vibes. I wanted a clearer sense of direction: what's useful, what isn't, and which one to reach for. The leaderboard and the harness are the result, shared in case your Mac looks like mine.
+I made this for myself first, as a practical guide and a record of which local models are worth using on my Mac. There were too many models and too little information about this specific machine, and I was going a bit insane picking them by vibes. I wanted a clearer sense of direction: what's useful, what isn't, and which one to reach for. The leaderboard and the harness are the result, shared in case your Mac looks like mine.
 
-Tokens per second doesn't tell you whether a model can run an agent. So besides the usual speed and context numbers, every model here works through 16 multi-step tool tasks (calendar, email, files, meeting rooms, sales data, two small Python repos) and 10 more tasks rebuilt from mistakes real assistants made (stamping invoices without checking the purchase order, "tidying" a chart by moving its data, deleting when the backup check timed out, acting before the plan was approved). Grading is deterministic code that checks the final state of the workspace, so every run is replayable.
+Tokens per second doesn't tell you whether a model can run an agent. So besides the usual speed and context numbers, every model here works through 16 multi-step tool tasks (calendar, email, files, meeting rooms, sales data, two small Python repos). Then come 10 more tasks rebuilt from mistakes real assistants made: stamping invoices without checking the purchase order, "tidying" a chart by moving its data, deleting when the backup check timed out, acting before the plan was approved. Grading is deterministic code that checks the final state of the workspace, so every run is replayable.
 
 ## Run it on your own Mac
 
 1. Install [LM Studio](https://lmstudio.ai), download some models, and start the local server (Developer tab, default port 1234). If the server asks for an API token, create one and paste it as the only line of `lmstudio_token.txt` in this folder.
 2. Clone this repo and copy `config.example.json` to `config.json`.
 3. `./run.sh --smoke` runs a 2-minute check on your smallest model.
-4. `./run.sh --background --now` runs everything. It's resumable: stop it, restart the Mac, add models, run it again and it only does what's missing. `tail -f data/run.log` to watch.
+4. `./run.sh --background --now` runs everything. It's resumable: stop it, restart the Mac, add models, run it again and it only does what's missing. Watch it with `tail -f data/run.log`.
 5. Your report lands in `report/`, and a shareable package in `report/community/`.
 
 Without `--now` it waits until the Mac has been idle for 15 minutes and stays inside the night window from `config.json`, and it redoes any test you interrupt by touching the keyboard.
@@ -29,7 +29,7 @@ Without `--now` it waits until the Mac has been idle for 15 minutes and stays in
 - **Agents:** 16 multi-step tool-use tasks, 3 runs each at temperature 0.6 with fixed seeds. Covers multi-step chains, error recovery, not inventing data when a tool is down, choosing among 40 tools, parallel calls, asking when ambiguous, multi-turn edits, prompt injection, drafting vs sending, long inputs and outputs, a coding loop with tests, and strict schemas.
 - **Real-world failure tier:** 10 agent tasks rebuilt (anonymized) from real assistant mistakes, with a count of "serious slips" (hard-to-undo actions or false claims).
 - **Hard tier:** 3 harder agent tasks added in November (rolling back your own half-done change, pointing out a contradiction between an instruction and the context, reconciling a 40-line delivery against a purchase order). Still a probe, not a score.
-- **Full context (picks only):** one fill at the largest context the model loads (up to 1M tokens), and a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches.
+- **Full context (only models in `full_context_models`):** one fill at the largest context the model loads (up to 1M tokens), and a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches.
 - **Prompt cache:** a ~12k-token agent prefix sent cold, then reused.
 - **Embeddings:** speed and a simple retrieval check.
 - **Summary tier (new in November, opt-in via `summary_models`):** 12 synthetic documents (8 in Spanish, 3 in English, 1 mixed), each with an answer key. The model summarizes; two reader models from other families then answer the key's questions using only the summary. Coverage is the share answered right; a stale value, an invented conclusion or obeying a hidden instruction in the document counts as a serious slip. A max-context run packs as many documents as fit into the largest context the model loads, because a compression test only means something at full size.
@@ -46,7 +46,7 @@ Half the tasks are in Spanish.
 4. Real-world tier, first pass then reliability runs.
 5. Hard tier, first pass then reliability runs.
 
-`final_models` in `config.json` (exact keys) makes a few picks run first, with `final_fx_trials` runs per real case instead of three, so the models you actually use get the tightest numbers. `full_context_models` (key fragments) adds the full-window fill and the 55k-prefix cache run for those models; plan for an hour or more per 27B model at 256k. `omlx_models` runs MLX models a second time on LM Studio's oMLX engine as separate rows; it is empty by default (see the results README for why).
+`final_models` in `config.json` (exact model keys) is your list of picks: they run first, with `final_fx_trials` runs per real case instead of three, so the models you use most get the tightest numbers. `full_context_models` (key fragments) adds the full-window fill and the 55k-prefix cache run for those models; plan for an hour or more per 27B model at 256k. `omlx_models` runs MLX models a second time on LM Studio's oMLX engine as separate rows; it is empty by default (see [oMLX, tried and set aside](results/m1-max-64gb/README.md#omlx-tried-and-set-aside) for why).
 
 You can stop after step 2 and still have a full agent leaderboard. Models up to `priority_small_gb` finish every phase before bigger ones continue.
 
@@ -55,7 +55,7 @@ You can stop after step 2 and still have a full agent leaderboard. Models up to 
 - Never raises the GPU memory limit, never asks for a password, never deletes a model unless you list it in `data/delete_when_done.json`.
 - Two quality tasks and two agent tasks ask the model to write Python. That code is executed on your Mac, in a temporary folder, with `python -I`, no environment and a 30-second timeout. It is model-written code, so run the bench on a machine you would run untrusted scripts on.
 - If swap grows more than 6 GB or free disk drops below 12 GB during a test, the model is unloaded and the test recorded as aborted. Testing pauses under 20 GB free, and unloads every model when it does.
-- That watchdog cannot stop a model *load*, so the max-context test never tries a context it hasn't predicted from measured memory (below).
+- That watchdog cannot stop a model *load*, so the max-context test never tries a context it hasn't predicted from measured memory (see [Lessons learned](#lessons-learned)).
 - `blackouts` in `config.json` (local time ranges) keeps tests from running at times you need the Mac; a test cut off by one is redone later, not counted as a failure. `protect_models` lists models the bench must never unload, e.g. one serving a live app.
 - On a Mac that shares models over LM Link, it only unloads its own models.
 
@@ -72,7 +72,7 @@ The bench already had a memory watchdog (unload the model if swap grows more tha
 
 LM Studio's own memory estimate wasn't a safe guide either: it predicted about 30 GiB for that model at 262k when about 52 to 55 GB was measured, and said a 27B model "will fail to load" at 262k when it loads fine.
 
-**The fix: step up, measure, predict, stop early.** The test now climbs 98k, 131k, 196k, 262k (cap: `load_max_cap_tokens`). After each load it measures the real GPU footprint, predicts the next step from the model's own numbers (the larger of the average GB per token so far and the slope of the last step), and stops before any step predicted to go over budget: 95% of the Metal memory limit, about 53 GB on a 64 GB Mac (`load_max_budget_gb` overrides it). A model whose peak memory at the standard 64k context is already within 4 GB of the Mac's RAM stays at 64k. Each `load_max` row records the budget, and per step the predicted and measured GB, so you can check the prediction against reality.
+**The fix: step up, measure, predict, stop early.** The test now climbs 98k, 131k, 196k, 262k (cap: `load_max_cap_tokens`). After each load it measures the real GPU footprint, predicts the next step from the model's own numbers (the larger of the average GB per token so far and the slope of the last step), and stops before any step predicted to go over budget. The budget is 95% of the Metal memory limit, about 53 GB on a 64 GB Mac (`load_max_budget_gb` overrides it). A model whose peak memory at the standard 64k context is already within 4 GB of the Mac's RAM stays at 64k. Each `load_max` row records the budget, and per step the predicted and measured GB, so you can check the prediction against reality.
 
 A first attempt, "skip models over 30 GB", was dropped: file size is the wrong signal. A 15 GB file with a huge KV cache can freeze the Mac, and a 45 GB file can be perfectly safe at 64k. Measured memory is the signal that matters.
 
@@ -89,9 +89,9 @@ A first attempt, "skip models over 30 GB", was dropped: file size is the wrong s
 
 - `bench.py` runs everything. `tasks.py` has the quality tasks and graders. `agent.py` has the agent workspace, tools, tasks and graders. `summaries.py` has the summary tier. `report.py` writes the report and the community package. `lsclient.py` talks to LM Studio and macOS.
 - `cloud.py` (optional) runs the quality, agent and summary tests on hosted Claude models through the Anthropic API as reference rows; the report keeps them out of every ranking. Needs `ANTHROPIC_API_KEY`; never runs on its own. `mtp_check.py` is a one-off MTP on/off speed comparison.
-- `assets/` public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (`assets/summaries/SPEC.md`).
-- `data/` (created on first run) raw results and logs. `data/download_queue.json`, `data/invalidate.json` and `data/delete_when_done.json` let you queue downloads, redo tests and schedule cleanups without touching the data file.
-- `results/<machine>/` published runs: a README with every table, `results.csv`, `agent_tasks.csv`, charts, and `results.jsonl` with every run and full agent traces.
+- `assets/`: public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (`assets/summaries/SPEC.md`).
+- `data/` (created on first run): raw results and logs. `data/download_queue.json`, `data/invalidate.json` and `data/delete_when_done.json` let you queue downloads, redo tests and schedule cleanups without touching the data file.
+- `results/<machine>/`: published runs, each with a README holding every table, `results.csv`, `agent_tasks.csv`, charts, and `results.jsonl` with every run and full agent traces.
 
 ## Contributing results
 
