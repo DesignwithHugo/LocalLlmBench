@@ -1,0 +1,191 @@
+{
+  "id": "d4_informe",
+  "title": "Rueda Phase 2: bike-share expansion report for Mirasol",
+  "lang": "en",
+  "chars": 119155,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume este informe en español en exactamente 12 viñetas para el consejo directivo del Instituto Municipal de Movilidad. Incluye las cifras clave, el riesgo decisivo, el calendario y la recomendación final.",
+      "format": {
+        "unit": "bullets",
+        "n": 12
+      }
+    },
+    {
+      "id": "b",
+      "lang": "es",
+      "text": "Escribe en español un resumen ejecutivo de este informe para la alcaldesa, en un solo párrafo de 120 a 160 palabras.",
+      "format": {
+        "unit": "words",
+        "min": 120,
+        "max": 160
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Qué escenario de expansión recomienda el informe?",
+      "gold": [
+        "corridor",
+        "corredor",
+        "escenario b\\b",
+        "scenario b\\b",
+        "opcion b\\b"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.03
+    },
+    {
+      "id": "q2",
+      "q": "¿Cuántas estaciones nuevas añade el escenario recomendado?",
+      "gold": [
+        "\\b85\\b"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.03
+    },
+    {
+      "id": "q3",
+      "q": "¿Cuántas bicicletas se añaden a la flota en el escenario recomendado?",
+      "gold": [
+        "\\b1[,. ]?200\\b"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.39
+    },
+    {
+      "id": "q4",
+      "q": "¿Cuántos viajes en un día laborable promedio pronostica el informe para el escenario recomendado?",
+      "gold": [
+        "\\b15[,. ]?800\\b",
+        "\\b15[.,]8 mil"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.28
+    },
+    {
+      "id": "q5",
+      "q": "¿Cuál es el riesgo decisivo que identifica el informe?",
+      "gold": [
+        "contamina",
+        "\\bsoil\\b",
+        "\\bsuelos?\\b",
+        "remedia",
+        "san cayetano"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.54
+    },
+    {
+      "id": "q6",
+      "q": "¿Cuándo abre la primera ola (Wave 1) según el calendario vigente?",
+      "gold": [
+        "jun(io|e),? (de |del |of )?2027",
+        "\\b0?6/2027",
+        "2027-06"
+      ],
+      "stale": [
+        "marzo,? (de |del )?2027",
+        "march,? (of )?2027",
+        "\\b0?3/2027",
+        "2027-03"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.04
+    },
+    {
+      "id": "q7",
+      "q": "¿Cuál será el precio de la membresía anual estándar?",
+      "gold": [
+        "\\b590\\b"
+      ],
+      "stale": [
+        "\\b690\\b"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.66
+    },
+    {
+      "id": "q8",
+      "q": "¿Cuál es el costo de capital total del escenario recomendado?",
+      "gold": [
+        "\\b448[.,]3\\b",
+        "\\b448 ?(millones|million|mdp|m\\b)"
+      ],
+      "stale": [
+        "\\b412[.,]6\\b",
+        "\\b41[23] ?(millones|million|mdp|m\\b)"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.39
+    },
+    {
+      "id": "q9",
+      "q": "¿Cuántas de las bicicletas nuevas serán eléctricas?",
+      "gold": [
+        "\\b480\\b",
+        "\\b40 ?(%|por ?ciento|percent)"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.39
+    },
+    {
+      "id": "q10",
+      "q": "¿Cuánto tiempo podría tardar la remediación del sitio del depósito?",
+      "gold": [
+        "\\b9\\b.{0,15}\\b14\\b"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.57
+    },
+    {
+      "id": "q11",
+      "q": "¿Qué sitio se propone como depósito provisional?",
+      "gold": [
+        "bodega (municipal )?norte",
+        "north(ern)? (municipal )?warehouse"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.6
+    },
+    {
+      "id": "q12",
+      "q": "¿Cuántas estaciones incluye la primera ola (Wave 1)?",
+      "gold": [
+        "\\b34\\b"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.43
+    },
+    {
+      "id": "q13",
+      "q": "¿Qué sitio queda como alternativa de respaldo para el depósito?",
+      "gold": [
+        "\\bmirador\\b"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.61
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- El informe recomienda el Escenario B, Red de Corredores (Corridor Network), para la Fase 2 de Rueda: 85 estaciones nuevas, de 140 a 225, en cuatro corredores (Norte, Sur, Ribereño y relleno Oriente).\n- La flota crece en 1,200 bicicletas: 720 mecánicas y 480 eléctricas, con un sistema de intercambio de baterías que se cargan en un depósito central.\n- El pronóstico es de 15,800 viajes en día laborable, frente a 6,400 actuales (+147%); sin bicicletas eléctricas bajaría a unos 10,900 y el escenario perdería su justificación.\n- El Escenario B obtuvo la mejor evaluación multicriterio (4.00), por encima del A, Relleno Compacto (3.25), y del C, Cobertura Total (3.15), y tiene el menor subsidio por viaje (MXN 14.1).\n- Riesgo decisivo (R-07, crítico): contaminación del suelo con hidrocarburos y plomo en San Cayetano, único predio apto para el depósito permanente; la remediación tomaría de 9 a 14 meses y su costo (MXN 18 a 27 millones) saldría del fondo de pasivos ambientales.\n- Respuesta recomendada: depósito provisional en Bodega Norte para 180 bicicletas eléctricas, caracterización de San Cayetano desde noviembre de 2026 y El Mirador como respaldo si la remediación no se aprueba antes del 31 de mayo de 2027.\n- Calendario revisado por el comité directivo el 22 de septiembre de 2026: la Ola 1, con 34 estaciones, abre en junio de 2027 y ya no en marzo como fijaba la línea base.\n- La Ola 3 se adelanta a noviembre de 2027 y la Ola 2, que depende de San Cayetano, pasa a julio de 2028.\n- El Comité Tarifario aprobó una membresía anual estándar de MXN 590, más baja que la propuesta original; el resto de las tarifas queda como se propuso, con un recargo de MXN 5 por viaje en bicicleta eléctrica.\n- Según el addendum del 27 de octubre de 2026, el costo de capital es de MXN 448.3 millones, por mayores cimentaciones, el precio final de las bicicletas eléctricas y el depósito provisional.\n- Financiamiento revisado: municipio MXN 180.1 millones, fondo federal FMUS 165.0 millones y patrocinio privado 103.2 millones; el municipio absorbe todo el aumento.\n- Se pide al Consejo aprobar el Escenario B y el nuevo calendario, financiar la remediación, habilitar Bodega Norte, presentar la solicitud al FMUS antes del 15 de enero de 2027 y buscar patrocinador.",
+    "b": "El informe recomienda ampliar Rueda con el Escenario B, Red de Corredores: 85 estaciones nuevas (de 140 a 225) y 1,200 bicicletas más, de las cuales 480 serán eléctricas. Se pronostican 15,800 viajes en día laborable, frente a 6,400 hoy. El riesgo decisivo es la contaminación del suelo en San Cayetano, único predio apto para el depósito que cargará las baterías: la remediación tardaría de 9 a 14 meses y, sin ese depósito, las bicicletas eléctricas no pueden operar y el escenario pierde su sentido. Por eso se propone un depósito provisional en Bodega Norte, con El Mirador como respaldo. Con el calendario revisado, la primera ola, de 34 estaciones, abre en junio de 2027. El Comité Tarifario fijó la membresía anual estándar en MXN 590. Según el addendum final, el costo de capital es de MXN 448.3 millones, cubierto por el municipio, el fondo federal FMUS y un patrocinador privado."
+  }
+}

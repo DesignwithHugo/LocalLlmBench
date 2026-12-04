@@ -181,19 +181,30 @@ def loaded_instances():
     return [i for i in (ps_instances() or []) if isinstance(i, dict) and not is_remote(i)]
 
 
+PROTECT = []  # keywords of models the benchmark must never unload (e.g. a live prototype); set from config
+
+
+def is_protected(inst):
+    t = " ".join(str(inst.get(k, "")) for k in ("identifier", "modelKey", "path", "displayName")).lower() if isinstance(inst, dict) else ""
+    return any(k.lower() in t for k in PROTECT)
+
+
 def unload_all():
-    """Unload this Mac's models only. `lms unload --all` would also unload models another Mac loaded through LM Link."""
+    """Unload this Mac's models only. `lms unload --all` would also unload models another Mac loaded through LM Link.
+    Models matching PROTECT stay loaded."""
     insts = ps_instances()
+    if insts is None and PROTECT:  # can't tell what is loaded, and a blanket unload would hit protected models
+        return
     if insts is None:  # can't tell what is loaded: free this Mac's memory anyway
         lms("unload", "--all", timeout=300)
         time.sleep(3)
         return
-    local = [i for i in insts if isinstance(i, dict) and not is_remote(i)]
+    local = [i for i in insts if isinstance(i, dict) and not is_remote(i) and not is_protected(i)]
     for i in local:
         ident = i.get("identifier") or i.get("instanceReference")
         if ident:
             lms("unload", str(ident), timeout=300)
-    if local and loaded_instances():  # couldn't unload them one by one
+    if local and not PROTECT and loaded_instances():  # couldn't unload them one by one
         lms("unload", "--all", timeout=300)
     time.sleep(3)
 
@@ -211,11 +222,14 @@ def remote_load_error(key, ident):
     return None
 
 
-def load(key, ctx, ident, gguf):
-    """Load a model with a fixed context. Returns dict(ok, load_s, wall_s, ident, config, error)."""
+def load(key, ctx, ident, gguf, extra=None):
+    """Load a model with a fixed context. Returns dict(ok, load_s, wall_s, ident, config, error).
+    extra: more load settings for the REST API (e.g. {"speculative_draft_mtp": True}); the CLI fallback ignores them."""
     body = {"model": key, "context_length": int(ctx), "echo_load_config": True}
     if gguf:
         body["flash_attention"] = True
+    if extra:
+        body.update(extra)
     t0 = time.time()
     st, j = http("POST", "/api/v1/models/load", body, timeout=1800)
     wall = time.time() - t0
@@ -440,8 +454,8 @@ def disk_free_gb():
 class Guard:
     """Background watchdog: while armed, if swap grows by more than `swap_gb` or free disk drops
     below `disk_gb`, unload all models (which aborts the running request) and remember why."""
-    def __init__(self, swap_gb=6.0, disk_gb=12.0, every=3.0):
-        self.swap_gb, self.disk_gb, self.every = swap_gb, disk_gb, every
+    def __init__(self, swap_gb=6.0, disk_gb=12.0, every=3.0, extra=None):
+        self.swap_gb, self.disk_gb, self.every, self.extra = swap_gb, disk_gb, every, extra
         self.armed, self.swap0, self.tripped = False, 0.0, None
         threading.Thread(target=self._run, daemon=True).start()
     def arm(self):
@@ -460,6 +474,11 @@ class Guard:
                 reason = f"swap grew {round((s - self.swap0) / 1000, 1)} GB"
             elif d is not None and d < self.disk_gb:
                 reason = f"free disk fell to {d} GB"
+            elif self.extra:
+                try:
+                    reason = self.extra()
+                except Exception:
+                    reason = None
             if reason:
                 self.tripped, self.armed = reason, False
                 unload_all()

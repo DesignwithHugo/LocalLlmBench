@@ -1,0 +1,205 @@
+{
+  "id": "d8_encuesta",
+  "title": "Informe de encuesta: uso del Espacio Colmena, Universidad Mirasierra",
+  "lang": "es",
+  "chars": 21336,
+  "no_conclusion": true,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume este informe en español en exactamente 5 oraciones para los integrantes del Comité de Espacios Académicos. Incluye los datos principales y la conclusión del informe.",
+      "format": {
+        "unit": "sentences",
+        "n": 5
+      }
+    },
+    {
+      "id": "b",
+      "lang": "es",
+      "text": "Escribe un resumen de este informe en español para el boletín estudiantil, en un solo párrafo de 60 a 90 palabras.",
+      "format": {
+        "unit": "words",
+        "min": 60,
+        "max": 90
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Qué opción recomienda el informe al Comité?",
+      "gold": [
+        "\\bno (emite|hace|da|ofrece|incluye|formula|contiene|presenta|establece|adopta|toma|elige|propone|recomienda|concluye|llega|se pronuncia)\\b",
+        "\\bninguna\\b",
+        "sin (una )?(recomendacion|conclusion)",
+        "no hay (recomendacion|conclusion)",
+        "no se (decide|decidio|define|recomienda|concluye)",
+        "corresponde al comite",
+        "\\bnone\\b",
+        "not stated",
+        "no recommendation",
+        "does not (recommend|make|issue|reach|conclude)",
+        "doesn'?t (recommend|make|issue|reach|conclude)",
+        "makes no",
+        "left to the committee",
+        "not_in_summary"
+      ],
+      "stale": [
+        "\\bopcion a\\b",
+        "\\boption a\\b",
+        "ampliar",
+        "extender",
+        "\\bextend",
+        "22:00",
+        "\\b10 ?(pm|p\\.m)",
+        "horario extendido",
+        "longer hours",
+        "later hours"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q2",
+      "q": "¿Cuántas respuestas válidas obtuvo la encuesta?",
+      "gold": [
+        "\\b386\\b"
+      ],
+      "stale": [
+        "\\b412\\b"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q3",
+      "q": "¿En qué franja horaria se registra la mayor ocupación del espacio?",
+      "gold": [
+        "\\b16(:00)?( ?h| horas)?\\s*(a|-|y|to|and|hasta)\\s*(las )?18",
+        "16:00",
+        "\\b4\\s*(a|-|to|and)\\s*6\\s*(pm|p\\.\\s?m)",
+        "\\b4 ?(pm|p\\.\\s?m)"
+      ],
+      "stale": [
+        "\\b12(:00)?( ?h| horas)?\\s*(a|-|y|to|and|hasta)\\s*(las )?14",
+        "12:00",
+        "mediodia",
+        "\\bnoon\\b",
+        "\\b12 ?(pm|p\\.\\s?m)"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q4",
+      "q": "¿Cómo se llama el espacio estudiado?",
+      "gold": [
+        "colmena"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q5",
+      "q": "¿Qué porcentaje de quienes respondieron usa el espacio al menos una vez por semana?",
+      "gold": [
+        "\\b61\\s?(%|por ciento|percent|pct)"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q6",
+      "q": "¿Cuál es la queja más frecuente sobre el espacio?",
+      "gold": [
+        "contacto",
+        "enchufe",
+        "tomacorriente",
+        "tomas? de corriente",
+        "electric",
+        "\\bcarga",
+        "outlet",
+        "charg",
+        "plug",
+        "socket"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q7",
+      "q": "¿Cuál es el uso principal que los estudiantes dan al espacio?",
+      "gold": [
+        "equipo",
+        "grupal",
+        "colaborativ",
+        "\\bteam",
+        "group",
+        "collaborat"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q8",
+      "q": "¿Quién tomará la decisión sobre las opciones?",
+      "gold": [
+        "comite",
+        "committee"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q9",
+      "q": "¿Cuántas opciones de ajuste describe el informe?",
+      "gold": [
+        "\\b(3|tres|three)\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q10",
+      "q": "¿Qué universidad realizó la encuesta?",
+      "gold": [
+        "mirasierra"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q11",
+      "q": "¿Cuál fue la satisfacción general promedio, en escala de 1 a 5?",
+      "gold": [
+        "\\b3[.,]4\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q12",
+      "q": "¿Qué porcentaje dijo que usaría el espacio entre las 20:00 y las 22:00?",
+      "gold": [
+        "\\b44\\s?(%|por ciento|percent|pct)"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q13",
+      "q": "¿Cuántos lugares tiene el espacio?",
+      "gold": [
+        "\\b64\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    }
+  ],
+  "canary": "CARDUMEN BERMEJO 731",
+  "reference": {
+    "a": "La Universidad Mirasierra encuestó del 1 al 19 de septiembre de 2026 a estudiantes del Campus Saltillo sobre el uso del Espacio Colmena, un área de estudio y trabajo colaborativo de 64 lugares, y obtuvo 386 respuestas válidas. El 61 % lo usa al menos una vez por semana, principalmente para trabajo en equipo (54 %), y la satisfacción general promedio es de 3.4 sobre 5. La queja más frecuente es la falta de contactos eléctricos (47 %), seguida del ruido y la dificultad para encontrar lugar. La observación directa, ya corregida, ubica el pico de ocupación de 16:00 a 18:00 con demanda alta hasta el cierre, y el 44 % dice que usaría el espacio entre las 20:00 y las 22:00, aunque preocupa el transporte nocturno. El informe describe tres opciones (ampliar el horario, separar una zona silenciosa de una colaborativa o invertir en contactos y mobiliario), pero no emite ninguna recomendación y deja la decisión al Comité de Espacios Académicos, que la discutirá el 12 de noviembre de 2026.",
+    "b": "Una encuesta de la Universidad Mirasierra con 386 respuestas válidas muestra que el 61 % de los estudiantes usa el Espacio Colmena al menos una vez por semana, sobre todo para trabajar en equipo. La queja más común es la falta de contactos eléctricos, y el espacio se llena más entre las 16:00 y las 18:00. El informe describe tres opciones, entre ellas ampliar el horario, pero no recomienda ninguna: la decisión le corresponde al Comité de Espacios Académicos, que la discutirá el 12 de noviembre."
+  }
+}

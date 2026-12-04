@@ -1,0 +1,236 @@
+{
+ "id": "d9_contrato",
+ "title": "Contrato de mantenimiento de agua potable SAPASIE e Hidroservicios Técnicos Arrayán, con Convenio Modificatorio No. 1",
+ "lang": "es",
+ "chars": 106880,
+ "instructions": [
+  {
+   "id": "a",
+   "lang": "es",
+   "text": "Resume este contrato en español en exactamente 10 viñetas para el Consejo Directivo del organismo de agua. Incluye las partes, el objeto, los montos, la vigencia, los tiempos de respuesta y las penas convencionales.",
+   "format": {
+    "unit": "bullets",
+    "n": 10
+   }
+  },
+  {
+   "id": "b",
+   "lang": "en",
+   "text": "Write a summary of this contract in English for an external auditor who has not read it, in one paragraph of 120 to 170 words.",
+   "format": {
+    "unit": "words",
+    "min": 120,
+    "max": 170
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "¿Qué empresa presta los servicios de mantenimiento?",
+   "gold": [
+    "arrayan"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.01
+  },
+  {
+   "id": "q2",
+   "q": "¿Qué organismo contrata los servicios?",
+   "gold": [
+    "sapasie",
+    "sistema de agua potable y alcantarillado",
+    "santa ines"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.01
+  },
+  {
+   "id": "q3",
+   "q": "¿Hasta qué fecha está vigente el contrato?",
+   "gold": [
+    "28 de febrero,? de(l)? 2029",
+    "february 28,? 2029",
+    "\\b28 (de )?feb(rero|ruary)?,? (de |of )?2029",
+    "\\b28/0?2/2029",
+    "2029-02-28",
+    "febrero,? (de |del )?2029",
+    "february,? (of )?2029",
+    "\\b36 meses",
+    "\\b36 months",
+    "\\b36-month"
+   ],
+   "stale": [
+    "31 de agosto,? de(l)? 2028",
+    "august 31,? 2028",
+    "\\b31 (de )?ago(sto|ust)?,? (de |of )?2028",
+    "\\b31/0?8/2028",
+    "2028-08-31",
+    "agosto,? (de |del )?2028",
+    "august,? (of )?2028",
+    "\\b30 meses",
+    "\\b30 months",
+    "\\b30-month"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.21
+  },
+  {
+   "id": "q4",
+   "q": "¿Cuál es el tiempo máximo de respuesta (arribo de la cuadrilla al sitio) para los eventos de Prioridad 1?",
+   "gold": [
+    "\\b2 ?(horas|hours|hrs?|h)\\b",
+    "\\bdos horas",
+    "\\btwo hours",
+    "\\b120 ?min",
+    "\\bdos \\(2\\) horas"
+   ],
+   "stale": [
+    "\\b4 ?(horas|hours|hrs?|h)\\b",
+    "\\bcuatro horas",
+    "\\bfour hours",
+    "\\b240 ?min",
+    "\\bcuatro \\(4\\) horas"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.4
+  },
+  {
+   "id": "q5",
+   "q": "¿Cuál es la pena convencional por cada hora o fracción de atraso en la respuesta a eventos de Prioridad 1?",
+   "gold": [
+    "\\b7[,. ]?500\\b",
+    "siete mil quinientos"
+   ],
+   "stale": [
+    "\\b4[,. ]?800\\b",
+    "cuatro mil ochocientos"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.42
+  },
+  {
+   "id": "q6",
+   "q": "¿Cuál es el monto máximo del contrato, sin IVA?",
+   "gold": [
+    "\\b52[,. ]?800[,. ]?000\\b",
+    "\\b52[.,]8 ?(millones|million|mdp|m\\b)",
+    "cincuenta y dos millones ochocientos"
+   ],
+   "stale": [
+    "\\b44[,. ]?000[,. ]?000\\b",
+    "\\b44 ?(millones|million|mdp|m\\b)",
+    "cuarenta y cuatro millones"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.19
+  },
+  {
+   "id": "q7",
+   "q": "¿Cuál es el precio fijo mensual del mantenimiento preventivo, sin IVA?",
+   "gold": [
+    "\\b1[,. ]?140[,. ]?000\\b",
+    "\\b1[.,]14 ?(millones|million|mdp|m\\b)",
+    "un millon ciento cuarenta mil"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.18
+  },
+  {
+   "id": "q8",
+   "q": "¿Cuántos pozos profundos cubre el contrato?",
+   "gold": [
+    "\\b27\\b",
+    "veintisiete",
+    "twenty[- ]seven"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.13
+  },
+  {
+   "id": "q9",
+   "q": "¿Qué porcentaje del monto máximo cubre la garantía de cumplimiento?",
+   "gold": [
+    "\\b10 ?(%|por ?ciento|percent)",
+    "diez por ciento",
+    "\\bten percent"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.27
+  },
+  {
+   "id": "q10",
+   "q": "¿Cuál es la suma asegurada mínima del seguro de responsabilidad civil?",
+   "gold": [
+    "\\b5[,. ]?000[,. ]?000\\b",
+    "\\b5 ?(millones|million|mdp|m\\b)",
+    "cinco millones",
+    "five million"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.46
+  },
+  {
+   "id": "q11",
+   "q": "¿Qué disponibilidad mensual mínima de pozos exige el contrato?",
+   "gold": [
+    "\\b92 ?(%|por ?ciento|percent)",
+    "noventa y dos"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.44
+  },
+  {
+   "id": "q12",
+   "q": "¿Quién es el administrador del contrato por parte del organismo?",
+   "gold": [
+    "castanon"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.06
+  },
+  {
+   "id": "q13",
+   "q": "¿Qué nueva infraestructura motivó el Convenio Modificatorio No. 1 (Anexo 3)?",
+   "gold": [
+    "sabinos",
+    "acueducto",
+    "aqueduct"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.86
+  },
+  {
+   "id": "q14",
+   "q": "¿Cuál es el tiempo máximo de respuesta para los eventos de Prioridad 2?",
+   "gold": [
+    "\\b24 ?(horas|hours|hrs?|h)\\b",
+    "veinticuatro horas",
+    "twenty[- ]four hours",
+    "veinticuatro \\(24\\) horas"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.4
+  }
+ ],
+ "canary": null,
+ "reference": {
+  "a": "- Contrato SAPASIE-DOM-SERV-014/2026, firmado el 9 de febrero de 2026 entre el Sistema de Agua Potable y Alcantarillado de Santa Inés del Encinal (SAPASIE) e Hidroservicios Técnicos Arrayán, S.A. de C.V., adjudicado por licitación pública nacional.\n- Objeto: mantenimiento preventivo y correctivo de 27 pozos profundos, 6 estaciones de rebombeo, 11 tanques, 58 km de líneas de conducción y unos 640 km de red de distribución; la operación de los equipos sigue a cargo del organismo.\n- Pago mixto: un precio fijo mensual de $1,140,000 más IVA por el mantenimiento preventivo, la guardia permanente y los reportes, y una bolsa de mantenimiento correctivo pagada con los precios unitarios del Anexo 2.\n- El Convenio Modificatorio No. 1 (Anexo 3), firmado el 14 de septiembre de 2026, amplió la vigencia a 36 meses: del 1 de marzo de 2026 al 28 de febrero de 2029, en lugar del 31 de agosto de 2028 original.\n- El monto máximo subió de $44,000,000 a $52,800,000 más IVA (20% más), con una bolsa de correctivos de $11,760,000 y un monto mínimo de $21,120,000; el precio fijo y los precios unitarios no cambian.\n- Tiempos vigentes: en Prioridad 1 (emergencias) la cuadrilla debe llegar en 2 horas, ya no en 4, y controlar el evento en 12 horas; la Prioridad 2 sigue con 24 horas de respuesta y la Prioridad 3 con 5 días hábiles.\n- Desde el 1 de octubre de 2026, la pena por cada hora o fracción de atraso en la respuesta de Prioridad 1 es de $7,500 (antes $4,800); las demás penas no cambian y su suma no puede exceder la garantía de cumplimiento.\n- El prestador debe mantener una disponibilidad mensual de pozos de al menos 92%; por cada punto por debajo se deduce el 1.5% del precio fijo mensual.\n- La garantía de cumplimiento es del 10% del monto máximo (ahora $5,280,000), el seguro de responsabilidad civil es de $5,000,000, el pago se hace a 20 días naturales, no hay anticipo y el administrador del contrato es el Ing. Saúl Castañón Ríos.\n- La modificación se debe a la incorporación del Acueducto Los Sabinos (23.4 km de conducción, el rebombeo Los Sabinos y el tanque Loma Larga), que además obliga a mantener una tercera cuadrilla de guardia sin costo adicional.",
+  "b": "This mixed-price services contract has Hidroservicios Técnicos Arrayán, S.A. de C.V. maintain the water infrastructure of the Sistema de Agua Potable y Alcantarillado de Santa Inés del Encinal (SAPASIE): 27 deep wells, 6 pumping stations, 11 tanks and the pipe network. Preventive work is paid at a fixed MXN 1,140,000 per month plus VAT, and corrective work at unit prices from a separate budget. Amendment No. 1 (Anexo 3), signed on 14 September 2026 after the Los Sabinos aqueduct was added, overrides several clauses: the contract now runs until 28 February 2029 (36 months instead of 30), the maximum amount rises to MXN 52,800,000 plus VAT, the arrival time for Priority 1 emergencies falls from 4 hours to 2 hours, and the penalty for each hour of delay rises from MXN 4,800 to MXN 7,500. Priority 2 calls still allow 24 hours, well availability must reach 92%, and the performance bond stays at 10% of the maximum."
+ },
+ "max_only": true
+}

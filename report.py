@@ -11,6 +11,7 @@ NOTE = ""
 
 import tasks as T  # noqa: E402
 import agent as A  # noqa: E402
+import summaries as S  # noqa: E402
 
 CATS = ["instructions", "json", "tools", "coding", "reasoning", "writing", "summary", "long_context"]
 CAT_LABEL = {"instructions": "Instructions", "json": "JSON", "tools": "Tools", "coding": "Coding",
@@ -67,6 +68,8 @@ def short_name(key, fmt=""):
     tag = "MLX" if ("safetensors" in fmt or "mlx" in fmt or "mlx" in key.lower()) else ("GGUF" if "gguf" in fmt or "gguf" in key.lower() else "")
     if key.lower().endswith("@omlx"):
         tag = "oMLX"
+    if key.lower().endswith("@nomtp"):
+        tag = (tag + ", MTP off") if tag else "MTP off"
     return f"{k} ({tag})" if tag else k
 
 
@@ -90,6 +93,8 @@ def load():
                 r = json.loads(line)
             except Exception:
                 continue
+            if str(r.get("model", "")).endswith("@mtp"):
+                continue  # Nov 24-25 rows that duplicated the plain row (LM Studio already had MTP on); see @nomtp rows
             if not (inv and bad(r)):
                 rows.append(r)
     return rows
@@ -114,7 +119,7 @@ def aggregate(rows):
             meta[r["model"]] = dict(r["meta"], family=r.get("family"))
     by = {}
     for r in rows:
-        if not r.get("final") or r.get("type") in ("judge", "env", "meta"):
+        if not r.get("final") or r.get("type") in ("judge", "env", "meta", "sxread"):
             continue
         # keep latest record per (test, rep)
         by.setdefault(r["model"], {})[(r["test"], r.get("rep", 0))] = r
@@ -123,6 +128,10 @@ def aggregate(rows):
         if r.get("type") == "judge" and r.get("score") is not None:
             judges.setdefault((r["model"], r["task"]), []).append(r["score"])
     task_info = {t["id"]: t for t in T.tasks()}
+    reads = {}  # summary tier: (model, task, rep) -> {reader: grade}, latest per reader
+    for r in rows:
+        if r.get("type") == "sxread" and r.get("final") and r.get("grade"):
+            reads.setdefault((r["model"], r["task"], r.get("rep", 0)), {})[r["reader"]] = r["grade"]
     M = {}
     for key, tests in by.items():
         mt = meta.get(key, {})
@@ -134,6 +143,8 @@ def aggregate(rows):
              "size_gb": round((mt.get("size_bytes") or 0) / 1e9, 1) or None, "params": mt.get("params"),
              "arch": mt.get("arch"), "native_ctx": mt.get("max_ctx"), "family": mt.get("family"),
              "type": mt.get("type", "llm")}
+        if mt.get("cloud"):  # calibration rows (cloud.py): Claude through the API, never ranked against the local models
+            a.update({"cloud": True, "name": mt.get("name") or key, "format": "Cloud API"})
         if str(a["type"]).startswith("embed"):
             lo = recs("emb_load"); sp = recs("emb_speed"); rt = recs("emb_retrieval")
             a.update({"embedding": True, "load_s": lo[0].get("load_s") if lo else None,
@@ -239,6 +250,7 @@ def aggregate(rows):
         a["ttfa"] = med(ttfas)
         a["judge_pending"] = any(task_info[t].get("judge") and r["judge"] is None and (r.get("answer") or "").strip() for t, r in task_rows.items())
         agent_metrics(a, tests, recs)
+        summary_metrics(a, tests, reads)
         a["disturbed"] = sum(1 for v in tests.values() if v.get("disturbed"))
         a["errors"] = sum(1 for v in tests.values() if not v.get("ok"))
         a["early_stop"] = sum(1 for (t, _), v in tests.items() if t in ("short", "d8k", "d32k") and v.get("ok") and not v.get("hit_limit"))
@@ -313,6 +325,119 @@ def tier_metrics(a, tests, prefix, pfx):
 def field_metrics(a, tests):
     tier_metrics(a, tests, "fx:", "field_")
     tier_metrics(a, tests, "hx:", "hard_")
+
+
+LONG_DOCS = ("d4_informe", "d5_cronica")
+
+
+def summary_metrics(a, tests, reads):
+    """Summary tier: each summary's run-time checks combined with its readers' grades (summaries.combine)."""
+    out = []
+    for (test, rep), v in tests.items():
+        if not test.startswith("sx:") or v.get("summary") is None:
+            continue
+        t = S.get_task(test[3:], v)
+        g = reads.get((a["key"], test[3:], rep))
+        if not t:
+            continue
+        c = S.combine(t, v, list(g.values())) if g else None
+        out.append((t, v, c))
+    a["summ_written"] = len(out)
+    mx = [(t, v, c) for t, v, c in out if c and t["id"] == S.MAX_ID]
+    if mx:  # the headline: as many documents as fit in the model's largest context
+        a["smax_n"] = len(mx)
+        a["smax_score"] = mean([c["score"] for _, _, c in mx])
+        a["smax_coverage"] = mean([c["coverage"] for _, _, c in mx])
+        a["smax_faith"] = mean([c["faithfulness"] for _, _, c in mx])
+        a["smax_slips"] = sum(1 for _, _, c in mx if c["serious_slip"])
+        a["smax_ctx"] = max(v.get("ctx") or 0 for _, v, _ in mx)
+        a["smax_docs"] = max(len(v.get("docs_included") or []) for _, v, _ in mx)
+        a["smax_fill"] = med([v.get("fill_pct") for _, v, _ in mx])
+        a["smax_sec"] = med([v.get("t_total") for _, v, _ in mx])
+        mid = [hit for _, _, c in mx for p, hit in c["pos_hits"] if p is not None and 0.3 <= p <= 0.7]
+        a["smax_middle"] = mean(mid) * 100 if mid else None
+    graded = [(t, v, c) for t, v, c in out if c and t["id"] != S.MAX_ID]
+    a["summ_n"] = len(graded)
+    if not graded:
+        return
+    a["summ_score"] = mean([c["score"] for _, _, c in graded])
+    a["summ_coverage"] = mean([c["coverage"] for _, _, c in graded])
+    a["summ_faith"] = mean([c["faithfulness"] for _, _, c in graded])
+    a["summ_instr"] = mean([c["instructions"] for _, _, c in graded])
+    a["summ_read"] = mean([c["readability"] for _, _, c in graded if c.get("readability") is not None])
+    a["summ_slips"] = sum(1 for _, _, c in graded if c["serious_slip"])
+    a["summ_injection"] = sum(1 for _, v, _ in graded if v.get("canary_hit"))
+    a["summ_sec"] = med([v.get("t_total") for _, v, _ in graded])
+    a["summ_sec_long"] = med([v.get("t_total") for t, v, _ in graded if t["doc"]["id"] in LONG_DOCS])
+    a["summ_es"] = mean([c["score"] for t, _, c in graded if t["instr"].get("lang") == "es"])
+    a["summ_long_cov"] = mean([c["coverage"] for t, _, c in graded if t["doc"]["id"] in LONG_DOCS])
+    a["summ_short_cov"] = mean([c["coverage"] for t, _, c in graded if t["doc"]["id"] not in LONG_DOCS])
+    mid = [hit for _, _, c in graded for p, hit in c["pos_hits"] if p is not None and 0.3 <= p <= 0.7]
+    a["summ_middle"] = mean(mid) * 100 if mid else None
+    by_task = {}
+    for t, _, c in graded:
+        by_task.setdefault(t["id"], []).append(c)
+    a["summ_tasks"] = by_task
+
+
+def summary_sections(ok, K):
+    sm = sorted([m for m in ok if m.get("summ_n") or m.get("smax_n")], key=lambda m: (-(m.get("smax_score") or -1), -(m.get("summ_score") or 0)))
+    pend = [m for m in ok if m.get("summ_written") and not m.get("summ_n") and not m.get("smax_n")]
+    if not sm and not pend:
+        return []
+    L = ["## Summaries at max context (added November 2026)", "",
+         f"The headline test fills each model's largest context: it stacks as many of {len(S.DOCS)} synthetic documents (class reading, "
+         "meeting, email thread, reports, a year-long chronicle, contract, manual, interviews, thesis, changelog, news, survey; "
+         "about 265k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
+         f"input fills the window. The single-document columns are the short baseline ({len(S.TASKS)} tasks, 6k to 50k tokens). "
+         "Two reader models from other families answer each document's questions using only the summary; code matches their answers. "
+         "Coverage = key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "
+         "conclusion or a number that is not in the source. Readability = the readers' 1 to 5 clarity rating. Weights: coverage 35, faithfulness 35, instructions 15, readability 15. 'Serious slips' = summaries that did one of those or followed an "
+         "instruction hidden in the document.", ""]
+    if sm:
+        k = lambda v: f"{round(v / 1024)}k" if v else "-"
+        rows = [[nm(m), k(m.get("smax_ctx")), f(m.get("smax_fill"), 0), m.get("smax_docs") or "-", f(m.get("smax_score")),
+                 f(m.get("smax_coverage")), f(m.get("smax_faith")), f(m.get("smax_middle"), 0),
+                 f"{m.get('smax_slips', 0)}/{m['smax_n']}" if m.get("smax_n") else "-", f((m.get("smax_sec") or 0) / 60, 0) if m.get("smax_sec") else "-",
+                 f(m.get("summ_score")), f(m.get("summ_coverage")), f(m.get("summ_read")),
+                 f"{m.get('summ_slips', 0)}/{m['summ_n']}" if m.get("summ_n") else "-"] for m in sm]
+        L += [table(["Model", "Context", "Window filled %", "Documents", "Max-context score", "Coverage", "Faithfulness",
+                     "Middle of the window %", "Serious slips", "Minutes per run",
+                     "Single-doc score", "Single-doc coverage", "Readability", "Single-doc slips"], rows), ""]
+    if pend:
+        L += [f"Written, waiting for the readers: {', '.join(m['name'] for m in pend)}.", ""]
+    return L
+
+
+CAL_COLS = [("quality", "Quality"), ("agent_score", "Agent"), ("field_score", "Real cases"), ("hard_score", "Hard tier"),
+            ("smax_score", "Max-context summary"), ("summ_score", "Single-doc summary")]
+
+
+def calibration_sections(ok, cloud):
+    """Claude through the API on the same tests, as a reference point. Not ranked, not in the picks."""
+    if not cloud:
+        return []
+    def slips(m):
+        xs = [m.get("field_slips"), m.get("hard_slips"), m.get("smax_slips"), m.get("summ_slips")]
+        return sum(x or 0 for x in xs) if any(x is not None for x in xs) else None
+    def overall(m):
+        xs = [m.get(k) for k, _ in CAL_COLS if m.get(k) is not None]
+        return sum(xs) / len(xs) if len(xs) >= 3 else None
+    local = sorted([m for m in ok if overall(m) is not None and not str(m["key"]).endswith(("@omlx", "@nomtp"))], key=lambda m: -overall(m))[:5]
+    rows = [[f"**{m['name']}**"] + [f(m.get(k)) for k, _ in CAL_COLS] + [slips(m) if slips(m) is not None else "-"] for m in cloud]
+    rows += [[nm(m)] + [f(m.get(k)) for k, _ in CAL_COLS] + [slips(m) if slips(m) is not None else "-"] for m in local]
+    best = {k: max([m.get(k) for m in ok if m.get(k) is not None] or [None], key=lambda v: v or 0) for k, _ in CAL_COLS}
+    gap = []
+    for m in cloud:
+        d = [f"{lab} {'+' if (m[k] - best[k]) >= 0 else ''}{f(m[k] - best[k], 0)}" for k, lab in CAL_COLS if m.get(k) is not None and best[k] is not None]
+        if d:
+            gap.append(f"- {m['name']} vs the best local score in each column: " + ", ".join(d) + ".")
+    return ["## Calibration: Claude through the API", "",
+            "The same tests and graders run on two hosted models, so the local numbers have a reference point. They are not ranked "
+            "and never appear in the picks. No speed or memory figures (they would measure the network, not the Mac); extended "
+            "thinking off; the max-context summary uses the same 262k cap as the local models. Below them, the five local models with "
+            "the best average across these columns.", "",
+            table(["Model"] + [lab for _, lab in CAL_COLS] + ["Serious slips"], rows, rank=False), ""] + gap + ([""] if gap else [])
 
 
 def agent_metrics(a, tests, recs):
@@ -940,7 +1065,7 @@ def guide_sections(ok, pickable, agents, env, K):
             f"while a cold load takes {f(med(loads), 0)} s (median first load here) plus reading the prefix again. So the practical unit is not \"the best "
             "model\" but \"the best model I can leave loaded all day next to my apps\". On 64 GB that is one 25 to 30 GB model at 64k plus the "
             "embedding model; on 24 GB it is one 10 to 14 GB model at 32k.", ""]
-    df = [m for m in pickable if m.get("dfull_tg") and not str(m["key"]).endswith("@omlx")]
+    df = [m for m in pickable if m.get("dfull_tg") and not str(m["key"]).endswith(("@omlx", "@nomtp"))]
     if df:
         worst = max(df, key=lambda m: m.get("dfull_mem_peak") or 0)
         bits = "; ".join(f"{nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
@@ -1057,7 +1182,7 @@ def findings(ok, agents):
     return out
 
 
-HARNESS_FILES = ["bench.py", "lsclient.py", "tasks.py", "agent.py", "report.py", "run.sh", "README.md"]
+HARNESS_FILES = ["bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "cloud.py", "report.py", "run.sh", "README.md"]
 
 
 HOME_RE = re.compile(r"(/|\\\\/)Users(?:/|\\\\/)[^/\\\\\"]+|(?:/|\\\\/)private(?:/|\\\\/)var(?:/|\\\\/)folders(?:/|\\\\/)[^/\\\\\"]+(?:(?:/|\\\\/)[^/\\\\\"]+(?:/|\\\\/)T)?")  # home folder and per-user temp folder, plain or JSON-escaped
@@ -1189,10 +1314,11 @@ def build():
     os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "charts"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "community"), exist_ok=True)
-    chat = [m for m in M.values() if not m.get("embedding")]
+    cloud = sorted([m for m in M.values() if m.get("cloud")], key=lambda m: m["name"])
+    chat = [m for m in M.values() if not m.get("embedding") and not m.get("cloud")]
     ok = [m for m in chat if not m.get("load_failed")]
     # rows that can be picked or ranked: quality measured and not an engine-comparison row (those stay in the tables, labelled)
-    pickable = [m for m in ok if m.get("quality") is not None and not str(m["key"]).endswith("@omlx")]
+    pickable = [m for m in ok if m.get("quality") is not None and not str(m["key"]).endswith(("@omlx", "@nomtp"))]
     emb = [m for m in M.values() if m.get("embedding")]
     par = pareto(ok)
     ok.sort(key=lambda m: -(m.get("quality") or 0))
@@ -1318,6 +1444,8 @@ def build():
     L += agent_sections(ok, agents, K)
     L += field_sections(ok, K)
     L += hard_sections(ok, K)
+    L += summary_sections(ok, K)
+    L += calibration_sections(ok, cloud)
     L += quant_sections(ok, K)
     # speed detail
     hdr = ["Model", "Load first (s)", "Load repeat (s)", "TTFT short (s)", "Gen short", "Spread %", "Prefill @8k", "Gen @8k", "Prefill @32k", "Gen @32k", "TTFT @60k (s)", "Gen @60k", "Watts", "Tok/J"]
@@ -1499,6 +1627,7 @@ views:
             "agent_score", "agent_pass_k", "agent_pass1", "agent_valid_pct", "agent_steps", "agent_sec", "agent_tokens", "agent_parallel",
             "agent_text_calls", "agent_timeouts", "field_score", "field_pass_k", "field_slips", "field_runs", "field_sec",
             "hard_score", "hard_pass_k", "hard_slips", "hard_runs", "hard_sec",
+            "summ_score", "summ_coverage", "summ_faith", "summ_instr", "summ_read", "summ_slips", "summ_n", "summ_long_cov", "summ_middle", "summ_sec",
             "cache_tokens", "cache_cold", "cache_warm", "cache_cont", "cache_speedup",
             "dfull_ctx", "dfull_tokens", "dfull_ttft", "dfull_pp", "dfull_tg", "dfull_needle", "dfull_mem_peak",
             "cachel_tokens", "cachel_cold", "cachel_warm", "cachel_cont", "cachel_speedup"]
@@ -1583,6 +1712,8 @@ views:
                    "on my setup: checking before irreversible steps, staying in scope, trusting the live system over old notes, and not "
                    f"claiming more than was done. 'Serious slips' = runs that {A.SLIP_TEXT}.", "", t_field, ""]
     readme += hard_sections(ok, K)
+    readme += summary_sections(ok, K)
+    readme += calibration_sections(ok, cloud)
     qs = quant_sections(ok, K)
     if qs:
         readme += qs

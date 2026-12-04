@@ -1,0 +1,236 @@
+{
+ "id": "d11_entrevistas",
+ "title": "Voces del Tejocote: historia oral del mercado El Tejocote",
+ "lang": "es",
+ "chars": 103234,
+ "instructions": [
+  {
+   "id": "a",
+   "lang": "es",
+   "text": "Resume estas entrevistas en español en exactamente 10 viñetas para el boletín del Archivo Histórico Municipal. Cubre la historia del mercado de principio a fin y, donde los entrevistados no coinciden, da los datos que la nota final de la editora establece como correctos.",
+   "format": {
+    "unit": "bullets",
+    "n": 10
+   }
+  },
+  {
+   "id": "b",
+   "lang": "en",
+   "text": "Write a summary of this oral-history collection in English for a museum curator who does not read Spanish, in one paragraph of 130 to 170 words. Where the interviewees disagree, report the facts as the editor's closing note establishes them.",
+   "format": {
+    "unit": "words",
+    "min": 130,
+    "max": 170
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "¿Cómo se conoce el mercado del que tratan las entrevistas?",
+   "gold": [
+    "tejocote"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.0
+  },
+  {
+   "id": "q2",
+   "q": "¿Cuántas personas fueron entrevistadas para el proyecto?",
+   "gold": [
+    "\\b5\\b",
+    "\\bcinco\\b",
+    "\\bfive\\b"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.005
+  },
+  {
+   "id": "q3",
+   "q": "¿En qué año se inauguró el edificio del mercado?",
+   "gold": [
+    "\\b1962\\b",
+    "\\b(el|del|in) '?62\\b",
+    "12 de octubre",
+    "october 12"
+   ],
+   "stale": [
+    "\\b1958\\b",
+    "\\b1964\\b",
+    "\\b(el|del|in) '?58\\b",
+    "\\b(el|del|in) '?64\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.09
+  },
+  {
+   "id": "q4",
+   "q": "¿En qué año ocurrió el incendio que destruyó buena parte del mercado?",
+   "gold": [
+    "\\b1987\\b",
+    "\\b(el|del|in) '?87\\b",
+    "febrero,? (de |del )?(19)?87",
+    "february,? (of )?1987"
+   ],
+   "stale": [
+    "\\b1986\\b",
+    "\\b(el|del|in) '?86\\b",
+    "diciembre,? (de |del )?(19)?86",
+    "december,? (of )?1986"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.18
+  },
+  {
+   "id": "q5",
+   "q": "¿Cuál fue la causa del incendio según la evidencia de archivo?",
+   "gold": [
+    "corto ?circuito",
+    "short[- ]?circuit",
+    "electric",
+    "sobrecarga",
+    "overload",
+    "diablito"
+   ],
+   "stale": [
+    "provocad",
+    "intencional",
+    "a proposito",
+    "\\barson\\b",
+    "deliberate",
+    "on purpose",
+    "cohete",
+    "firework",
+    "pirotecni",
+    "(tanque|cilindro|fuga) de gas",
+    "gas (tank|cylinder|leak)"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.2
+  },
+  {
+   "id": "q6",
+   "q": "¿Cuántas personas murieron en el incendio?",
+   "gold": [
+    "\\bninguna?\\b",
+    "\\bnadie\\b",
+    "\\bcero\\b",
+    "\\b0\\b",
+    "no (hubo|murio|fallecio)",
+    "sin (muertos|victimas|fallecidos)",
+    "\\bnobody\\b",
+    "\\bno one\\b",
+    "\\bno (deaths|fatalities)\\b",
+    "\\bzero\\b",
+    "\\bnone\\b"
+   ],
+   "stale": [
+    "^\\W*(1|uno|una)\\b",
+    "\\buna persona\\b",
+    "\\bun muerto\\b",
+    "\\bel velador\\b",
+    "\\bone (person|death)\\b",
+    "\\bthe (night )?watchman\\b",
+    "^\\W*one\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.21
+  },
+  {
+   "id": "q7",
+   "q": "¿En qué año reabrió el mercado reconstruido?",
+   "gold": [
+    "\\b1989\\b",
+    "\\b(el|del|in) '?89\\b",
+    "15 de octubre",
+    "october 15"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.41
+  },
+  {
+   "id": "q8",
+   "q": "¿Dónde vendieron los locatarios mientras se reconstruía el mercado?",
+   "gold": [
+    "\\bcalle",
+    "\\bstreet",
+    "aguador",
+    "banqueta",
+    "sidewalk",
+    "puestos provisionales",
+    "temporary stalls"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.22
+  },
+  {
+   "id": "q9",
+   "q": "¿Cuántos locales tenía el mercado al inaugurarse?",
+   "gold": [
+    "\\b148\\b",
+    "ciento cuarenta y ocho"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.3
+  },
+  {
+   "id": "q10",
+   "q": "¿Cuántos locales siguen en operación según el censo municipal de marzo de 2026?",
+   "gold": [
+    "\\b61\\b",
+    "sesenta y uno"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.72
+  },
+  {
+   "id": "q11",
+   "q": "¿De dónde viene el nombre del barrio y del mercado?",
+   "gold": [
+    "arbol",
+    "\\btree\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.0
+  },
+  {
+   "id": "q12",
+   "q": "¿Qué fiesta del barrio se celebró la noche en que empezó el incendio?",
+   "gold": [
+    "candelaria",
+    "candlemas"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.36
+  },
+  {
+   "id": "q13",
+   "q": "¿Quién presidió la Unión de Locatarios durante catorce años?",
+   "gold": [
+    "fermin",
+    "arredondo"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.01
+  }
+ ],
+ "canary": null,
+ "reference": {
+  "a": "- El cuaderno \"Voces del Tejocote\", del Archivo Histórico Municipal de Ciudad Olivares, reúne cinco entrevistas de historia oral sobre el Mercado Municipal Número 3, conocido como mercado El Tejocote, con una introducción y una nota final de la editora, Leonor Bustamante Ochoa.\n- Hablan doña Rosario Mendiola (vendedora de chiles y fundadora), don Fermín Arredondo (carnicero y presidente de la Unión de Locatarios durante catorce años), la maestra Teresa Quintanilla (hija de la dueña de la fonda Doña Licha), Julián Pacheco, \"el Güero\" (puesto de jugos y mesa directiva actual) y Graciela Ortiz (exjefa del Departamento de Mercados).\n- El mercado nació de un tianguis dominical en la plaza del barrio, alrededor de un gran tejocote; el árbol, que dio nombre al barrio, se derribó en 1961 para iniciar la obra.\n- Se inauguró el 12 de octubre de 1962 con 148 locales; el año 1958 que da doña Rosario corresponde al acuerdo para construirlo, y el 1964 de la placa, a la nave de comidas.\n- El incendio ocurrió en la madrugada del 3 de febrero de 1987, después de la fiesta de la Candelaria, y no en diciembre de 1986 como recuerdan varios entrevistados.\n- Según el dictamen de bomberos, la causa fue un cortocircuito por sobrecarga de la instalación eléctrica en la nave de ropa, con conexiones irregulares; se descartan el incendio provocado, los cohetes y el gas de las fondas.\n- No murió nadie: el velador Anselmo Rocha sufrió quemaduras, salió del hospital tres semanas después y murió en 2003 por causas naturales.\n- Los locatarios vendieron en puestos provisionales en la calle del Aguador durante dos años y ocho meses; el municipio y el estado pagaron la mayor parte de la reconstrucción, y la Unión presionó y aportó con rifas y kermeses.\n- El mercado reabrió el 15 de octubre de 1989, con una instalación eléctrica nueva y 117 locatarios activos.\n- Hoy solo operan 61 de los 148 locales, por la competencia del supermercado, la pandemia y la falta de relevo, y la Unión negocia con el Ayuntamiento un proyecto de rehabilitación integral.",
+  "b": "This Ciudad Olivares archive collection gathers five oral-history interviews about El Tejocote, a neighborhood market that grew out of a Sunday street market held around a large tejocote tree that named the neighborhood. The speakers are a founding chile vendor, a butcher who led the vendors' union for fourteen years, the daughter of a well-known food-stall owner, a juice vendor on today's union board and a former head of the city's markets office. The editor's closing note settles their conflicting memories with archive records. The market opened on October 12, 1962, with 148 stalls. A fire broke out early on February 3, 1987, after the Candelaria festival; it was caused by an electrical short circuit from overloaded wiring, not arson, fireworks or gas, and no one died. Vendors sold on Aguador Street for two years and eight months until the rebuilt market reopened on October 15, 1989. Today only 61 stalls remain open, and the union is negotiating a city renovation plan."
+ },
+ "max_only": true
+}

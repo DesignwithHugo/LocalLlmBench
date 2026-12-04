@@ -1,0 +1,215 @@
+{
+  "id": "d1_lectura",
+  "title": "Lectura de curso: el Taller Cuadrante y el cartel de calle en Puebla",
+  "lang": "es",
+  "chars": 23407,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume esta lectura en español en exactamente 7 viñetas para un compañero de clase que no la leyó. Incluye la tesis de la autora y los argumentos con que la defiende.",
+      "format": {
+        "unit": "bullets",
+        "n": 7
+      }
+    },
+    {
+      "id": "b",
+      "lang": "en",
+      "text": "Write a summary of this reading in English, in one paragraph of 120 to 160 words, for a visiting professor who does not read Spanish.",
+      "format": {
+        "unit": "words",
+        "min": 120,
+        "max": 160
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿En qué año se fundó el Taller Cuadrante?",
+      "gold": [
+        "\\b1962\\b"
+      ],
+      "stale": [
+        "\\b1959\\b"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q2",
+      "q": "¿Cómo se llama el taller que estudia la lectura?",
+      "gold": [
+        "cuadrante"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q3",
+      "q": "¿En qué ciudad estaba el taller?",
+      "gold": [
+        "puebla"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q4",
+      "q": "¿Cómo se llamaba el sistema de producción que, según la autora, dio origen al estilo del taller?",
+      "gold": [
+        "pliego partido",
+        "split[- ]sheet",
+        "shared sheet",
+        "divided sheet"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q5",
+      "q": "¿Cómo se llama la regla de lectura en la calle que formuló el taller?",
+      "gold": [
+        "tres pasos",
+        "three[- ]steps?"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q6",
+      "q": "Según la autora, ¿por qué vía se transmitió principalmente la influencia de Cuadrante?",
+      "gold": [
+        "ensenanza",
+        "docencia",
+        "escuela",
+        "educaci",
+        "aulas?\\b",
+        "plan de estudios",
+        "curricul",
+        "pedagog",
+        "teaching",
+        "school",
+        "classroom",
+        "education"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q7",
+      "q": "Según la autora, ¿a qué se debe la paleta reducida de dos tintas de Cuadrante?",
+      "gold": [
+        "\\bcost",
+        "econom",
+        "presupuest",
+        "ahorr",
+        "barat",
+        "dinero",
+        "pliego partido",
+        "produccion",
+        "restriccion",
+        "cheap",
+        "budget",
+        "money",
+        "split[- ]sheet",
+        "production",
+        "constraint"
+      ],
+      "stale": [
+        "polac",
+        "polonia",
+        "polish",
+        "poland",
+        "europe",
+        "extranjer",
+        "foreign"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q8",
+      "q": "¿Quién diseñó el cartel \"Agua para todos\", según la autora?",
+      "gold": [
+        "lozoya",
+        "amparo"
+      ],
+      "stale": [
+        "elizondo",
+        "ramiro"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q9",
+      "q": "¿Cuántos diseños de carteles produjo el taller según el inventario más reciente?",
+      "gold": [
+        "\\b612\\b",
+        "seiscientos doce",
+        "six hundred (and )?twelve"
+      ],
+      "stale": [
+        "\\b400\\b",
+        "cuatrocientos",
+        "four hundred"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q10",
+      "q": "¿Qué crítico propuso la tesis de la influencia polaca que la autora rechaza?",
+      "gold": [
+        "rivas"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q11",
+      "q": "¿Cuántas palabras permitía como máximo la regla del taller en el texto grande de un cartel?",
+      "gold": [
+        "\\b(7|siete|seven)\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q12",
+      "q": "¿Quiénes fundaron el taller?",
+      "gold": [
+        "elizondo",
+        "ibarra"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q13",
+      "q": "¿En qué año cerró el taller?",
+      "gold": [
+        "\\b1974\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q14",
+      "q": "¿Qué escuela incorporó el método del taller en su plan de estudios?",
+      "gold": [
+        "artes graficas de oriente",
+        "graphic arts"
+      ],
+      "kind": "key",
+      "weight": 1
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- El Taller Cuadrante fue un taller de serigrafía fundado en Puebla en marzo de 1962 por el impresor Ramiro Elizondo Ruiz y la pintora Consuelo Ibarra Peña; cerró en 1974.\n- La autora sostiene que Cuadrante inventó una manera propia de pensar el cartel público y lo defiende con tres argumentos.\n- Primero, su estilo (dos tintas, negro y rojo, letras recortadas y formato pequeño) fue consecuencia del \"pliego partido\", un sistema para abaratar costos en el que varios trabajos compartían pliego y tintas.\n- Segundo, sus carteles seguían una teoría de la lectura en la calle, la \"regla de los tres pasos\", con un máximo de siete palabras en grande.\n- Tercero, su influencia se transmitió sobre todo por la enseñanza: la Escuela de Artes Gráficas de Oriente, fundada en 1971 por antiguos aprendices, incorporó el cuaderno de taller a su plan de estudios.\n- La autora rechaza la tesis de Anselmo Rivas Tejeda según la cual el estilo venía de la escuela polaca del cartel; la cronología, la libreta de costos y las diferencias de oficio la desmienten.\n- Con nuevas fuentes corrige otros datos: el cartel \"Agua para todos\" (1966) fue obra de la aprendiz Amparo Lozoya Cantú y no de Elizondo, y el inventario de 2019 registra 612 diseños de carteles.",
+    "b": "This reading by Leticia Arredondo Saucedo reexamines Taller Cuadrante, a screen-printing workshop founded in Puebla in March 1962 by printer Ramiro Elizondo Ruiz and painter Consuelo Ibarra Peña, which closed in 1974. The author makes three arguments. First, its style of two inks, flat color and hand-cut letters grew out of a cost-saving production system, the \"pliego partido\", in which several jobs shared one sheet and the same inks. Second, its posters followed an explicit theory of street reading, the \"three steps rule\", with no more than seven large words. Third, its influence spread mainly through teaching, especially at the Escuela de Artes Gráficas de Oriente, founded in 1971 by former apprentices. She rejects critic Anselmo Rivas Tejeda's view that the style came from the Polish poster school. She also shows that the famous poster \"Agua para todos\" was designed by apprentice Amparo Lozoya, and that a 2019 inventory counted 612 distinct poster designs."
+  }
+}

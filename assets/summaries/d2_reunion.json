@@ -1,0 +1,223 @@
+{
+  "id": "d2_reunion",
+  "title": "Reunión de seguimiento: nueva imagen de Panificadora Del Bosque",
+  "lang": "es",
+  "chars": 38523,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume esta reunión en exactamente 8 viñetas en español para alguien del Estudio Malva que no asistió. Incluye las decisiones finales, los responsables y las fechas.",
+      "format": {
+        "unit": "bullets",
+        "n": 8
+      }
+    },
+    {
+      "id": "b",
+      "lang": "en",
+      "text": "Write a summary of this meeting in English for Don Fausto, the bakery's founder, who was not on the call. Use one paragraph of 120 to 160 words.",
+      "format": {
+        "unit": "words",
+        "min": 120,
+        "max": 160
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Qué dirección de logo quedó elegida al final?",
+      "gold": [
+        "\\bhorno\\b",
+        "\\b(propuesta|opcion|direccion) c\\b",
+        "\\b(option|proposal|direction|concept) c\\b",
+        "\\boven\\b"
+      ],
+      "stale": [
+        "\\bespiga\\b",
+        "\\b(propuesta|opcion|direccion) b\\b",
+        "\\b(option|proposal|direction|concept) b\\b",
+        "\\bwheat\\b"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.72
+    },
+    {
+      "id": "q2",
+      "q": "¿Qué fecha de lanzamiento quedó acordada al final?",
+      "gold": [
+        "\\b12 de abril\\b",
+        "\\babril 12\\b",
+        "\\bapril 12(th)?\\b",
+        "\\b12(th)? (of )?april\\b",
+        "\\b0?12/0?4\\b",
+        "2027-04-12"
+      ],
+      "stale": [
+        "\\b(1|1o|1ro|primero) de marzo\\b",
+        "\\bmarzo 1\\b",
+        "\\bmarch 1(st)?\\b",
+        "\\b1(st)? (of )?march\\b",
+        "\\b0?1/0?3\\b",
+        "2027-03-01"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.81
+    },
+    {
+      "id": "q3",
+      "q": "¿Cuál es el tope de presupuesto de producción aprobado (sin IVA)?",
+      "gold": [
+        "\\b145[,.]?000\\b",
+        "\\b145 ?mil\\b",
+        "\\b145 ?k\\b",
+        "\\$ ?145\\b",
+        "ciento cuarenta y cinco mil",
+        "\\b145 thousand"
+      ],
+      "stale": [
+        "\\b160[,.]?000\\b",
+        "\\b160 ?mil\\b",
+        "\\b160 ?k\\b",
+        "\\$ ?160\\b",
+        "ciento sesenta mil",
+        "\\b160 thousand"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.74
+    },
+    {
+      "id": "q4",
+      "q": "¿Qué imprenta se eligió?",
+      "gold": [
+        "sotelo"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.41
+    },
+    {
+      "id": "q5",
+      "q": "¿Quién debe aprobar el arte final?",
+      "gold": [
+        "fausto"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.11
+    },
+    {
+      "id": "q6",
+      "q": "¿Quién es responsable de ajustar el arte y pedir la prueba de color a la imprenta?",
+      "gold": [
+        "joaquin"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.01
+    },
+    {
+      "id": "q7",
+      "q": "¿Cuándo es la siguiente reunión?",
+      "gold": [
+        "\\b28 de enero\\b",
+        "\\benero 28\\b",
+        "\\bjanuary 28(th)?\\b",
+        "\\b28(th)? (of )?january\\b",
+        "\\b0?28/0?1\\b",
+        "2027-01-28"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.94
+    },
+    {
+      "id": "q8",
+      "q": "¿Qué día es la sesión de fotos?",
+      "gold": [
+        "\\b3 de febrero\\b",
+        "\\bfebrero 3\\b",
+        "\\bfebruary 3(rd)?\\b",
+        "\\b3(rd)? (of )?february\\b",
+        "\\b0?3/0?2\\b",
+        "2027-02-03"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.5
+    },
+    {
+      "id": "q9",
+      "q": "¿Cuántas bolsas lleva el primer tiraje?",
+      "gold": [
+        "\\b12[,.]?000\\b",
+        "\\b12 ?mil\\b",
+        "\\b12 ?k\\b",
+        "doce mil",
+        "twelve thousand"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.24
+    },
+    {
+      "id": "q10",
+      "q": "¿Quién confirma al fotógrafo?",
+      "gold": [
+        "renata"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.01
+    },
+    {
+      "id": "q11",
+      "q": "¿Cuál es la fecha límite para pedir la prueba de color a la imprenta?",
+      "gold": [
+        "\\b22 de enero\\b",
+        "\\benero 22\\b",
+        "\\bjanuary 22(nd)?\\b",
+        "\\b22(nd)? (of )?january\\b",
+        "\\b0?22/0?1\\b",
+        "2027-01-22"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.58
+    },
+    {
+      "id": "q12",
+      "q": "¿Por qué se descartó la propuesta de logo que se había aprobado primero?",
+      "gold": [
+        "san isidro",
+        "molinos",
+        "harin",
+        "flour",
+        "proveedor",
+        "supplier"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.27
+    },
+    {
+      "id": "q13",
+      "q": "¿Quién hará la orden de compra con la imprenta?",
+      "gold": [
+        "oscar"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.01
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- Logo: se eligió la dirección C, \"el horno\", en una sola tinta (café tostado sobre kraft). La otra opción que se había aprobado al inicio se descartó a petición de Don Fausto por parecerse al logo de Molinos San Isidro, su proveedor de harina.\n- Empaque: primer tiraje de 12,000 bolsas kraft en tres tamaños, 2,500 cajas de pastel y 5,000 etiquetas. El vaso queda fuera por ahora (etiqueta provisional) y las bolsas no llevarán teléfonos.\n- Imprenta: Sotelo, que recotizará con la C en una tinta. Finanzas corrigió el tope de presupuesto de producción: $145,000 + IVA.\n- Lanzamiento: lunes 12 de abril de 2027, en las nueve sucursales a la vez, junto con el 40 aniversario de la sucursal Centro; así se terminan las 11,000 bolsas viejas y hay tiempo para producir.\n- Sesión de fotos: miércoles 3 de febrero a las 7:00 en la sucursal Las Fuentes. Renata confirma al fotógrafo, Tomás Bribiesca; Mariana manda la lista de productos y coordina con la sucursal.\n- Joaquín entrega el arte de la C con aplicaciones el lunes 18 de enero y pide a Sotelo la prueba de color y la recotización a más tardar el viernes 22 de enero.\n- Óscar manda el conteo de bolsas viejas el viernes, retira los costales de Las Fuentes el día de las fotos y hace la orden de compra con Sotelo tras aprobar la prueba. Mariana avisa a los gerentes de sucursal y prepara el instructivo con el estudio.\n- Don Fausto aprueba el arte final con la prueba física en la siguiente reunión: jueves 28 de enero de 2027, 10:00, presencial en la planta.",
+    "b": "Don Fausto, on January 12 Estudio Malva and our team adopted your choice: the new logo is direction C, the arch of the original brick oven, printed in one ink, because the other favorite looked too much like the Molinos San Isidro flour sacks. Imprenta Sotelo will print the first run of 12,000 kraft bags, 2,500 cake boxes and 5,000 labels and will requote with one ink; cups wait until a fiber lid is found. Finance confirmed the production budget cap at MXN 145,000 plus VAT. The launch is set for Monday, April 12, 2027, in all nine branches, together with the Centro branch's 40th anniversary. Joaquín sends the artwork on January 18 and requests the color proof by January 22. The photo shoot is on February 3 at Las Fuentes. You will approve the final artwork at the next meeting, Thursday, January 28, at 10:00, at the plant."
+  }
+}

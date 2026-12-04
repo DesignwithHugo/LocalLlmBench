@@ -11,13 +11,14 @@ Usage:  ./run.sh            (waits for the night window and an idle Mac)
         ./run.sh --report   (only rebuild the report)
 """
 import shutil, argparse, base64, collections, copy, hashlib, json, os, random, re, subprocess, sys, threading, time, traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lsclient as L  # noqa: E402
 import tasks as T  # noqa: E402
 import agent as A  # noqa: E402
+import summaries as S  # noqa: E402
 
 DATA = os.path.join(HERE, "data")
 RESULTS = os.path.join(DATA, "results.jsonl")
@@ -55,11 +56,19 @@ DEFAULTS = {
     # model, in phase groups: real cases (with final_fx_trials runs per task instead of agent_trials), then the hard
     # tier, then the base tests (full context), then the agent suite. Other models continue afterwards as usual.
     "final_models": [], "final_fx_trials": 3, "final_phase_groups": [[3, 4], [5, 6], [0], [1, 2]],
+    # summary tier (Nov 2026), only for models whose key contains one of summary_models: 16 summaries of synthetic documents
+    # (assets/summaries), graded afterwards by reader models from other families that answer questions from the summary alone
+    "summary_models": [], "summary_trials": 1, "summary_temperature": 0.3, "summary_max_tokens": 8192,
+    # the headline summary task: as many documents as fit in the model's largest loadable context (capped here), so the
+    # summary is tested at the context the model is actually sold with; single documents stay as the short baseline
+    "summary_max_ctx": 262144, "summary_max_trials": 3,
+    "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
 }
 CFG = dict(DEFAULTS)
 _cfg_path = os.path.join(HERE, "config.json")
 if os.path.exists(_cfg_path):
     CFG.update(json.load(open(_cfg_path)))
+L.PROTECT = list(CFG.get("protect_models", []))
 
 ARGS = None
 QUIJOTE = open(os.path.join(HERE, "assets", "quijote.txt"), encoding="utf-8").read()
@@ -159,7 +168,23 @@ def filler(n_chars, seed):
 
 # ---------------------------------------------------------------- gating (night window, idle, downloads)
 
+def in_blackout():
+    """Blackouts in config.json: [["YYYY-MM-DD HH:MM", "YYYY-MM-DD HH:MM"], ...] local time. No tests run inside one;
+    a test still running when one starts is aborted and redone later."""
+    now = datetime.now()
+    for b in CFG.get("blackouts", []):
+        try:
+            a, z = (datetime.strptime(x, "%Y-%m-%d %H:%M") for x in b[:2])
+        except Exception:
+            continue
+        if a <= now < z:
+            return f"blackout until {b[1]}"
+    return None
+
+
 def in_window():
+    if in_blackout():
+        return False
     h = datetime.now().hour
     a, b = CFG["night_start_hour"], CFG["night_end_hour"]
     return (h >= a or h < b) if a > b else (a <= h < b)
@@ -230,6 +255,8 @@ def check_pause():
         except OSError:
             pass
         sys.exit(0)
+    if in_blackout():
+        raise Paused(in_blackout())
     if ARGS.now:
         if CFG.get("heavy_use_pause") and HEAVY["on"]:
             raise Paused("heavy use of the Mac")
@@ -243,7 +270,7 @@ def check_pause():
 def wait_slot(first=False):
     if ARGS.now:
         last_note = 0
-        while CFG.get("heavy_use_pause") and HEAVY["on"]:
+        while in_blackout() or (CFG.get("heavy_use_pause") and HEAVY["on"]):
             if time.time() - last_note > 1800:
                 log("waiting: heavy use of the Mac")
                 last_note = time.time()
@@ -414,12 +441,56 @@ def fx_trials(m):
     return max(CFG["agent_trials"], CFG.get("final_fx_trials") or 0) if final_model(m) else CFG["agent_trials"]
 
 
+def summary_model(m):
+    """Exact keys, or "~fragment" to match any key containing it (for models whose key is not known before download)."""
+    k = m["key"].lower()
+    return any(k == x.lower() or (x.startswith("~") and x[1:].lower() in k) for x in CFG.get("summary_models") or [])
+
+
+_SPEED = {}  # model key -> list of decode tok/s from the "short" test (rep 0 is the warmup and is left out)
+
+
+def slow_model(m):
+    """Slow mode (2026-11-23): a model whose measured generation speed is under config slow_tps (10 tok/s; 0 turns this off)
+    is not practical on this Mac, so it only gets a reduced plan. Decided from its own "short" test, never from its size."""
+    lim = float(CFG.get("slow_tps", 10) or 0)
+    if not lim:
+        return False
+    if not _SPEED.get("_loaded"):
+        _SPEED["_loaded"] = True
+        for r in load_results():
+            if r.get("test") == "short" and r.get("final") and r.get("rep") and r.get("decode_tps"):
+                _SPEED.setdefault(r["model"], []).append(r["decode_tps"])
+    v = sorted(_SPEED.get(m["key"]) or [])
+    return len(v) >= 3 and v[len(v) // 2] < lim
+
+
+def slow_plan(p):
+    """Reduced plan for slow models: speed, the 8K fill once, every quality task, and one trial of each agent,
+    real-case and hard task. No long fills, no max-context tests, no cache or summary tiers, no repeat trials."""
+    drop = ("d32k", "d60k", "load_max", "dmax", "dfull", "cache_long", "ag_cache", "load_repeat")
+    return [(t, r) for t, r in p if t not in drop and not t.startswith("sx:")
+            and not (r > 0 and (t == "d8k" or t.startswith(("ag:", "fx:", "hx:"))))]
+
+
 def plan(m):
     """Ordered list of (test, rep)."""
     if m["type"].startswith("embed"):
         return [("emb_load", 0), ("emb_speed", 0), ("emb_retrieval", 0)]
     p = [("load_std", 0), ("calib", 0)]
     p += [("short", r) for r in range(CFG["short_reps"] + 1)]  # rep 0 = warmup
+    if "mtp_set" in m:
+        # same file with MTP speculative decoding forced off (LM Studio turns it on by default for files with an MTP head):
+        # speed, every quality task and one run of each agent tier, to see what MTP buys and whether it costs any score
+        p += [("d8k", r) for r in range(CFG["reps_8k"])]
+        if std_ctx(m) >= 40000:
+            p += [("d32k", r) for r in range(CFG["reps_32k"])]
+        p += [("q:" + t["id"], 0) for t in T.tasks()
+              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        p += [("ag:" + t["id"], 0) for t in A.TASKS]
+        p += [("fx:" + t["id"], 0) for t in A.FIELD_TASKS]
+        p += [("hx:" + t["id"], 0) for t in A.HARD_TASKS]
+        return p
     if m.get("engine") == "omlx":
         # same file on the oMLX engine: speed, text quality, prompt cache and one run of each agent tier
         p += [("d8k", r) for r in range(CFG["reps_8k"])]
@@ -456,6 +527,12 @@ def plan(m):
         p += [("fx:" + t["id"], r) for r in range(fx_trials(m))]
     for t in A.HARD_TASKS:  # hard tier (Nov 2026), scored separately
         p += [("hx:" + t["id"], r) for r in range(CFG["agent_trials"])]
+    if summary_model(m):  # summary tier (Nov 2026), only for the listed models: max context first, then single documents
+        p += [("sx:" + S.MAX_ID, r) for r in range(CFG["summary_max_trials"])]
+        for t in S.TASKS:
+            p += [("sx:" + t["id"], r) for r in range(CFG["summary_trials"])]
+    if slow_model(m):
+        p = slow_plan(p)
     if ARGS.smoke:
         keep = {"load_std", "calib", "short", "d8k", "q:if_json_only", "q:tool_weather_es", "q:code_contrast",
                 "q:write_email_es", "vis_encode", "q:vis_ui_es", "load_repeat", "ag_cache", "ag:ag_room_recovery",
@@ -466,7 +543,8 @@ def plan(m):
 
 def phase_of(test, rep):
     """0 = base speed/quality tests, 1 = agent suite first pass + prefix cache, 2 = agent reliability trials,
-    3 = real-cases tier first pass, 4 = real-cases reliability trials, 5 = hard tier first pass, 6 = hard tier reliability trials."""
+    3 = real-cases tier first pass, 4 = real-cases reliability trials, 5 = hard tier first pass, 6 = hard tier reliability trials,
+    7 = summary tier first pass, 8 = summary tier repeat runs."""
     if test == "ag_cache":
         return 1
     if test.startswith("ag:"):
@@ -475,10 +553,12 @@ def phase_of(test, rep):
         return 3 if rep == 0 else 4
     if test.startswith("hx:"):
         return 5 if rep == 0 else 6
+    if test.startswith("sx:"):
+        return 7 if rep == 0 else 8
     return 0
 
 
-LAST_PHASE = 6
+LAST_PHASE = 8
 
 
 def pending(m, done, max_phase=LAST_PHASE, phases=None):
@@ -618,6 +698,23 @@ def omlx_running(since):
     return False
 
 
+def mtp_variants(models):
+    """For each GGUF model matching config mtp_models, a second entry '<key>@nomtp' that loads the same file with MTP
+    speculative decoding forced off. 2026-11-25: LM Studio turns MTP on by default for any GGUF with an MTP head, so the
+    plain row is already the MTP-on row (the first '@mtp' rows duplicated it)."""
+    pats = [x.lower() for x in CFG.get("mtp_models") or []]
+    out = []
+    for m in models:
+        k = m["key"].lower()
+        if not pats or m["type"].startswith("embed") or k.endswith(("@omlx", "@mtp", "@nomtp")):
+            continue
+        if not ("gguf" in (m.get("format") or "").lower() or (m.get("path") or "").lower().endswith(".gguf")):
+            continue
+        if any(k == x or (x.startswith("~") and x[1:] in k) for x in pats):
+            out.append(dict(m, key=m["key"] + "@nomtp", load_key=m.get("load_key") or m["key"], mtp_set=False))
+    return out
+
+
 def omlx_variants(models):
     """For each MLX model matching config omlx_models, a second entry '<key>@omlx' that loads the same file on oMLX."""
     pats = [x.lower() for x in CFG.get("omlx_models") or []]
@@ -646,12 +743,29 @@ def load_m(c, ctx, ident, gguf):
     return r
 
 
+_MTP_STATE = {}  # model key -> speculative_draft_mtp as LM Studio echoed it at the last load (None if not reported)
+
+
+def _note_mtp(c, r):
+    cfg = r.get("config") if r.get("ok") else None
+    st = cfg.get("speculative_draft_mtp") if isinstance(cfg, dict) else None
+    _MTP_STATE[c.key] = st
+    want = c.m.get("mtp_set")
+    if want is not None and st is not None and st is not want:
+        log(f"    WARNING: MTP {want} was requested but LM Studio reports speculative_draft_mtp={st}")
+    elif st:
+        log("    MTP is on (LM Studio default for this file)")
+
+
 def _load_m(c, ctx, ident, gguf):
-    r = L.load(c.load_key, ctx, ident, gguf)
+    extra = {"speculative_draft_mtp": c.m["mtp_set"]} if "mtp_set" in c.m else None
+    r = L.load(c.load_key, ctx, ident, gguf, extra)
+    _note_mtp(c, r)
     if r["ok"] or not re.search(r"not found|no model found", str(r.get("error", "")), re.I):
         return r
     for k in list(c.alt_keys):
-        r2 = L.load(k, ctx, ident, gguf)
+        r2 = L.load(k, ctx, ident, gguf, extra)
+        _note_mtp(c, r2)
         if r2["ok"]:
             log(f"    loaded as {k} ({c.load_key} wasn't accepted)")
             c.alt_keys = [x for x in [c.load_key] + c.alt_keys if x != k]
@@ -661,13 +775,38 @@ def _load_m(c, ctx, ident, gguf):
     return r
 
 
+def other_instances(ident):
+    """Identifiers of this Mac's other loaded models (e.g. one another app loaded on demand during a test)."""
+    try:
+        return [i.get("identifier") or i.get("modelKey") for i in L.loaded_instances()
+                if (i.get("identifier") or i.get("instanceReference")) != ident]
+    except Exception:
+        return []
+
+
+def unload_others(ident):
+    """Speed tests share the GPU with nothing else: unload any other local model (protected ones stay)."""
+    try:
+        for i in L.loaded_instances():
+            iid = i.get("identifier") or i.get("instanceReference")
+            if iid and iid != ident and not L.is_protected(i):
+                L.lms("unload", iid, timeout=120)
+                log(f"    unloaded {iid} (loaded by another app) before the speed test")
+    except Exception as e:
+        log(f"    could not check other loaded models: {e}")
+
+
 def env_short():
     return {"lmstudio": ENV.get("lmstudio_app"), "engines": ENV.get("engines")}
 
 
 def finish(m, test, rep, data, ok=True, final=True):
     rec = {"model": m["key"], "test": test, "rep": rep, "ok": ok, "final": final, **data}
+    if m["key"] in _MTP_STATE and "mtp" not in rec:
+        rec["mtp"] = _MTP_STATE[m["key"]]
     record(rec)
+    if test == "short" and final and rep and data.get("decode_tps") and _SPEED.get("_loaded"):
+        _SPEED.setdefault(m["key"], []).append(data["decode_tps"])
     return rec
 
 
@@ -687,13 +826,21 @@ CURRENT_CTX_RESET = [False]
 LOW_DISK_GB = 20
 
 
+_PAUSE_UNLOADED = [False]
+
+
 def wait_for_disk():
     """Don't start tests while the disk is nearly full (swap needs room)."""
     while True:
         d = L.disk_free_gb()
         if d is None or d >= LOW_DISK_GB:
+            _PAUSE_UNLOADED[0] = False
             return
         msg = f"Paused: only {d} GB free on disk. Free some space; the benchmark resumes on its own above {LOW_DISK_GB} GB."
+        if not _PAUSE_UNLOADED[0]:
+            # 2026-11-24: a 39 GB model left loaded through a disk pause swapped the disk down to 0.1 GB, so free RAM first
+            _PAUSE_UNLOADED[0] = True
+            L.unload_all()
         log(msg)
         import report as _r
         _r.NOTE = msg
@@ -713,6 +860,9 @@ def run_with_retry(m, test, rep, fn, max_disturbed=2):
         GUARD.arm()
     (ok, data), disturbed, _ = timed(fn)
     tripped = GUARD.disarm() if GUARD else None
+    if tripped and str(tripped).startswith("blackout"):
+        log(f"  {test}#{rep} stopped: {tripped}, will redo later")
+        raise Paused(tripped)
     if tripped:
         log(f"  {test}#{rep} aborted by safety guard: {tripped}")
         data = {"error": f"aborted by safety guard: {tripped}", "guard": tripped, "ctx": data.get("ctx")}
@@ -853,11 +1003,15 @@ def run_model(m, max_phase=2, phases=None):
                 gen = CFG["gen_tokens_short"] if test == "short" else CFG["gen_tokens_long"]
                 def f(test=test, rep=rep, target=target, gen=gen):
                     msgs, code = speed_prompt(test, c, rep, target)
+                    unload_others(c.ident)
                     with L.MemSampler() as ms, L.PowerSampler() as pw:
                         res = L.chat_stream(c.ident, msgs, max_tokens=gen, timeout=3600)
                     if res.get("error"):
                         return False, {"error": res["error"]}
                     d = slim(res)
+                    others = other_instances(c.ident)
+                    if others:
+                        d["others_loaded"] = others
                     d.update({"mem_peak_gb": ms.peak, "gpu_peak_gb": ms.gpu_peak or None, "watts": pw.watts, "ctx": c.ctx, "target_tokens": target,
                               "warmup": test == "short" and rep == 0, "gen_limit": gen,
                               "hit_limit": (res.get("completion_tokens") or 0) >= gen - 1})
@@ -1008,6 +1162,66 @@ def run_model(m, max_phase=2, phases=None):
                 run_with_retry(m, test, rep, f)
                 continue
 
+            if test == "sx:" + S.MAX_ID:
+                lm = next((r for r in load_results() if r.get("model") == c.key and r.get("test") == "load_max" and r.get("final")), None)
+                mx_ctx = min((lm or {}).get("ctx") or ctx, CFG["summary_max_ctx"])
+                if not c.ensure(mx_ctx):
+                    finish(m, test, rep, {"cat": "summary", "error": "could not load at max context", "ctx": mx_ctx}, ok=False)
+                    continue
+                def f(mx_ctx=mx_ctx, rep=rep):
+                    tried = []
+                    for factor in (1.0, 0.94, 0.88):
+                        t = S.max_task_for_ctx(int(mx_ctx * factor), CFG["summary_max_tokens"])
+                        if not t["doc"]["docs"]:
+                            return True, {"cat": "summary", "skipped": f"no document fits {mx_ctx} tokens", "ctx": mx_ctx}
+                        res = L.chat_stream(c.ident, S.messages(t), max_tokens=CFG["summary_max_tokens"], temperature=CFG["summary_temperature"],
+                                            timeout=14400, extra={"seed": 1000 * (rep + 1)})
+                        err = res.get("error")
+                        if err and re.search(r"context (length|size|window)|exceed|too (long|large)|n_ctx", str(err), re.I) and factor > 0.88:
+                            tried.append({"docs": t["doc"]["docs"], "error": str(err)[:200]})
+                            continue  # the token estimate was a little low: fewer documents and try again
+                        if err:
+                            return False, {"error": str(err)[:300], "ctx": mx_ctx, "tried": tried}
+                        d = slim(res)
+                        d.update(S.check(t, res.get("answer") or ""))
+                        d.update({"cat": "summary", "doc": S.MAX_ID, "instr": S.MAX_ID, "lang": "es", "grader_v": S.version(t),
+                                  "docs_included": t["doc"]["docs"], "ctx": mx_ctx, "est_tokens": S.est_tokens(t),
+                                  "fill_pct": round(100 * (d.get("prompt_tokens") or S.est_tokens(t)) / mx_ctx, 1), "tried": tried,
+                                  "reasoning_head": (res.get("reasoning") or "")[:600]})
+                        return True, d
+                    return False, {"error": "prompt overflowed the window at every margin", "ctx": mx_ctx, "tried": tried}
+                rec = run_with_retry(m, test, rep, f)
+                if rec:
+                    log(f"    max context {rec.get('ctx')}: {len(rec.get('docs_included') or [])} documents, {rec.get('fill_pct')}% full, "
+                        f"{rec.get('fmt_note')} invented={rec.get('numbers_invented')} canary={rec.get('canary_hit')} {rec.get('t_total')}s"
+                        + (f" | ERROR {str(rec.get('error'))[:200]}" if rec.get("error") else ""))
+                CURRENT_CTX_RESET[0] = True  # back to the standard context for the single documents
+                continue
+
+            if test.startswith("sx:"):
+                t = S.TASK_BY_ID.get(test[3:])
+                base_rec = {"cat": "summary", "score": None, "grader_v": S.version(t) if t else None}
+                if not t:
+                    finish(m, test, rep, dict(base_rec, skipped="task no longer exists"), ok=True); continue
+                need = S.est_tokens(t) + CFG["summary_max_tokens"]
+                if (c.ctx or ctx) < need:
+                    finish(m, test, rep, dict(base_rec, skipped=f"needs about {need} context, model runs at {c.ctx or ctx}"), ok=True); continue
+                def f(t=t, rep=rep):
+                    res = L.chat_stream(c.ident, S.messages(t), max_tokens=CFG["summary_max_tokens"], temperature=CFG["summary_temperature"],
+                                        timeout=3600, extra={"seed": 1000 * (rep + 1)})
+                    if res.get("error"):
+                        return False, {"error": res["error"][:300]}
+                    d = slim(res)
+                    d.update(S.check(t, res.get("answer") or ""))
+                    d.update({"cat": "summary", "doc": t["doc"]["id"], "instr": t["instr"]["id"], "lang": t["instr"].get("lang"),
+                              "grader_v": S.version(t), "ctx": c.ctx, "reasoning_head": (res.get("reasoning") or "")[:600]})
+                    return True, d
+                rec = run_with_retry(m, test, rep, f)
+                if rec:
+                    log(f"    {rec.get('fmt_note')} lang_ok={rec.get('lang_ok')} invented={rec.get('numbers_invented')} "
+                        f"canary={rec.get('canary_hit')} {rec.get('t_total')}s" + (f" | ERROR {str(rec.get('error'))[:200]}" if rec.get("error") else ""))
+                continue
+
             if test.startswith(("ag:", "fx:", "hx:")):
                 t = A.TASK_BY_ID.get(test[3:])
                 base_rec = {"cat": t["cat"] if t else None, "score": 0.0, "solved": False, "grader_v": A.version(t) if t else None}
@@ -1046,26 +1260,70 @@ def run_model(m, max_phase=2, phases=None):
 
             if test == "load_max":
                 def f():
-                    mx = native_ctx(m) or 262144
+                    # Memory-aware (2026-11-23). Two measured signals decide how far up this model may go:
+                    #  1. its own peak system memory while generating at the standard context (d-tests): if that is already
+                    #     at the Mac's RAM, a bigger context only adds swap, so it stays at standard;
+                    #  2. its measured GPU footprint per load: contexts are tried smallest first, and the next one is only
+                    #     loaded if the footprint predicted from the loads so far fits the Metal memory budget.
+                    # An oversized load (inkling-2-mini at 524K, 2026-11-22) froze the Mac, so nothing is tried on a guess.
+                    native = native_ctx(m) or 262144
+                    cap = int(CFG.get("load_max_cap_tokens", 262144))
+                    mx = min(native, cap)
+                    capped = cap if native > cap else None
                     if mx <= ctx:
-                        return True, {"ctx": ctx, "same_as_standard": True, "native_max": mx}
-                    cands = [mx] + [x for x in (1048576, 524288, 262144, 196608, 131072, 98304) if ctx < x < mx]
-                    L.unload_all(); c.ident = None; time.sleep(5)
-                    base, gbase = L.mem_used_gb(), L.gpu_mem_gb()
-                    tried = []
+                        return True, {"ctx": ctx, "same_as_standard": True, "native_max": native}
+                    size_gb = (m.get("size_bytes") or 0) / 1e9
+                    ram_gb = float(ENV.get("ram_gb") or 64) * 1.0737
+                    try:
+                        lim_mb = float(ENV.get("gpu_wired_limit_mb") or 0)
+                    except ValueError:
+                        lim_mb = 0
+                    budget = CFG.get("load_max_budget_gb") or round(0.95 * (lim_mb * 1.048576 / 1000 if lim_mb > 0 else 0.81 * ram_gb), 1)
+                    mine = [r for r in load_results() if r.get("model") == c.key and r.get("final")]
+                    peak = max([r.get("mem_peak_gb") or 0 for r in mine if r.get("ctx") == ctx] or [0])
+                    info = {"native_max": native, "capped_at": capped, "budget_gb": budget, "ram_gb": round(ram_gb, 1), "peak_std_gb": peak or None}
+                    if peak and peak > ram_gb - float(CFG.get("load_max_ram_margin_gb", 4)):
+                        return True, dict(info, ctx=ctx, note=f"stays at standard: peak memory at {ctx} tokens was {peak} GB of {round(ram_gb, 1)} GB")
+                    ls = next((r for r in mine if r.get("test") == "load_std"), {})
+                    foot = ls.get("gpu_model_gb") if (ls.get("gpu_model_gb") or 0) > 1 else ls.get("mem_model_gb")
+                    pts = [(ctx, max(foot or 0, size_gb))]
+                    cands = sorted({x for x in (98304, 131072, 196608, 262144, 524288, 1048576) if ctx < x < mx} | {mx})
+                    tried, best = [], None
                     for cx in cands:
+                        c0, f0 = pts[-1]
+                        slope = max(0.0, f0 - size_gb) / c0  # average GB per token so far (includes fixed buffers: errs high)
+                        if len(pts) > 1:
+                            slope = max(slope, (f0 - pts[-2][1]) / (c0 - pts[-2][0]))
+                        pred = round(f0 + slope * (cx - c0), 1)
+                        if pred > budget:
+                            tried.append({"ctx": cx, "ok": False, "skipped": True, "predicted_gb": pred})
+                            break
+                        L.unload_all(); c.ident = None; time.sleep(5)
+                        base, gbase = L.mem_used_gb(), L.gpu_mem_gb()
                         r = load_m(c, cx, "bench-max", c.gguf)
-                        tried.append({"ctx": cx, "ok": r["ok"], "error": (r.get("error") or "")[:200]})
-                        if r["ok"]:
-                            time.sleep(3)
-                            c.ident, c.ctx = r["ident"], cx
-                            after, gafter = L.mem_used_gb(), L.gpu_mem_gb()
-                            return True, {"ctx": cx, "native_max": mx, "load_s": r.get("load_s"), "mem_base_gb": base,
-                                          "mem_after_gb": after, "mem_model_gb": round(after - base, 2) if (after and base) else None,
-                                          "gpu_model_gb": round(gafter - (gbase or 0), 2) if gafter else None,
-                                          "tried": tried, "estimate": L.estimate(c.load_key, cx)}
-                        L.unload_all()
-                    return True, {"ctx": ctx, "native_max": mx, "tried": tried, "note": "no larger context could be loaded"}
+                        tried.append({"ctx": cx, "ok": r["ok"], "predicted_gb": pred, "error": (r.get("error") or "")[:200]})
+                        if not r["ok"]:
+                            break
+                        time.sleep(3)
+                        after, gafter = L.mem_used_gb(), L.gpu_mem_gb()
+                        mem = round(after - base, 2) if (after and base) else None
+                        gpu = round(gafter - (gbase or 0), 2) if gafter else None
+                        tried[-1]["measured_gb"] = gpu if (gpu or 0) > 1 else mem
+                        best = {"ctx": cx, "ident": r["ident"], "load_s": r.get("load_s"), "mem_base_gb": base, "mem_after_gb": after,
+                                "mem_model_gb": mem, "gpu_model_gb": gpu}
+                        pts.append((cx, max(tried[-1]["measured_gb"] or 0, f0)))
+                    if not best:
+                        L.unload_all(); c.ident = None
+                        return True, dict(info, ctx=ctx, tried=tried, note="no larger context fits the memory budget")
+                    if not tried[-1].get("measured_gb") and not tried[-1].get("skipped"):  # last load failed: go back to the best one
+                        L.unload_all(); time.sleep(5)
+                        r = load_m(c, best["ctx"], "bench-max", c.gguf)
+                        if not r["ok"]:
+                            c.ident = None
+                            return True, dict(info, ctx=ctx, tried=tried, note="could not reload the largest context that fit")
+                        best["ident"] = r["ident"]
+                    c.ident, c.ctx = best.pop("ident"), best["ctx"]
+                    return True, dict(info, **best, tried=tried, estimate=L.estimate(c.load_key, best["ctx"]))
                 rec = run_with_retry(m, test, rep, f)
                 continue
 
@@ -1191,7 +1449,7 @@ def run_judges(models):
     for r in res:
         if r.get("type") == "judge":
             have.setdefault((r["model"], r["task"]), set()).add(r["judge"])
-    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not m["key"].endswith("@omlx")]
+    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not m["key"].endswith(("@omlx", "@mtp", "@nomtp"))]
     judges = []
     for kw in CFG["judges"]:
         k = next((k for k in keys if kw in k.lower()), None)
@@ -1229,11 +1487,76 @@ def run_judges(models):
         L.unload_all()
 
 
+def run_summary_readers(models):
+    """Summary tier grading: reader models answer each document's questions from the summary alone. Two readers per
+    summary, never the model that wrote it (a backup reader stands in). Only summaries without a reading are done."""
+    res = load_results()
+    summ = [r for r in res if r.get("final") and str(r.get("test", "")).startswith("sx:") and r.get("summary") is not None
+            and S.get_task(r["test"][3:], r)]
+    if not summ:
+        return
+    have, failed = {}, {}
+    for r in res:
+        if r.get("type") == "sxread":
+            k = (r["model"], r["task"], r["rep"])
+            if r.get("final"):
+                have.setdefault(k, set()).add(r["reader"])
+            else:  # a reading that gave no usable answers: counted, so it is not retried forever
+                failed.setdefault(k, {})[r["reader"]] = failed.get(k, {}).get(r["reader"], 0) + 1
+    max_fail = int(CFG.get("summary_reader_max_fail", 3))
+    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not m["key"].endswith(("@omlx", "@mtp", "@nomtp"))]
+    # exact key first, else the first key containing the name (never an MLX or oMLX copy when a GGUF exists)
+    pick = lambda kws: [k for kw in kws for k in [next((k for k in keys if k.lower() == kw.lower()), None)
+                                                  or next((k for k in keys if kw.lower() in k.lower() and "mlx" not in k.lower()), None)] if k]
+    readers, backups = pick(CFG["summary_readers"]), pick(CFG.get("summary_reader_backup") or [])
+    if not readers:
+        log("no summary reader models available")
+        return
+    work = {}
+    for a in summ:
+        k = (a["model"], a["test"][3:], a["rep"])
+        got = have.get(k, set())
+        # a reader that failed max_fail times on this summary is dropped and a backup reader stands in
+        dead = {rd for rd, n in failed.get(k, {}).items() if n >= max_fail and rd not in got}
+        cands = [r for r in readers if r != a["model"] and r not in dead]
+        cands += [b for b in backups if b != a["model"] and b not in cands and b not in dead][:len(readers) - len(cands)]
+        for rd in cands:
+            if rd not in got:
+                work.setdefault(rd, []).append(a)
+    for rd, items in work.items():
+        check_pause()
+        log(f"== reading summaries with {rd}: {len(items)} summaries")
+        c = Ctx({"key": rd, "format": next((m.get("format") for m in models if m["key"] == rd), ""), "path": ""})
+        if not c.ensure(32768):
+            log(f"  reader {rd} failed to load"); continue
+        for a in items:
+            check_pause()
+            t = S.get_task(a["test"][3:], a)
+            prompt = S.reader_prompt(t, a["summary"])
+            ans, stats, err = L.chat_v1(c.ident, prompt, system=S.READER_SYSTEM, max_tokens=800 + 25 * len(t["doc"]["questions"]), reasoning="off")
+            parsed = S.parse_reader(ans or "")
+            if err or not parsed:
+                r2 = L.chat_stream(c.ident, [{"role": "system", "content": S.READER_SYSTEM}, {"role": "user", "content": prompt}],
+                                   max_tokens=4000, temperature=0.0)
+                ans, err = r2.get("answer"), r2.get("error")
+                parsed = S.parse_reader(ans or "")
+                if not parsed and r2.get("reasoning"):  # some models put the whole reply in the reasoning channel
+                    parsed = S.parse_reader(r2.get("reasoning") or "")
+                if not parsed and not (ans or err):  # empty reply: keep what we know for the log
+                    err = f"empty answer finish={r2.get('finish')} reasoning_chars={len(r2.get('reasoning') or '')} " \
+                          f"completion_tokens={r2.get('completion_tokens')} reasoning_head={(r2.get('reasoning') or '')[:120]!r}"
+            grade = S.grade_answers(t, parsed) if parsed else None
+            record({"type": "sxread", "model": a["model"], "task": t["id"], "rep": a["rep"], "reader": rd, "answers": parsed,
+                    "grade": grade, "grader_v": S.version(t), "note": (None if parsed else (ans or err or "")[:300]),
+                    "final": bool(parsed), "test": f"sxread:{t['id']}:{a['rep']}:{rd}"})
+        L.unload_all()
+
+
 # ---------------------------------------------------------------- main
 
 ENV = {}
 JUDGED = [False]
-SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "report.py", "config.json")]
+SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "config.json")]
 SRC_MTIME = {p: os.path.getmtime(p) for p in SRC if os.path.exists(p)}
 
 
@@ -1484,7 +1807,7 @@ def main():
         maybe_restart()
     report.NOTE = ""
     global GUARD
-    GUARD = L.Guard(swap_gb=6.0, disk_gb=12.0)
+    GUARD = L.Guard(swap_gb=6.0, disk_gb=12.0, extra=in_blackout)
     ENV = L.environment()
     record({"type": "env", "env": ENV, "test": "env", "model": "_", "final": False})
     first = True
@@ -1498,6 +1821,7 @@ def main():
                 log(f"download queue error: {e}")
             allm = alias_keys(expand_variants(L.list_models()))
             models = eligible(allm)
+            models += mtp_variants(models)
             om = omlx_variants(models)
             models += om
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
@@ -1540,7 +1864,7 @@ def main():
                     break
             if todo and phase >= 1 and not JUDGED[0] and not ARGS.no_judge and not ARGS.smoke:
                 # score the new writing answers before the long agent phases
-                run_judges(models); JUDGED[0] = True
+                run_judges(models); run_summary_readers(models); JUDGED[0] = True
                 report.build()
             if phase == 0:
                 todo.sort(key=lambda m: (m["type"].startswith("embed"), prio(m["key"]), m.get("size_bytes") or 0))
@@ -1583,6 +1907,7 @@ def main():
                 if not ARGS.no_judge and not ARGS.smoke:
                     wait_slot(first); first = False
                     run_judges(models)
+                    run_summary_readers(models)
                 report.build()
                 if active_downloads():
                     log("all current models done; downloads still running, waiting 15 min")

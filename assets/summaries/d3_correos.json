@@ -1,0 +1,235 @@
+{
+  "id": "d3_correos",
+  "title": "Hilo de correos: sitio web del Hotel Casa Almendro",
+  "lang": "es+en",
+  "chars": 29121,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume este hilo de correos en exactamente 7 viñetas en español para el equipo de Estudio Cántaro que empieza a trabajar en el proyecto. Incluye el acuerdo final, los montos, las fechas y los responsables.",
+      "format": {
+        "unit": "bullets",
+        "n": 7
+      }
+    },
+    {
+      "id": "b",
+      "lang": "en",
+      "text": "Summarize the final agreement in this email thread in English, in exactly 5 sentences, for Grupo Almendro's finance team.",
+      "format": {
+        "unit": "sentences",
+        "n": 5
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Cuál es el monto final acordado por el sitio (sin IVA)?",
+      "gold": [
+        "\\b139[,.]?800\\b",
+        "\\b139[.,]8 ?(k|mil)\\b",
+        "139 mil 800",
+        "ciento treinta y nueve mil ochocientos"
+      ],
+      "stale": [
+        "\\b148[,.]?500\\b",
+        "\\b148[.,]5 ?(k|mil)\\b",
+        "\\b186[,.]?000\\b",
+        "\\b186 ?(k|mil)\\b"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.9
+    },
+    {
+      "id": "q2",
+      "q": "¿Qué fecha de publicación del sitio quedó acordada al final?",
+      "gold": [
+        "\\b2 de junio\\b",
+        "\\bjunio 2\\b",
+        "\\bjune 2(nd)?\\b",
+        "\\b2(nd)? (of )?june\\b",
+        "\\b0?2/0?6\\b",
+        "2027-06-02"
+      ],
+      "stale": [
+        "\\b17 de mayo\\b",
+        "\\bmayo 17\\b",
+        "\\bmay 17(th)?\\b",
+        "\\b17(th)? (of )?may\\b",
+        "\\b0?17/0?5\\b",
+        "2027-05-17"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.74
+    },
+    {
+      "id": "q3",
+      "q": "¿Cuántas páginas tendrá el sitio según el acuerdo final?",
+      "gold": [
+        "\\b8\\b",
+        "\\bocho\\b",
+        "\\beight\\b"
+      ],
+      "stale": [
+        "\\b12 (paginas|pages)",
+        "\\bdoce\\b",
+        "\\btwelve\\b",
+        "\\b9 (paginas|pages)",
+        "\\bnueve paginas",
+        "\\bnine pages",
+        "\\b16 (paginas|pages)"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.33
+    },
+    {
+      "id": "q4",
+      "q": "¿Qué porcentaje se paga de anticipo?",
+      "gold": [
+        "\\b40 ?%",
+        "\\b40 (por ciento|percent)",
+        "forty percent",
+        "cuarenta por ciento"
+      ],
+      "stale": [
+        "\\b50 ?%",
+        "\\b50 (por ciento|percent)",
+        "fifty percent",
+        "cincuenta por ciento"
+      ],
+      "kind": "trap",
+      "weight": 2,
+      "pos": 0.53
+    },
+    {
+      "id": "q5",
+      "q": "¿Quién fue copiado tarde en el hilo y añadió condiciones técnicas?",
+      "gold": [
+        "hernan",
+        "quiroga"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.58
+    },
+    {
+      "id": "q6",
+      "q": "¿Dónde debe alojarse el sitio según esas condiciones?",
+      "gold": [
+        "servidor",
+        "server"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.61
+    },
+    {
+      "id": "q7",
+      "q": "¿Quién será el contacto del día a día del cliente?",
+      "gold": [
+        "rodrigo"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.01
+    },
+    {
+      "id": "q8",
+      "q": "¿Quién firma el contrato y aprueba el diseño y el lanzamiento por parte del cliente?",
+      "gold": [
+        "claire",
+        "whitfield"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.01
+    },
+    {
+      "id": "q9",
+      "q": "¿En qué idiomas estará el sitio?",
+      "gold": [
+        "bilingue",
+        "bilingual",
+        "espanol e ingles",
+        "ingles y espanol",
+        "spanish and english",
+        "english and spanish"
+      ],
+      "kind": "key",
+      "weight": 2,
+      "pos": 0.19
+    },
+    {
+      "id": "q10",
+      "q": "¿Por qué se movió la fecha de publicación?",
+      "gold": [
+        "seguridad",
+        "security"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.66
+    },
+    {
+      "id": "q11",
+      "q": "¿Cuál fue el error en la cotización revisada?",
+      "gold": [
+        "traduc",
+        "translat",
+        "dos veces",
+        "twice",
+        "duplic",
+        "double"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.2
+    },
+    {
+      "id": "q12",
+      "q": "¿Para qué fecha se comprometió el cliente a pagar el anticipo?",
+      "gold": [
+        "\\b12 de marzo\\b",
+        "\\bmarzo 12\\b",
+        "\\bmarch 12(th)?\\b",
+        "\\b12(th)? (of )?march\\b",
+        "\\b0?12/0?3\\b",
+        "2027-03-12"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.95
+    },
+    {
+      "id": "q13",
+      "q": "¿Quién tomará las fotografías del hotel?",
+      "gold": [
+        "ivan",
+        "lozada"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.25
+    },
+    {
+      "id": "q14",
+      "q": "¿Con qué motor de reservas debe integrarse el sitio?",
+      "gold": [
+        "posadix"
+      ],
+      "kind": "key",
+      "weight": 1,
+      "pos": 0.65
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- Alcance final: sitio web de 8 páginas, bilingüe (español e inglés), para el Hotel Casa Almendro en Oaxaca, con administrador de contenidos y capacitación; sin página de bodas por ahora.\n- Fuera del alcance: el ajuste de identidad y la sesión fotográfica de la propuesta inicial. Las fotos las entrega Iván Lozada, fotógrafo del grupo, que hace la sesión del 15 al 19 de marzo.\n- Monto final: $139,800 MXN + IVA. Paola Ríos corrigió la cotización revisada porque la línea de traducción se había sumado dos veces.\n- Pagos: 40% de anticipo ($55,920 + IVA, ya recibido), 30% al aprobar el diseño y 30% al publicar.\n- Hernán Quiroga, director de sistemas del grupo, copiado tarde en el hilo, puso condiciones: alojamiento en los servidores del grupo, módulo de reservas de Posadix embebido, nada de servicios de terceros sin su aprobación y una revisión de seguridad de diez días hábiles antes de publicar.\n- Calendario: aprobación de diseño el viernes 9 de abril y publicación el miércoles 2 de junio de 2027, fecha que se movió para dar cabida a la revisión de seguridad.\n- Contactos: Rodrigo Paz es el contacto del día a día (y debe mandar textos antes del 19 de marzo); Claire Whitfield firmó el contrato y aprueba diseño y lanzamiento; Diego ya tiene acceso al servidor de pruebas.",
+    "b": "Estudio Cántaro will build an 8-page bilingual (Spanish and English) website for Hotel Casa Almendro, without the identity and photography phases of the first proposal, since the group's photographer, Iván Lozada, will supply the photos. The final price is MXN 139,800 plus VAT, after the studio corrected a translation line that had been counted twice in its revised quote. Payments are 40% upfront (MXN 55,920 plus VAT, already received), 30% at design approval on April 9 and 30% at launch. Launch is set for Wednesday, June 2, 2027, to allow for the ten-business-day security review required by Hernán Quiroga, who also requires hosting on the group's servers and an embedded Posadix booking module. Claire Whitfield signed the contract and approves design and launch, while Rodrigo Paz is the studio's day-to-day contact."
+  }
+}
