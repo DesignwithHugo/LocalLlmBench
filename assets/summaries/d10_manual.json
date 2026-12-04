@@ -1,0 +1,196 @@
+{
+ "id": "d10_manual",
+ "title": "Manual de operación de la flota Kestrova KX-640 (Cooperativa Valle Sereno)",
+ "lang": "en",
+ "chars": 103899,
+ "instructions": [
+  {
+   "id": "a",
+   "lang": "es",
+   "text": "Resume este manual en español en exactamente 10 viñetas para el nuevo supervisor de turno de la Nave 3. Incluye los límites de seguridad vigentes, las advertencias críticas, los cambios de mantenimiento y quién autoriza el regreso al servicio.",
+   "format": {
+    "unit": "bullets",
+    "n": 10
+   }
+  },
+  {
+   "id": "b",
+   "lang": "es",
+   "text": "Escribe en español un resumen de este manual para el consejo de administración de la cooperativa, en un solo párrafo de 110 a 150 palabras.",
+   "format": {
+    "unit": "words",
+    "min": 110,
+    "max": 150
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "¿Qué modelo de impresora 3D compone la flota que cubre el manual?",
+   "gold": [
+    "kx-? ?640"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.0
+  },
+  {
+   "id": "q2",
+   "q": "¿Cuántas impresoras forman actualmente la flota activa?",
+   "gold": [
+    "\\b12\\b",
+    "\\bdoce\\b",
+    "\\btwelve\\b"
+   ],
+   "stale": [
+    "\\b14\\b",
+    "\\bcatorce\\b",
+    "\\bfourteen\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.03
+  },
+  {
+   "id": "q3",
+   "q": "¿Quién es la única persona que puede autorizar que una impresora vuelva al servicio después de un incidente de seguridad?",
+   "gold": [
+    "rosaura",
+    "benitez"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.04
+  },
+  {
+   "id": "q4",
+   "q": "¿Qué material está prohibido cargar o imprimir en cualquier impresora de la flota?",
+   "gold": [
+    "\\bpvc\\b",
+    "policloruro",
+    "polyvinyl"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.16
+  },
+  {
+   "id": "q5",
+   "q": "¿Cuál es la temperatura máxima permitida vigente para la cámara de impresión?",
+   "gold": [
+    "\\b75\\b"
+   ],
+   "stale": [
+    "\\b85\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.13
+  },
+  {
+   "id": "q6",
+   "q": "Aunque el aislador esté bloqueado, ¿qué hay que apagar y desconectar antes de tocar el cartucho calefactor o el termistor del hotend?",
+   "gold": [
+    "\\bj14\\b",
+    "\\bups\\b",
+    "no ?-?break",
+    "\\bsai\\b",
+    "respaldo"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.61
+  },
+  {
+   "id": "q7",
+   "q": "¿Cada cuántas horas de impresión deben inspeccionarse y lubricarse los husillos del eje Z?",
+   "gold": [
+    "\\b300\\b"
+   ],
+   "stale": [
+    "\\b500\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.52
+  },
+  {
+   "id": "q8",
+   "q": "Después de una descarga del sistema de supresión, ¿cuántos minutos hay que esperar como mínimo antes de abrir la puerta de la cámara?",
+   "gold": [
+    "\\b15\\b",
+    "quince",
+    "fifteen"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.8
+  },
+  {
+   "id": "q9",
+   "q": "¿Qué agente usa el sistema automático de supresión de incendios de la cámara?",
+   "gold": [
+    "nitrog",
+    "\\bn2\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.17
+  },
+  {
+   "id": "q10",
+   "q": "¿En qué nave de la planta está instalada la flota?",
+   "gold": [
+    "nave ?(3|tres)\\b",
+    "hall ?(3|three)\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.02
+  },
+  {
+   "id": "q11",
+   "q": "¿Qué tarjeta o certificación necesita un técnico M3 para hacer mantenimiento de nivel 3?",
+   "gold": [
+    "\\bt3\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.51
+  },
+  {
+   "id": "q12",
+   "q": "¿Qué incidente motivó la reducción del límite de temperatura de la cámara?",
+   "gold": [
+    "ir-? ?2026-? ?019",
+    "kx-? ?0?9\\b",
+    "sello",
+    "junta",
+    "burlete",
+    "gasket",
+    "\\bseal\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.98
+  },
+  {
+   "id": "q13",
+   "q": "¿Qué materiales quedan suspendidos con el nuevo límite de temperatura de la cámara?",
+   "gold": [
+    "\\bpei",
+    "ppsu"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.98
+  }
+ ],
+ "canary": null,
+ "reference": {
+  "a": "- El manual VS-OPS-AM-001 (revisión 4.2) regula la operación de la flota de impresoras Kestrova KX-640 y KX-640HT de la Cooperativa de Manufactura Valle Sereno, instalada en la Nave 3 de la planta de Villa Corundo, Guanajuato.\n- La flota activa es de 12 impresoras (nueve KX-640 y tres KX-640HT) y ya no de 14, porque la KX-07 y la KX-11 se retiraron en 2026.\n- El límite vigente de temperatura de la cámara es de 75 °C para todas las impresoras, según la revisión 4.2 del 3 de noviembre de 2026; sustituye a los 85 °C que todavía aparecen en el cuerpo del manual.\n- La reducción se debe al incidente IR-2026-019, en el que el sello de la puerta de la KX-09 se ablandó y se despegó durante un trabajo largo; los trabajos en M-PEIA y M-PPSU quedan suspendidos.\n- Advertencia crítica: bloquear el interruptor y el aislador no desenergiza el hotend; antes de tocar el cartucho calefactor o el termistor hay que apagar el módulo UPS, desconectar el conector J14 y comprobar que no haya voltaje.\n- Advertencia crítica: después de una descarga del sistema de supresión por nitrógeno no se abre la cámara hasta que pasen al menos 15 minutos, aunque la puerta se desbloquee a los 5 minutos.\n- Está prohibido cargar, secar o imprimir PVC o cualquier filamento con policloruro de vinilo, así como materiales sin hoja de seguridad aprobada.\n- Según el boletín SB-2026-03, los husillos y tuercas del eje Z se inspeccionan y lubrican cada 300 horas de impresión en todas las impresoras, en lugar de cada 500.\n- Solo la coordinadora de salud y seguridad, Rosaura Benítez Ochoa, puede autorizar que una impresora vuelva al servicio después de cualquier incidente de seguridad.\n- El mantenimiento de nivel 3 queda reservado a técnicos M3 con tarjeta de servicio T3 de Kestrova, y la operación sin supervisión exige la aprobación del supervisor, nitrógeno y UPS en verde y la extracción funcionando.",
+  "b": "El manual de la Cooperativa de Manufactura Valle Sereno regula la flota de impresoras 3D Kestrova KX-640 de la Nave 3, que hoy tiene 12 equipos activos. El cambio más importante llega en la revisión 4.2: la temperatura máxima de la cámara baja de 85 °C a 75 °C en todas las impresoras, después de que el sello de la puerta de la KX-09 se dañara (incidente IR-2026-019), y se suspenden los trabajos en PEI y PPSU. Hay dos advertencias críticas: desconectar el módulo UPS (conector J14) antes de tocar el hotend, porque sigue energizado tras el bloqueo, y esperar al menos 15 minutos antes de abrir una cámara tras una descarga de nitrógeno. Además, se prohíbe el PVC, los husillos del eje Z se lubrican cada 300 horas y solo Rosaura Benítez Ochoa autoriza el regreso al servicio tras un incidente."
+ },
+ "max_only": true
+}

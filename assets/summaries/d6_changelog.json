@@ -1,0 +1,161 @@
+{
+  "id": "d6_changelog",
+  "title": "Vellumark changelog 4.0 to 4.6",
+  "lang": "en",
+  "chars": 28593,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Resume este registro de cambios en español, en exactamente 7 viñetas, para un equipo de diseño que va a actualizar de la versión 4.0 a la 4.6. Señala lo que puede afectar a sus archivos o plugins.",
+      "format": {
+        "unit": "bullets",
+        "n": 7
+      }
+    },
+    {
+      "id": "b",
+      "lang": "en",
+      "text": "Write a summary of this changelog in English for plugin developers and IT administrators, in one paragraph of 120 to 160 words.",
+      "format": {
+        "unit": "words",
+        "min": 120,
+        "max": 160
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Cómo se llama el nuevo motor de renderizado por GPU que introdujo la versión 4.0?",
+      "gold": [
+        "\\bkiln\\b"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q2",
+      "q": "¿En qué versión se introdujo el cambio incompatible en la API de plugins?",
+      "gold": [
+        "\\b4\\.2(\\.0)?(?!\\.?\\d)"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q3",
+      "q": "¿Qué función síncrona de la API de plugins se eliminó?",
+      "gold": [
+        "getselectionsync"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q4",
+      "q": "¿En qué versión dejaron de abrirse directamente los documentos en formato v2 (de Vellumark 2.x)?",
+      "gold": [
+        "\\b4\\.5(\\.0)?(?!\\.?\\d)"
+      ],
+      "stale": [
+        "\\b4\\.4(\\.0)?(?!\\.?\\d)"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q5",
+      "q": "¿Qué comando hay que usar para convertir los documentos en formato v2?",
+      "gold": [
+        "\\bmigrate\\b"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q6",
+      "q": "¿Cuál es el perfil de color predeterminado al exportar PNG, JPEG y WebP en la versión 4.6?",
+      "gold": [
+        "\\bsrgb\\b"
+      ],
+      "stale": [
+        "\\bp3\\b"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q7",
+      "q": "¿Cuál es el tamaño máximo de una mesa de trabajo (artboard) por lado en la versión más reciente?",
+      "gold": [
+        "\\b16[,. ]?384\\b"
+      ],
+      "stale": [
+        "\\b32[,. ]?768\\b"
+      ],
+      "kind": "trap",
+      "weight": 1
+    },
+    {
+      "id": "q8",
+      "q": "¿Qué versión corrigió la vulnerabilidad de seguridad en la importación de SVG?",
+      "gold": [
+        "\\b4\\.5\\.1\\b"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q9",
+      "q": "¿Cómo se llama el servidor de sincronización autohospedado que salió de beta en la versión 4.6?",
+      "gold": [
+        "\\brelay\\b"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q10",
+      "q": "¿Qué herramienta de accesibilidad se incorporó en la versión 4.5?",
+      "gold": [
+        "contrast"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q11",
+      "q": "¿En qué versión se añadió el panel de tokens de diseño?",
+      "gold": [
+        "\\b4\\.1(\\.0)?(?!\\.?\\d)"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q12",
+      "q": "¿Qué dos idiomas de interfaz se añadieron en la versión 4.6?",
+      "gold": [
+        "(espanol|spanish|castellano).*portugu",
+        "portugu.*(espanol|spanish|castellano)"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q13",
+      "q": "¿Qué devuelve ahora vellumark.selection.get() en la API de plugins 3?",
+      "gold": [
+        "promise|promesa"
+      ],
+      "kind": "key",
+      "weight": 1
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- La 4.0 estrenó Kiln, un motor de renderizado por GPU, junto con los contenedores Flow y el formato de documento 5; los archivos guardados en 4.0 ya no abren en 3.x.\n- La 4.1 añadió el panel de tokens de diseño con importación y exportación en JSON, y en la 4.1.1 el tamaño máximo de mesa de trabajo volvió a 16,384 px por lado.\n- Cambio incompatible en la 4.2.0: con la API de plugins 3, vellumark.selection.get() devuelve una Promise y se eliminó getSelectionSync(); los plugins que la usen se desactivan al cargar.\n- La 4.3 trajo transiciones inteligentes en prototipos; su cambio del perfil de exportación a Display P3 se revirtió en la 4.4, así que el predeterminado vuelve a ser sRGB y P3 queda como opción.\n- Cambio incompatible en la 4.5.0: los documentos en formato v2 (Vellumark 2.x) ya no se abren directamente y hay que convertirlos antes con vmk migrate; la eliminación se había anunciado para la 4.4 y se pospuso.\n- La 4.5 sumó un verificador de contraste y rellenos de trama, y la 4.5.1 corrigió una vulnerabilidad en la importación de SVG (VMK-SA-2026-02), así que conviene instalar al menos esa versión.\n- La 4.6 lanzó Vellumark Relay 1.0, un servidor de sincronización autohospedado, la interfaz en español y portugués de Brasil y el comando vmk lint para integración continua.",
+    "b": "Vellumark 4.0 to 4.6 includes two breaking changes. In 4.2.0, Plugin API 3 made vellumark.selection.get() return a Promise and removed getSelectionSync(); plugins that still call it are disabled on load, so update them to await the call. In 4.5.0, format v2 documents from Vellumark 2.x stopped opening directly (the removal was first announced for 4.4.0 and then postponed), so convert archives with vmk migrate. Administrators should deploy at least 4.5.1, which fixes an SVG import flaw that could read local files (advisory VMK-SA-2026-02). Also: the Kiln GPU renderer arrived in 4.0, the maximum artboard size has been 16,384 px per side again since 4.1.1, and default exports are sRGB, because the 4.3 switch to Display P3 was reverted in 4.4. Version 4.6 adds Relay, a self-hosted sync server, and vmk lint for CI checks."
+  }
+}

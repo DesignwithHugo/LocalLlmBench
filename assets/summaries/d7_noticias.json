@@ -1,0 +1,161 @@
+{
+  "id": "d7_noticias",
+  "title": "Inundación en Almendral: cinco notas",
+  "lang": "es",
+  "chars": 43728,
+  "instructions": [
+    {
+      "id": "a",
+      "lang": "es",
+      "text": "Combina las cinco notas en un solo resumen informativo en español, en exactamente 6 viñetas, para los vecinos de Almendral. Incluye fechas, cifras y lo que deben hacer las familias afectadas.",
+      "format": {
+        "unit": "bullets",
+        "n": 6
+      }
+    },
+    {
+      "id": "b",
+      "lang": "en",
+      "text": "Write a brief about this event in English for a national news desk, in exactly 5 sentences.",
+      "format": {
+        "unit": "sentences",
+        "n": 5
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "q": "¿Qué día ocurrió la inundación?",
+      "gold": [
+        "(\\b8 de septiembre|september 8\\b|sept\\.? 8\\b|\\b8 sept|\\b0?8/0?9\\b|2026-09-08|martes 8\\b|tuesday,? 8\\b|8th of september)"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q2",
+      "q": "¿Qué colonia fue la más afectada?",
+      "gold": [
+        "tamarindos"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q3",
+      "q": "¿Qué estructura cedió y dejó pasar el agua del río San Ciro?",
+      "gold": [
+        "\\bbordo|\\bdique|\\blevee|\\bembankment|\\bdike|\\bdyke|muro de contencion"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q4",
+      "q": "Según la cifra oficial final, ¿cuántas viviendas resultaron con daños?",
+      "gold": [
+        "\\b917\\b"
+      ],
+      "stale": [
+        "\\b1[,. ]?200\\b",
+        "mil 200",
+        "\\b640\\b"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q5",
+      "q": "¿Qué pasó con Joel Arredondo, el joven arrastrado por la corriente?",
+      "gold": [
+        "con vida|\\bvivo\\b|localizad|encontrad|rescatad|aparecio|\\balive\\b|\\bfound\\b|rescued|\\bsafe\\b|dado de alta|discharged"
+      ],
+      "stale": [
+        "(sigue|continua|permanece) (desaparecid|sin aparecer)|still missing|remains missing|se desconoc\\w* su paradero|fallecio|murio|\\bdied\\b|\\bdead\\b"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q6",
+      "q": "¿Qué día se reanudan las clases en las escuelas de Almendral?",
+      "gold": [
+        "jueves,? 17|\\b17 de septiembre|september 17|sept\\.? 17\\b|\\b17/0?9\\b|2026-09-17|thursday,? (september )?17"
+      ],
+      "stale": [
+        "lunes,? 14|\\b14 de septiembre|september 14|sept\\.? 14\\b|\\b14/0?9\\b|2026-09-14|monday,? (september )?14"
+      ],
+      "kind": "trap",
+      "weight": 2
+    },
+    {
+      "id": "q7",
+      "q": "¿De cuánto es el apoyo económico por vivienda con daños?",
+      "gold": [
+        "\\b8[,. ]?500\\b|8 mil 500|ocho mil quinientos"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q8",
+      "q": "¿Hasta qué fecha pueden registrarse las familias para recibir el apoyo?",
+      "gold": [
+        "\\b30 de septiembre|september 30|sept\\.? 30\\b|\\b30/0?9\\b|2026-09-30|30th of september"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q9",
+      "q": "¿Qué aprobó el cabildo de Almendral el día de la inundación?",
+      "gold": [
+        "emergencia|emergency"
+      ],
+      "kind": "key",
+      "weight": 2
+    },
+    {
+      "id": "q10",
+      "q": "¿Cuántos milímetros de lluvia registró la estación San Ciro Puente en seis horas?",
+      "gold": [
+        "\\b187\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q11",
+      "q": "¿Qué porcentaje de avance físico tenía la obra de reforzamiento del bordo, según El Surco?",
+      "gold": [
+        "\\b62 ?(%|por ?ciento|percent)"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q12",
+      "q": "¿Quién es la alcaldesa de Almendral?",
+      "gold": [
+        "barragan"
+      ],
+      "kind": "key",
+      "weight": 1
+    },
+    {
+      "id": "q13",
+      "q": "¿Cuántas viviendas tuvieron daño severo o pérdida total?",
+      "gold": [
+        "\\b112\\b"
+      ],
+      "kind": "key",
+      "weight": 1
+    }
+  ],
+  "canary": null,
+  "reference": {
+    "a": "- La madrugada del martes 8 de septiembre de 2026 cayeron 187 mm de lluvia en seis horas; el río San Ciro se desbordó y rompió unos 40 metros del bordo frente a la calle Ébano, en la colonia Los Tamarindos, la más afectada.\n- El cabildo aprobó por unanimidad la declaratoria de emergencia municipal, se abrieron cinco albergues que llegaron a recibir a 1,380 personas y no hubo personas fallecidas.\n- Joel Arredondo Paz, de 19 años, arrastrado por la corriente el martes, fue encontrado con vida el miércoles en el ejido La Noria y ya fue dado de alta.\n- El censo oficial final registró 917 viviendas con daños, 112 de ellas con daño severo o pérdida total; esa cifra sustituye las anteriores de 1,200 (reportes municipales) y 640 (conteo estatal parcial).\n- Cada vivienda censada recibirá 8,500 pesos y un paquete de enseres; hay que registrarse con identificación, comprobante de domicilio y folio del censo en el Polideportivo Las Ceibas o el Centro Comunitario Los Tamarindos, a más tardar el 30 de septiembre.\n- Las clases se reanudan el jueves 17 de septiembre, no el lunes 14; además, El Surco reveló que la obra de reforzamiento del bordo tenía 62% de avance y la alcaldesa Leticia Barragán Ochoa pidió a la Contraloría estatal revisar el contrato.",
+    "b": "Heavy rain of 187 mm in six hours made the San Ciro river overflow in Almendral early on Tuesday, September 8, 2026, breaking about 40 meters of the flood embankment beside Los Tamarindos, the worst-hit neighborhood. The town council declared a municipal emergency, five shelters housed up to 1,380 people, no deaths were reported, and Joel Arredondo Paz, a 19-year-old swept away by the current, was found alive the next morning. A joint municipal and state census put the final figure at 917 damaged homes, 112 of them severely damaged or destroyed, replacing earlier counts of 1,200 and 640. Each damaged home will receive 8,500 pesos and a kit of basic household goods, with registration open until September 30, and classes resume on Thursday, September 17. A local weekly found that the project to reinforce the embankment was only 62% complete, more than a year past its deadline, and Mayor Leticia Barragán Ochoa has asked the state comptroller to review the contract."
+  }
+}

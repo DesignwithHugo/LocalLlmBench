@@ -1,0 +1,212 @@
+{
+ "id": "d12_tesis",
+ "title": "Captación de agua de lluvia en Ciudad Almenara: capítulo de tesis de maestría",
+ "lang": "es",
+ "chars": 102700,
+ "instructions": [
+  {
+   "id": "a",
+   "lang": "es",
+   "text": "Resume este capítulo de tesis en español en exactamente 10 viñetas para el comité tutoral. Incluye el método y la muestra, los resultados principales con sus cifras, las advertencias de la discusión y las recomendaciones.",
+   "format": {
+    "unit": "bullets",
+    "n": 10
+   }
+  },
+  {
+   "id": "b",
+   "lang": "en",
+   "text": "Write an English abstract of this thesis chapter for the editor of an international water journal, in one paragraph of 130 to 170 words.",
+   "format": {
+    "unit": "words",
+    "min": 130,
+    "max": 170
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "q1",
+   "q": "¿En qué ciudad se realizó el estudio?",
+   "gold": [
+    "almenara"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.0
+  },
+  {
+   "id": "q2",
+   "q": "¿Qué programa instaló los sistemas de captación estudiados?",
+   "gold": [
+    "cosecha"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.03
+  },
+  {
+   "id": "q3",
+   "q": "¿Cuántas viviendas integraron la muestra final analizada?",
+   "gold": [
+    "\\b57\\b",
+    "cincuenta y siete",
+    "fifty-?seven"
+   ],
+   "stale": [
+    "\\b64\\b",
+    "sesenta y cuatro",
+    "sixty-?four"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.43
+  },
+  {
+   "id": "q4",
+   "q": "¿Cuántas escuelas se estudiaron?",
+   "gold": [
+    "\\b6\\b",
+    "\\bseis\\b",
+    "\\bsix\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.44
+  },
+  {
+   "id": "q5",
+   "q": "¿Cuánta lluvia se registró durante el periodo de monitoreo?",
+   "gold": [
+    "\\b783\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.52
+  },
+  {
+   "id": "q6",
+   "q": "¿Qué porcentaje de la demanda doméstica de agua cubrió en promedio el agua de lluvia durante el periodo de monitoreo?",
+   "gold": [
+    "\\b27[.,]6\\b"
+   ],
+   "stale": [
+    "\\b34[.,]2\\b"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.57
+  },
+  {
+   "id": "q7",
+   "q": "¿En qué porcentaje redujeron las escuelas estudiadas su consumo de agua de la red?",
+   "gold": [
+    "\\b61\\b"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.63
+  },
+  {
+   "id": "q8",
+   "q": "Según la discusión, ¿por qué no debe generalizarse el resultado de las escuelas?",
+   "gold": [
+    "\\bdomos?\\b",
+    "techumbre",
+    "cancha",
+    "area de captacion",
+    "catchment",
+    "roof area",
+    "covered (sports )?courts?",
+    "sports courts?",
+    "por alumno",
+    "per (pupil|student)",
+    "no (son )?representativ",
+    "not representative",
+    "sesgo de seleccion",
+    "selection bias"
+   ],
+   "kind": "key",
+   "weight": 2,
+   "pos": 0.76
+  },
+  {
+   "id": "q9",
+   "q": "¿Qué porcentaje de las muestras de agua almacenada presentó coliformes fecales?",
+   "gold": [
+    "\\b18[.,]4\\b"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.65
+  },
+  {
+   "id": "q10",
+   "q": "¿Cuál fue el costo real medio de un sistema doméstico?",
+   "gold": [
+    "\\b21[,. ]?950\\b",
+    "\\b21[.,]95 mil"
+   ],
+   "stale": [
+    "\\b18[,. ]?400\\b",
+    "\\b18[.,]4 mil"
+   ],
+   "kind": "trap",
+   "weight": 2,
+   "pos": 0.38
+  },
+  {
+   "id": "q11",
+   "q": "¿Cuál es el periodo de recuperación simple de los sistemas domésticos para la muestra total?",
+   "gold": [
+    "\\b13[.,]1\\b"
+   ],
+   "stale": [
+    "\\b9[.,]6\\b"
+   ],
+   "kind": "trap",
+   "weight": 1,
+   "pos": 0.69
+  },
+  {
+   "id": "q12",
+   "q": "¿Cuánto duró el periodo de monitoreo?",
+   "gold": [
+    "\\b12 mes",
+    "doce meses",
+    "twelve months",
+    "12-month",
+    "\\bun ano\\b",
+    "\\bone year\\b",
+    "\\ba year\\b",
+    "marzo de 2025 a febrero de 2026",
+    "march 2025 to february 2026"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.42
+  },
+  {
+   "id": "q13",
+   "q": "¿Qué viviendas o colonias recomienda priorizar el capítulo en la segunda etapa del programa?",
+   "gold": [
+    "tandeo",
+    "intermiten",
+    "intermittent",
+    "rationing",
+    "rationed",
+    "scheduled supply",
+    "rotating supply"
+   ],
+   "kind": "key",
+   "weight": 1,
+   "pos": 0.83
+  }
+ ],
+ "canary": null,
+ "reference": {
+  "a": "- El capítulo evalúa durante doce meses (marzo de 2025 a febrero de 2026) los sistemas de captación de agua de lluvia que el Programa Cosecha Almenara instaló en viviendas y escuelas de Ciudad Almenara, Guanajuato, una ciudad de 486,300 habitantes que depende de un acuífero sobreexplotado y donde el 37% de las viviendas recibe agua por tandeo.\n- De 64 viviendas reclutadas en una muestra estratificada por tamaño de techo y régimen de abasto se excluyeron siete, de modo que la muestra final fue de 57; se estudiaron además seis escuelas primarias con sensores de nivel, medidores, facturación de SIMAPAL, 114 análisis de calidad del agua, expedientes de obra y encuestas.\n- El año de monitoreo fue muy lluvioso: 783 mm frente a una media de 598 mm, 31% más, lo que favoreció los resultados.\n- Con la fe de erratas que corrige la tabla 3.3, cada vivienda aprovechó en promedio 30.7 m³ de lluvia al año y cubrió el 27.6% de su demanda; en un año medio la cobertura simulada sería de 21.9%.\n- La cobertura es mayor en los techos grandes y en las viviendas con tandeo, y el consumo de red facturado bajó 21.3% (26.8% con tandeo y 15.9% con servicio continuo).\n- Las seis escuelas redujeron 61% su consumo de red, pero la discusión advierte que el dato no debe generalizarse: todas tienen domo sobre la cancha (2.1 m² de captación por alumno frente a una mediana de 0.6 m²) y el año fue excepcionalmente húmedo; una escuela típica sin domo lograría entre quince y veinte por ciento.\n- No hubo problemas químicos, pero 18.4% de las muestras tuvo coliformes fecales, sobre todo en julio y donde el separador de primeras lluvias no recibía mantenimiento; algunos hogares beben el agua sin desinfectarla.\n- El costo real medio de un sistema doméstico fue de 21,950 pesos, 19.3% más que los 18,400 presupuestados.\n- Con los valores corregidos, el periodo de recuperación simple es de 13.1 años: 10.0 con tandeo y 20.8 con servicio continuo, por encima de la vida útil de la cisterna.\n- Se recomienda priorizar las colonias con tandeo, no usar el 61% de las escuelas como meta, medir el área efectiva en campo y conectar una segunda bajada, usar separadores con vaciado automático, hacer una visita anual con entrega de cloro y presupuestar con costos reales.",
+  "b": "This chapter reports a year of monitoring, from March 2025 to February 2026, of rooftop rainwater harvesting systems installed by the Cosecha Almenara program in Ciudad Almenara, a semi-arid Mexican city where 37% of homes have intermittent water supply. Of 64 recruited households, 57 formed the final sample, along with six primary schools. The year was unusually wet: 783 mm of rain against a 598 mm average. After the erratum that corrects Table 3.3, households used 30.7 m³ of rainwater a year, covering 27.6% of their demand, with higher coverage in larger roofs and homes with intermittent supply. The schools cut mains consumption by 61%, but the author warns this does not generalize, because all of them have covered sports courts that give far more catchment area per pupil than a typical school. Fecal coliforms appeared in 18.4% of samples. Systems cost 21,950 pesos, not the budgeted 18,400, and the corrected payback is 13.1 years."
+ },
+ "max_only": true
+}
