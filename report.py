@@ -1,6 +1,6 @@
 """Builds the Obsidian report (hub note, per-model notes, base, chart) and the community package
 from data/results.jsonl. Pure standard library; safe to run any time on partial data."""
-import csv, json, os, re, shutil, statistics as st, zipfile
+import csv, json, os, random, re, shutil, statistics as st, zipfile
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,6 +47,54 @@ def spread(xs):
         return None
     m = st.median(xs)
     return st.pstdev(xs) / m * 100 if m else None
+
+
+def boot_hw(groups, scale=100, n=400, level=0.9):
+    """Half-width of a bootstrap confidence interval (default 90%) for a score that is the mean over tasks of the mean of
+    each task's runs. groups: list of lists of run scores (0..1). Runs are resampled within each task, so a task run once
+    adds nothing, and the interval only reflects run-to-run noise, not the choice of tasks. None if no task has 2+ runs."""
+    groups = [[x for x in g if isinstance(x, (int, float))] for g in groups]
+    groups = [g for g in groups if g]
+    if not groups or not any(len(g) > 1 for g in groups):
+        return None
+    rnd = random.Random(len(groups) * 7919 + sum(len(g) for g in groups))  # repeatable between builds
+    vals = []
+    for _ in range(n):
+        tot = 0.0
+        for g in groups:
+            k = len(g)
+            tot += sum(g[rnd.randrange(k)] for _ in range(k)) / k if k > 1 else g[0]
+        vals.append(tot / len(groups) * scale)
+    vals.sort()
+    lo, hi = vals[int((1 - level) / 2 * n)], vals[min(n - 1, int((1 + level) / 2 * n))]
+    return (hi - lo) / 2
+
+
+REPS_OF = {"field_score": "field_reps", "hard_score": "hard_reps", "agent_score": "agent_reps", "quality": "quality_reps", "smax_score": "smax_n"}
+
+
+def noise(m1, m2, field):
+    """Combined noise band (points) for the difference between two rows on one score: both intervals added in quadrature.
+    A row without repeats has no interval of its own, but is noisier, not exact: it gets the other row's interval scaled
+    by the square root of the ratio of runs per task (a single run is sqrt(3) times noisier than the mean of three)."""
+    a, b = m1.get(field + "_hw"), m2.get(field + "_hw")
+    if a is None and b is None:
+        return None
+    rk = REPS_OF.get(field)
+    def guess(known, km, um):
+        k1, k2 = (km.get(rk) or 1) if rk else 1, (um.get(rk) or 1) if rk else 1
+        return known * (k1 / max(1, k2)) ** 0.5
+    if a is None:
+        a = guess(b, m2, m1)
+    if b is None:
+        b = guess(a, m1, m2)
+    return (a ** 2 + b ** 2) ** 0.5
+
+
+def pm(m, field, nd=0):
+    """Score with its run-to-run noise, e.g. '92 ±3'."""
+    v, hw = m.get(field), m.get(field + "_hw")
+    return f(v, nd) + (f" ±{hw:.{nd}f}" if hw is not None and v is not None else "")
 
 
 def f(x, nd=1, suf=""):
@@ -136,7 +184,7 @@ def aggregate(rows):
     judges = {}
     for r in rows:
         if r.get("type") == "judge" and r.get("score") is not None:
-            judges.setdefault((r["model"], r["task"]), []).append(r["score"])
+            judges.setdefault((r["model"], r["task"], r.get("rep") or 0), []).append(r["score"])
     task_info = {t["id"]: t for t in T.tasks()}
     reads = {}  # summary tier: (model, task, rep) -> {reader: grade}, latest per reader
     for r in rows:
@@ -226,7 +274,8 @@ def aggregate(rows):
         a["img_overhead_s"] = ve[0].get("image_overhead_s") if ve else None
         # quality
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
-        for (t, _), v in tests.items():
+        q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
+        for (t, qrep), v in sorted(tests.items()):
             if not t.startswith("q:"):
                 continue
             tid = t[2:]
@@ -241,17 +290,25 @@ def aggregate(rows):
                     auto, v["note"] = ti["grader"](v.get("answer") or "")
             except Exception:
                 pass
-            js = judges.get((key, tid))
+            js = judges.get((key, tid, qrep))
             score = auto
             jm = None
             if ti.get("judge") and js:
                 jm = sum(js) / len(js)
                 score = 0.3 * auto + 0.7 * jm / 10
-            task_rows[tid] = {"cat": ti["cat"], "auto": auto, "judge": jm, "score": score, "note": v.get("note"),
-                              "t_total": v.get("t_total"), "reasoning_tokens": v.get("reasoning_tokens"),
+            q_runs.setdefault(tid, []).append(score)
+            prev = task_rows.get(tid)
+            jms = (prev or {}).get("_judges", []) + ([jm] if jm is not None else [])
+            autos = (prev or {}).get("_autos", []) + [auto]
+            task_rows[tid] = {"cat": ti["cat"], "auto": mean(autos), "_autos": autos, "judge": mean(jms), "_judges": jms, "score": mean(q_runs[tid]), "runs": len(q_runs[tid]),
+                              "note": v.get("note"), "t_total": v.get("t_total"), "reasoning_tokens": v.get("reasoning_tokens"),
                               "answer": v.get("answer")}
-            cat_scores.setdefault(ti["cat"], []).append(score)
-            times.append(v.get("t_total")); rtoks.append(v.get("reasoning_tokens")); ttfas.append(v.get("ttfa"))
+            if ti.get("judge") and not js and (v.get("answer") or "").strip():
+                task_rows[tid]["judge_missing"] = True
+            if qrep == 0 or not prev:
+                times.append(v.get("t_total")); rtoks.append(v.get("reasoning_tokens")); ttfas.append(v.get("ttfa"))
+        for tid, tr in task_rows.items():
+            cat_scores.setdefault(tr["cat"], []).append(tr["score"])
         needles = [a.get("needle_d8k"), a.get("needle_d32k"), a.get("needle_d60k")]
         if any(n is not None for n in needles):
             cat_scores["long_context"] = [n for n in needles if n is not None]
@@ -262,11 +319,25 @@ def aggregate(rows):
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
         a["quality"] = mean(text_cats) * 100 if text_cats and task_rows else None
         a["n_cats"] = len(text_cats)
+        # run-to-run noise of the quality score: categories are averaged, so weight each task by 1/(tasks in its category)
+        cat_n = {}
+        for tr in task_rows.values():
+            if tr["cat"] in CATS:
+                cat_n[tr["cat"]] = cat_n.get(tr["cat"], 0) + 1
+        if a["quality"] is not None and any(len(v) > 1 for v in q_runs.values()):
+            per_cat_hw = []
+            for cname in cat_n:
+                g = [q_runs[t] for t, tr in task_rows.items() if tr["cat"] == cname]
+                h = boot_hw(g)
+                if h is not None:
+                    per_cat_hw.append(h)
+            a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
+        a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
         a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None else None
         a["sec_per_task"] = med([x for x, (tid, tr) in zip(times, task_rows.items()) if tr["cat"] != "vision"])
         a["reason_tokens"] = mean(rtoks)
         a["ttfa"] = med(ttfas)
-        a["judge_pending"] = any(task_info[t].get("judge") and r["judge"] is None and (r.get("answer") or "").strip() for t, r in task_rows.items())
+        a["judge_pending"] = any(task_info[t].get("judge") and (r["judge"] is None or r.get("judge_missing")) and (r.get("answer") or "").strip() for t, r in task_rows.items())
         agent_metrics(a, tests, recs)
         summary_metrics(a, tests, reads)
         a["disturbed"] = sum(1 for v in tests.values() if v.get("disturbed"))
@@ -326,6 +397,7 @@ def tier_metrics(a, tests, prefix, pfx):
     allv = [x for xs in fx.values() for x in xs]
     run = [x for x in allv if not x.get("skipped")]
     a[pfx + "score"] = mean([task_mean(xs) for xs in fx.values()]) * 100
+    a[pfx + "score_hw"] = boot_hw([[x.get("score") or 0 for x in xs] for xs in fx.values()])
     full = [xs for xs in fx.values() if len(xs) >= k]
     a[pfx + "pass_k"] = sum(all(x.get("solved") for x in xs) for xs in full) / len(full) * 100 if full else None
     a[pfx + "k_tasks"] = len(full)
@@ -365,6 +437,7 @@ def summary_metrics(a, tests, reads):
     if mx:  # the headline: as many documents as fit in the model's largest context
         a["smax_n"] = len(mx)
         a["smax_score"] = mean([c["score"] for _, _, c in mx])
+        a["smax_score_hw"] = boot_hw([[c["score"] for _, _, c in mx]], scale=1)
         a["smax_coverage"] = mean([c["coverage"] for _, _, c in mx])
         a["smax_faith"] = mean([c["faithfulness"] for _, _, c in mx])
         a["smax_slips"] = sum(1 for _, _, c in mx if c["serious_slip"])
@@ -468,6 +541,8 @@ def agent_metrics(a, tests, recs):
         allv = [x for xs in ag.values() for x in xs]
         run = [x for x in allv if not x.get("skipped")]
         a["agent_score"] = mean([mean([x.get("score") or 0 for x in xs]) for xs in ag.values()]) * 100
+        a["agent_score_hw"] = boot_hw([[x.get("score") or 0 for x in xs] for xs in ag.values()])
+        a["agent_reps"] = max(len(xs) for xs in ag.values())
         a["agent_pass1"] = mean([1.0 if x.get("solved") else 0.0 for x in allv]) * 100
         k = CFG.get("agent_trials", 3)
         full = [xs for xs in ag.values() if len(xs) >= k]
@@ -998,6 +1073,19 @@ def sweep_value(m):
     return sum(v * w for v, w in xs) / sum(w for _, w in xs) - 100 * slips
 
 
+SWEEP_WIN = {}  # base model key -> recommended row (settings_sections), used for the use-case settings
+
+
+def sweep_noise(m1, m2):
+    """Noise band (points) for the difference in sweep_value between two rows, from the bootstrap intervals of its parts."""
+    parts = [("field_score", 2), ("agent_score", 1), ("quality", 1), ("hard_score", 0.5)]
+    used = [(k, w) for k, w in parts if m1.get(k) is not None and m2.get(k) is not None]
+    if not used or not any(m1.get(k + "_hw") is not None or m2.get(k + "_hw") is not None for k, _ in used):
+        return None
+    tot = sum(w for _, w in used)
+    return (sum((w * (noise(m1, m2, k) or 0)) ** 2 for k, w in used) ** 0.5) / tot
+
+
 def settings_sections(ok, chat):
     """Settings sweep: the same file with other load or sampling settings, against LM Studio's defaults. The recommended
     setting is the best value within noise (2 points); among those, the fastest at 8k, then the smallest memory."""
@@ -1021,9 +1109,15 @@ def settings_sections(ok, chat):
         scored = [(sweep_value(m), m) for m in cand if sweep_value(m) is not None]
         win = None
         if scored:
-            top = max(v for v, _ in scored)
-            near = [m for v, m in scored if v >= top - 2]
+            top_v, top_m = max(scored, key=lambda x: x[0])
+            # a row ties with the best when the gap is inside the measured run-to-run noise of both (at least 1 point);
+            # 2 points when there are no repeat runs to measure it from
+            def band(m):
+                nz = sweep_noise(top_m, m)
+                return max(1.0, nz) if nz is not None else 2.0
+            near = [m for v, m in scored if v >= top_v - band(m)]
             win = max(near, key=lambda m: ((m.get("tg_d8k") or 0), -(m.get("mem_gb") or 0)))
+            SWEEP_WIN[base_key] = win
         name = by_key[base_key]["name"] if base_key in by_key else (base["name"] if base else base_key)
         rows = []
         for m in cand + [m for m in xs if m.get("load_failed")]:
@@ -1043,8 +1137,9 @@ def settings_sections(ok, chat):
             "The same file run again with one setting changed (load settings LM Studio must echo back as applied, or sampling and "
             "reasoning settings sent with every request), on the same speed, quality, agent, real-case and hard tests. 'Value' weighs "
             "real cases double, the agent suite and quality once and the hard tier half, minus the serious-slip rate (in points). "
-            "The recommended setting (bold) is the best value within 2 points, and among those the fastest. Settings rows run fewer "
-            "agent trials than the base row, so read gaps of a few points as ties.", ""]
+            "The recommended setting (bold) is the fastest of the rows that tie with the best value. Two rows tie when the gap is "
+            "inside their measured run-to-run noise (a bootstrap over the repeated runs of each task, at least 1 point; 2 points "
+            "when there are no repeats to measure it from).", ""]
     if rec:
         head += [table(["Model", "Recommended setting", "Value", "Gen tok/s @8k", "Memory (GB)"], rec, rank=False), ""]
     return head + out, rec
@@ -1059,6 +1154,158 @@ def need_gb(m):
     """Memory a model really needs at the standard context: LM Studio's estimate, or the file size plus a little when the estimate is lower than the file."""
     est, size = m.get("mem_gb") or 0, m.get("size_gb") or 0
     return max(est, size + 0.5) if size else est
+
+
+USE_TEMP = {"general": 0.6, "coding": 0.6, "spanish": 0.7, "agents": 0.6, "longdocs": 0.3}
+
+
+def use_case_settings(m, use, ok_by_key):
+    """Ready-to-copy LM Studio settings for one pick: the load body for POST /api/v1/models/load and the fields to send with
+    every chat request, from what the bench measured (context, flash attention, the settings-sweep winner if it beat the defaults)."""
+    key = m["key"]
+    fmt = m.get("format") or ""
+    win = SWEEP_WIN.get(key)
+    sw = (win or {}).get("sweep") or {}
+    ctx = m.get("ctx_std") or CFG.get("ctx_standard", 65536)
+    if use == "longdocs":
+        ctx = m.get("smax_ctx") or m.get("dfull_ctx") or m.get("ctx_max_loaded") or ctx
+    if sw.get("ctx") and use != "longdocs":
+        ctx = sw["ctx"]
+    load = {"model": key, "context_length": int(ctx)}
+    if "GGUF" in fmt:
+        load["flash_attention"] = True
+    load.update(sw.get("load") or {})
+    chat = {"temperature": USE_TEMP[use]}
+    chat.update(sw.get("chat") or {})
+    app = [f"Context Length {int(ctx):,}"]
+    if "GGUF" in fmt:
+        app.append("Flash Attention on")
+    for k, v in (sw.get("load") or {}).items():
+        app.append(f"{k} = {json.dumps(v)}")
+    app += [f"{k.replace('_', ' ').capitalize()} {v}" for k, v in chat.items()]
+    src = ("settings-sweep winner: " + sweep_label(win)) if sw else "LM Studio defaults; no tested setting beat them" if any(
+        k.startswith(key + "@s-") for k in ok_by_key) else "LM Studio defaults; no other settings tested yet"
+    return load, chat, app, src
+
+
+def use_case_sections(pickable, agents, ok):
+    """Best model per use case, with how sure the pick is (runner-up and noise band) and ready-to-copy LM Studio settings."""
+    fdone = [m for m in pickable if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) and m.get("tg_d8k")]
+    if len(fdone) < 3:
+        return [], []
+    ok_by_key = {m["key"]: m for m in ok}
+    def comb(m, parts):  # mean of the parts that exist, with its noise band (intervals added in quadrature)
+        vs = [(m.get(k) if sc == 1 else (m.get(k) or 0) * sc, m.get(k + "_hw")) for k, sc in parts if m.get(k) is not None]
+        if not vs:
+            return None, None
+        hws = [h for _, h in vs if h is not None]
+        return sum(v for v, _ in vs) / len(vs), ((sum(h * h for h in hws) ** 0.5) / len(vs) if hws else None)
+    def coding(m):
+        q = m["cats"].get("coding")
+        ac = (m.get("agent_cats") or {}).get("coding")
+        # the code tasks and the two repo fixes are saturated (most good models score 100), so the hard tier (rollback,
+        # conflicting instructions, exact reconciliation) is the third part and does the separating
+        if q is None or ac is None or m.get("hard_score") is None:
+            return None, None
+        hw = [h for h in (m.get("agent_score_hw"), m.get("hard_score_hw")) if h is not None]
+        return (q * 100 + ac * 100 + m["hard_score"]) / 3, ((sum(h * h for h in hw) ** 0.5) / 3 if hw else None)
+    def spanish(m):
+        w = m["cats"].get("writing")
+        if w is None:
+            return None, None
+        xs = [w * 100] + ([m["summ_es"]] if m.get("summ_es") is not None else [])
+        return sum(xs) / len(xs), m.get("quality_hw")
+    def safe(m):
+        v = (m.get("field_score") or 0) - 150 * slip_rate(m)
+        return v, m.get("field_score_hw")
+    def longdocs(m):
+        if m.get("smax_score") is not None:
+            return m["smax_score"] - 20 * (m.get("smax_slips") or 0) / max(1, m.get("smax_n") or 1), m.get("smax_score_hw")
+        return None, None
+    long_pool = [m for m in pickable if m.get("smax_score") is not None]
+    uses = [
+        ("general", "Everyday chat, writing and agents (40+ tok/s)", [m for m in fdone if (m.get("tg_d8k") or 0) >= 40],
+         lambda m: comb(m, [("quality", 1), ("agent_score", 1), ("field_score", 1)]),
+         lambda m: f"quality {pm(m, 'quality')}, agent {pm(m, 'agent_score')}, real cases {pm(m, 'field_score')}, {f(m.get('tg_d8k'), 0)} tok/s"),
+        ("coding", "Coding (code tasks, repo fixes, hard tier)", [m for m in agents if (m.get("agent_score") or 0) >= 90], coding,
+         lambda m: f"code tasks {f(m['cats']['coding'] * 100, 0)}, repo fixes {f(m['agent_cats']['coding'] * 100, 0)}, hard tier {pm(m, 'hard_score')}, {f(m.get('agent_sec'), 0)} s per agent task"),
+        ("spanish", "Spanish writing and summaries", pickable, spanish,
+         lambda m: f"writing {f(m['cats']['writing'] * 100, 0)}" + (f", Spanish summaries {f(m.get('summ_es'), 0)}" if m.get("summ_es") is not None else "")),
+        ("agents", "Unattended agents (fewest serious slips)", fdone, safe,
+         lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"),
+        ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
+         lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents), "
+                   f"{m.get('smax_slips', 0)} serious slip{'' if m.get('smax_slips', 0) == 1 else 's'} in {m.get('smax_n')} runs"),
+    ]
+    rows, blocks = [], []
+    for use, label, pool, fn, why in uses:
+        sc = [(fn(m), m) for m in pool]
+        # best score first; equal scores (to 0.1) go to the faster model
+        sc = sorted([(v, hw, m) for (v, hw), m in sc if v is not None], key=lambda x: (-round(x[0], 1), -(x[2].get("tg_d8k") or 0)))
+        if not sc:
+            continue
+        v1, h1, m1 = sc[0]
+        sure = "only candidate"
+        if len(sc) > 1:
+            v2, h2, m2 = sc[1]
+            if h1 is None or h2 is None:  # a row without repeats is not exact: give it the other row's noise
+                h1, h2 = (h1 if h1 is not None else h2), (h2 if h2 is not None else h1)
+            band = (h1 ** 2 + h2 ** 2) ** 0.5 if h1 is not None else None
+            gap = v1 - v2
+            same = sum(1 for v, _, _ in sc[1:] if v1 - v < 0.05)
+            if gap < 0.05:
+                sure = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "") + " (same score; the faster one is listed)"
+            elif band is None:
+                sure = f"leads {m2['name']} by {gap:.1f} (noise not measured yet)"
+            elif gap > band:
+                sure = f"clear: {gap:.1f} ahead of {m2['name']} (noise ±{band:.1f})"
+            else:
+                sure = f"tie with {m2['name']} ({gap:.1f} apart, noise ±{band:.1f})"
+        load, chat, app, src = use_case_settings(m1, use, ok_by_key)
+        rows.append([label, nm(m1), why(m1), sure, ", ".join(app)])
+        blocks += [f"**{label}: {m1['name']}** ({src}). Load with `POST http://localhost:1234/api/v1/models/load`:", "",
+                   "```json", json.dumps(load), "```", "", "Send with every chat request (`/v1/chat/completions`):", "",
+                   "```json", json.dumps(chat), "```", ""]
+    if not rows:
+        return [], []
+    head = ["## Best model per use case", "",
+            "One model per job, how sure the pick is, and the settings to load it with. 'How sure' compares the pick with the "
+            "runner-up: a lead larger than both rows' measured run-to-run noise (90% bootstrap interval over repeated runs, "
+            "added in quadrature) is clear, anything smaller is a tie and either model is fine. The settings are what the bench "
+            "measured with: the standard context (the largest loaded context for long documents), flash attention on for GGUF, "
+            "and the settings-sweep winner when one beat LM Studio's defaults. Temperature is the one the bench used for that "
+            "kind of task.", "",
+            table(["Use case", "Model", "Why", "How sure", "LM Studio settings"], rows, rank=False), "",
+            "Ready to copy:", ""]
+    return head + blocks, rows
+
+
+def noise_sections(pickable):
+    """How much the scores move between runs of the same model, from the repeated runs."""
+    xs = [m for m in pickable if m.get("field_score_hw") is not None or m.get("agent_score_hw") is not None]
+    if len(xs) < 3:
+        return []
+    def mh(k):
+        v = [m[k] for m in xs if m.get(k) is not None]
+        return med(v), len(v)
+    fq, nfq = mh("field_score_hw")
+    ag, nag = mh("agent_score_hw")
+    qq, nqq = mh("quality_hw")
+    sp = med([m.get("tg_short_spread") for m in pickable])
+    top = sorted([m for m in xs if m.get("field_score") is not None], key=lambda m: -(m.get("field_score") or 0))[:15]
+    rows = [[nm(m), pm(m, "field_score"), f"{m.get('field_reps') or '-'}", pm(m, "agent_score"), pm(m, "quality"),
+             f"{m.get('quality_reps') or 1}", f(m.get("tg_short_spread"), 1)] for m in top]
+    L = ["## How sure are these numbers", "",
+         "Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task "
+         "of a settings row that changes the temperature) run 3 times for the picks, settings rows and re-runs. The ± is a "
+         "90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. "
+         "It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.", "",
+         f"Typical noise: real cases ±{f(fq, 1)} points (median of {nfq} models), agent suite ±{f(ag, 1)} ({nag} models)"
+         + (f", quality ±{f(qq, 1)} ({nqq} models with repeats)" if qq is not None else "")
+         + (f"; generation speed varies {f(sp, 1)}% between runs" if sp is not None else "") + ". "
+         "Two models are only really different when the gap is larger than both their ± combined.", "",
+         table(["Model", "Real cases", "Runs per real case", "Agent", "Quality", "Quality runs", "Speed spread %"], rows, rank=False), ""]
+    return L
 
 
 def guide_sections(ok, pickable, agents, env, K):
@@ -1513,6 +1760,11 @@ def build():
           f"lmstudio: {env.get('lmstudio_app','')}", "---", "", "# Local LLM benchmark", ""]
     L += ["> [!info] Status", *["> " + s for s in status], ""]
     L += ["## Picks", "", *(picks or ["- Not enough results yet."]), ""]
+    SWEEP_WIN.clear()
+    settings_sections(ok, chat)  # fills SWEEP_WIN, so the use-case settings carry the tested winners
+    uc, _ = use_case_sections(pickable, agents, ok)
+    L += uc
+    noise_sec = noise_sections(pickable)
     fnd = findings(ok, agents)
     if fnd:
         L += ["## Findings", "", *[f"- {x}" for x in fnd], ""]
@@ -1546,6 +1798,7 @@ def build():
     L += summary_sections(ok, K)
     L += calibration_sections(ok, cloud)
     L += quant_sections(ok, K)
+    L += noise_sec
     # speed detail
     hdr = ["Model", "Load first (s)", "Load repeat (s)", "TTFT short (s)", "Gen short", "Spread %", "Prefill @8k", "Gen @8k", "Prefill @32k", "Gen @32k", "TTFT @60k (s)", "Gen @60k", "Watts", "Tok/J"]
     rws = [[m["name"], f(m.get("load_first_s")), f(m.get("load_repeat_s")), f(m.get("ttft_short"), 2), f(m.get("tg_short")),
@@ -1807,8 +2060,12 @@ views:
         readme += ["## What to run", "", "A practical guide first, made for one Mac and kept as a record of what's worth using on it. "
                    "The picks below come from the tables further down. Memory is at a 64k context. \"Real cases\" is the tier rebuilt from mistakes real assistants made, "
                    "and it separates models more than any other test.", ""] + quick + [""]
+    readme += [re.sub(r"\[\[[^|\]]+\|([^\]]+)\]\]", r"\1", x) for x in uc]
     if t_top:
-        readme += ["## Top 12 by real cases", "", t_top, "", "Scores are out of 100. Differences under about 3 points are noise.", ""]
+        readme += ["## Top 12 by real cases", "", t_top, "", "Scores are out of 100. "
+                   + (f"Run-to-run noise on the real cases is about ±{med([m['field_score_hw'] for m in ranked if m.get('field_score_hw') is not None]):.0f} points per model "
+                      "(see [How sure are these numbers](#how-sure-are-these-numbers)), so gaps smaller than that are ties."
+                      if any(m.get("field_score_hw") is not None for m in ranked) else "Differences under about 3 points are noise."), ""]
     readme += guide
     if fnd:
         readme += ["## Findings", ""] + [f"- {x}" for x in fnd] + [""]
@@ -1827,6 +2084,7 @@ views:
         readme += qs
     ss, _ = settings_sections(ok, chat)
     readme += ss
+    readme += noise_sec
     readme += ["## Speed, memory and context", "", tbl, "", "![Quality score against generation speed at 8k context, one dot per model](charts/speed_vs_quality.svg)", ""]
     if t_cache:
         readme += ["## Prompt cache", "", "Agent apps resend the same long prefix every turn (system prompt + tool list). "

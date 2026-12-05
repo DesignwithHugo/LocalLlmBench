@@ -13,6 +13,10 @@
   "final_fx_trials": 3,
   "omlx_models": [],
   "settings_trials": 2,
+  "repeat_models": ["final", "sweep", "rerun"],
+  "repeat_trials": 3,
+  "slow_tps": 10,
+  "max_fill_min": 90,
   "settings_sweep": [
     {
       "tag": "draft5",

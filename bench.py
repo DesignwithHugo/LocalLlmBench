@@ -10,7 +10,7 @@ Usage:  ./run.sh            (waits for the night window and an idle Mac)
         ./run.sh --smoke    (quick check on the smallest model, then report)
         ./run.sh --report   (only rebuild the report)
 """
-import shutil, argparse, base64, collections, copy, hashlib, json, os, random, re, subprocess, sys, threading, time, traceback
+import shutil, argparse, base64, collections, copy, hashlib, json, math, os, random, re, subprocess, sys, threading, time, traceback
 from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +55,7 @@ DEFAULTS = {
     # final push (Nov 2026): the picks, by exact key. While any of them has work left, they run before every other
     # model, in phase groups: real cases (with final_fx_trials runs per task instead of agent_trials), then the hard
     # tier, then the base tests (full context), then the agent suite. Other models continue afterwards as usual.
-    "final_models": [], "final_fx_trials": 3, "final_phase_groups": [[3, 4], [5, 6], [0], [1, 2]],
+    "final_models": [], "final_fx_trials": 3, "final_phase_groups": [[3, 4], [5, 6], [0], [1, 2], [9]],
     # summary tier (Nov 2026), only for models whose key contains one of summary_models: 16 summaries of synthetic documents
     # (assets/summaries), graded afterwards by reader models from other families that answer questions from the summary alone
     "summary_models": [], "summary_trials": 1, "summary_temperature": 0.3, "summary_max_tokens": 8192,
@@ -71,6 +71,15 @@ DEFAULTS = {
     #   "tests": which tiers run, any of "speed", "quality", "agent", "summary" (default the first three)
     #   "note": what is being tested (shown in the report). A row starts only after its base model has no tests left.
     "settings_sweep": [], "settings_trials": 2,
+    # repeat runs (Dec 2026): quality tasks that sample (temperature above 0, the task's own or a settings row's) run
+    # repeat_trials times for these rows, so the report can tell a real difference from noise. Exact keys, "~fragment",
+    # or the groups "final" (final_models), "sweep" (settings rows), "rerun" (runtime re-runs). Quality tasks at temperature 0
+    # give the same answer every time, so they are not repeated. Repeats are phase 9: after a model's other tests.
+    "repeat_models": ["final", "sweep", "rerun"], "repeat_trials": 3,
+    # slow models (Nov/Dec 2026): under slow_tps tok/s a model gets the reduced plan (slow_plan); any model skips the 60k and
+    # max-context fills (not dfull, the picks' deliberate full-window test) when their time, estimated from the model's own
+    # measured prefill and generation speed, is over max_fill_min minutes (0 = no limit)
+    "slow_tps": 10, "max_fill_min": 90,
     "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
 }
 CFG = dict(DEFAULTS)
@@ -466,6 +475,35 @@ def summary_model(m):
     return any(k == x.lower() or (x.startswith("~") and x[1:].lower() in k) for x in CFG.get("summary_models") or [])
 
 
+def repeat_model(m):
+    """Rows whose sampled quality tasks run repeat_trials times (config repeat_models)."""
+    k = m["key"].lower()
+    for x in CFG.get("repeat_models") or []:
+        x = str(x).lower()
+        if (x == "final" and (final_model(m) or final_model({"key": m.get("sweep_base") or m.get("rerun_base") or ""}))
+                or x == "sweep" and "sweep" in m or x == "rerun" and "rerun" in m
+                or k == x or (x.startswith("~") and x[1:] in k)):
+            return True
+    return False
+
+
+def q_tests(m, vision=False):
+    """Quality tests (test, rep) for a row: one run each, and repeat_trials runs of the tasks that sample when the row repeats."""
+    chat_t = ((m.get("sweep") or {}).get("chat") or {}).get("temperature")
+    n = max(1, int(CFG.get("repeat_trials") or 1)) if repeat_model(m) else 1
+    out = []
+    for t in T.tasks():
+        if t["kind"] == "vision" and not vision:
+            continue
+        temp = chat_t if chat_t is not None else (t.get("temperature") or 0)
+        out += [("q:" + t["id"], r) for r in range(n if temp and temp > 0 else 1)]
+    return out
+
+
+def is_vision(m):
+    return bool(m.get("vision") or "vl" in m["key"].lower() or "minicpm-v" in m["key"].lower())
+
+
 _SPEED = {}  # model key -> list of decode tok/s from the "short" test (rep 0 is the warmup and is left out)
 
 
@@ -489,7 +527,43 @@ def slow_plan(p):
     real-case and hard task. No long fills, no max-context tests, no cache or summary tiers, no repeat trials."""
     drop = ("d32k", "d60k", "load_max", "dmax", "dfull", "cache_long", "ag_cache", "load_repeat")
     return [(t, r) for t, r in p if t not in drop and not t.startswith("sx:")
-            and not (r > 0 and (t == "d8k" or t.startswith(("ag:", "fx:", "hx:"))))]
+            and not (r > 0 and (t == "d8k" or t.startswith(("ag:", "fx:", "hx:", "q:"))))]
+
+
+def fill_minutes(key, tokens):
+    """Estimated minutes to read `tokens` and write the answer, from this row's own measured fills (d8k/d32k/d60k).
+    Prefill slows down as the context grows, so the rate is extrapolated from the two longest fills when there are two."""
+    by = {}
+    for r in load_results():
+        if r.get("model") == key and r.get("final") and r.get("ok") and r.get("test") in ("d8k", "d32k", "d60k") and r.get("prefill_tps"):
+            by.setdefault(r.get("target_tokens") or 0, []).append(r)
+    if not by:
+        return None
+    md = lambda xs: sorted(xs)[len(xs) // 2] if xs else None
+    lens = sorted(by)
+    n1 = lens[-1]
+    pp = md([r["prefill_tps"] for r in by[n1]])
+    tg = md([r.get("decode_tps") for r in by[n1] if r.get("decode_tps")]) or 1
+    if len(lens) >= 2 and tokens > n1 and lens[-2] > 0:
+        n0 = lens[-2]
+        pp0 = md([r["prefill_tps"] for r in by[n0]])
+        if pp0 and pp and pp < pp0:  # power law through the two points
+            pp = pp * (tokens / n1) ** (math.log(pp / pp0) / math.log(n1 / n0))
+    if not pp:
+        return None
+    return (tokens / pp + CFG["gen_tokens_long"] / tg) / 60
+
+
+def fill_too_slow(m, test, rep, tokens):
+    """Skip a long fill whose estimated time is over max_fill_min (recorded as skipped, with the estimate). True if skipped."""
+    lim = float(CFG.get("max_fill_min") or 0)
+    est = fill_minutes(m["key"], tokens) if lim else None
+    if est is None or est <= lim:
+        return False
+    log(f"  {test}: skipped, about {est:.0f} min to fill {tokens // 1000}k at this model's measured speed (limit {lim:.0f} min)")
+    finish(m, test, rep, {"skipped": f"too slow: about {est:.0f} min estimated for {tokens // 1000}k tokens (limit {lim:.0f} min)",
+                          "est_min": round(est, 1), "target_tokens": tokens}, ok=True)
+    return True
 
 
 def plan(m):
@@ -504,8 +578,7 @@ def plan(m):
         p += [("d8k", r) for r in range(CFG["reps_8k"])]
         if std_ctx(m) >= 40000:
             p += [("d32k", r) for r in range(CFG["reps_32k"])]
-        p += [("q:" + t["id"], 0) for t in T.tasks()
-              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        p += q_tests(m, is_vision(m))
         p += [("ag:" + t["id"], 0) for t in A.TASKS]
         p += [("fx:" + t["id"], 0) for t in A.FIELD_TASKS]
         p += [("hx:" + t["id"], 0) for t in A.HARD_TASKS]
@@ -518,8 +591,7 @@ def plan(m):
             p += [("d32k", r) for r in range(CFG["reps_32k"])]
         if std_ctx(m) >= 65536:
             p += [("d60k", r) for r in range(CFG["reps_60k"])]
-        p += [("q:" + t["id"], 0) for t in T.tasks()
-              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        p += q_tests(m, is_vision(m))
         p += [("load_repeat", 0)]
         p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
         p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
@@ -538,8 +610,7 @@ def plan(m):
         else:
             p = [x for x in p if x[0] != "short"]
         if "quality" in tiers:
-            p += [("q:" + t["id"], 0) for t in T.tasks()
-                  if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+            p += q_tests(m, is_vision(m))
         if "agent" in tiers:
             p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
             p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
@@ -555,7 +626,7 @@ def plan(m):
             p += [("d32k", r) for r in range(CFG["reps_32k"])]
         if std_ctx(m) >= 65536:
             p += [("d60k", r) for r in range(CFG["reps_60k"])]
-        p += [("q:" + t["id"], 0) for t in T.tasks() if t["kind"] != "vision"]
+        p += q_tests(m)
         p += [("ag_cache", r) for r in range(CFG["cache_reps"])]
         if full_ctx(m):
             p += [("dfull", 0), ("cache_long", 0)]
@@ -570,10 +641,7 @@ def plan(m):
         p += [("d60k", r) for r in range(CFG["reps_60k"])]
     if m.get("vision") or "vl" in m["key"].lower() or "minicpm-v" in m["key"].lower():
         p += [("vis_encode", 0)]
-    for t in T.tasks():
-        if t["kind"] == "vision" and not (m.get("vision") or "vl" in m["key"].lower() or "minicpm-v" in m["key"].lower()):
-            continue
-        p.append(("q:" + t["id"], 0))
+    p += q_tests(m, is_vision(m))
     p += [("load_repeat", 0), ("load_max", 0), ("dmax", 0)]
     if full_ctx(m):
         p += [("dfull", 0), ("cache_long", 0)]
@@ -601,7 +669,7 @@ def plan(m):
 def phase_of(test, rep):
     """0 = base speed/quality tests, 1 = agent suite first pass + prefix cache, 2 = agent reliability trials,
     3 = real-cases tier first pass, 4 = real-cases reliability trials, 5 = hard tier first pass, 6 = hard tier reliability trials,
-    7 = summary tier first pass, 8 = summary tier repeat runs."""
+    7 = summary tier first pass, 8 = summary tier repeat runs, 9 = quality repeat runs (repeat_models)."""
     if test == "ag_cache":
         return 1
     if test.startswith("ag:"):
@@ -612,10 +680,12 @@ def phase_of(test, rep):
         return 5 if rep == 0 else 6
     if test.startswith("sx:"):
         return 7 if rep == 0 else 8
+    if test.startswith("q:") and rep > 0:
+        return 9
     return 0
 
 
-LAST_PHASE = 8
+LAST_PHASE = 9
 
 
 def pending(m, done, max_phase=LAST_PHASE, phases=None):
@@ -862,7 +932,7 @@ def sweep_waiting(m, models, done):
     if "sweep" not in m:
         return False
     base = next((b for b in models if b["key"] == m["sweep_base"]), None)
-    return bool(base and pending(base, done, LAST_PHASE))
+    return bool(base and pending(base, done, 8))  # the base's quality repeats (phase 9) do not hold its settings rows back
 
 
 def omlx_variants(models):
@@ -1113,7 +1183,15 @@ def _run_model(m, max_phase=2, phases=None):
     if std_rec:
         ctx = std_rec.get("ctx", ctx)
 
+    allowed = None  # set once the model turns out to be slow during this pass (its plan shrinks to slow_plan)
     for test, rep in todo:
+        if allowed is None and test not in ("load_std", "calib", "short") and slow_model(m):
+            allowed = set(plan(m))
+            cut = [x for x in todo if x not in allowed]
+            if cut:
+                log(f"  slow model (median under {CFG.get('slow_tps', 10)} tok/s): {len(cut)} tests dropped from this pass")
+        if allowed is not None and (test, rep) not in allowed:
+            continue
         check_pause()
         if time.time() - _QUEUE_T[0] > 300:  # keep starting queued downloads while a long model run is in progress
             _QUEUE_T[0] = time.time()
@@ -1185,6 +1263,8 @@ def _run_model(m, max_phase=2, phases=None):
 
             if test in ("short", "d8k", "d32k", "d60k"):
                 target = {"d8k": 8192, "d32k": 32768, "d60k": 60000}.get(test)
+                if test == "d60k" and fill_too_slow(m, test, rep, target):
+                    continue
                 gen = CFG["gen_tokens_short"] if test == "short" else CFG["gen_tokens_long"]
                 def f(test=test, rep=rep, target=target, gen=gen):
                     msgs, code = speed_prompt(test, c, rep, target)
@@ -1536,6 +1616,8 @@ def _run_model(m, max_phase=2, phases=None):
                 if mx_ctx <= ctx or fill <= 64000:
                     finish(m, test, rep, {"skipped": "max context not larger than standard"}, ok=True)
                     continue
+                if fill_too_slow(m, test, rep, fill):
+                    continue
                 if not c.ensure(mx_ctx):
                     finish(m, test, rep, {"error": "could not reload at max context"}, ok=False)
                     continue
@@ -1633,7 +1715,7 @@ def run_judges(models):
     have = {}
     for r in res:
         if r.get("type") == "judge":
-            have.setdefault((r["model"], r["task"]), set()).add(r["judge"])
+            have.setdefault((r["model"], r["task"], r.get("rep") or 0), set()).add(r["judge"])
     keys = [m["key"] for m in models if not m["type"].startswith("embed") and not is_variant(m["key"])]
     judges = []
     for kw in CFG["judges"]:
@@ -1647,7 +1729,7 @@ def run_judges(models):
     work = {}
     for a in answers:
         tid = a["test"][2:]
-        got = have.get((a["model"], tid), set())
+        got = have.get((a["model"], tid, a.get("rep") or 0), set())
         cands = [j for j in judges if family(j) != family(a["model"])] or [j for j in judges if j != a["model"]]
         for j in cands[:2]:
             if j not in got:
@@ -1667,8 +1749,9 @@ def run_judges(models):
                 r2 = L.chat_stream(c.ident, [{"role": "system", "content": T.JUDGE_SYSTEM}, {"role": "user", "content": prompt}], max_tokens=3000)
                 ans, err = r2.get("answer"), r2.get("error")
             score = T.parse_judge(ans or "")
+            rp = a.get("rep") or 0
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score,
-                    "note": (ans or err or "")[:300], "final": True, "test": f"judge:{t['id']}:{j}", "rep": 0})
+                    "note": (ans or err or "")[:300], "final": True, "test": f"judge:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
         L.unload_all()
 
 
