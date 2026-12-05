@@ -152,6 +152,8 @@ def aggregate(rows):
              "arch": mt.get("arch"), "native_ctx": mt.get("max_ctx"), "family": mt.get("family"),
              "type": mt.get("type", "llm")}
         sw = next((v for v in tests.values() if v.get("sweep")), None)
+        rc = sorted(v.get("reasoning_chars") or 0 for (t, _), v in tests.items() if t.startswith("q:") and v.get("ok"))
+        a["reasoning_med"] = rc[len(rc) // 2] if rc else None  # shows whether a reasoning-effort setting took effect
         if sw:  # settings-sweep row (bench.py settings_sweep)
             a.update({"sweep": sw["sweep"], "sweep_base": sw.get("sweep_base")})
             na = next((v.get("not_applied") for (t, _), v in tests.items() if t == "load_std" and v.get("not_applied")), None)
@@ -1018,13 +1020,14 @@ def settings_sections(ok, chat):
         for m in cand + [m for m in xs if m.get("load_failed")]:
             if m.get("load_failed"):
                 why = "not applied by LM Studio" if m.get("sweep_not_applied") else "failed to load"
-                rows.append([sweep_label(m), why, "-", "-", "-", "-", "-", "-", "-"])
+                rows.append([sweep_label(m), why, "-", "-", "-", "-", "-", "-", "-", "-"])
                 continue
             v = sweep_value(m)
             rows.append([("**" + sweep_label(m) + "**") if m is win else sweep_label(m), f(v, 1), qcell(m), agent_cell(m), field_cell(m),
                          f"{m.get('field_slips', 0)}/{m.get('field_runs', 0)}" if m.get("field_n") else "-",
-                         field_cell(m, "hard_", A.HARD_TASKS), f(m.get("tg_d8k")), f(m.get("mem_gb"))])
-        out += [f"### {name}", "", table(["Setting", "Value", "Quality %", "Agent %", "Real cases %", "Serious slips", "Hard %", "Gen tok/s @8k", "Memory (GB)"], rows, rank=False), ""]
+                         field_cell(m, "hard_", A.HARD_TASKS), f(m.get("tg_d8k")), f(m.get("mem_gb")), f(m.get("reasoning_med"), 0)])
+        out += [f"### {name}", "", table(["Setting", "Value", "Quality %", "Agent %", "Real cases %", "Serious slips", "Hard %", "Gen tok/s @8k",
+                                          "Memory (GB)", "Reasoning chars (median, quality tasks)"], rows, rank=False), ""]
         if win:
             rec.append([name, sweep_label(win), f(sweep_value(win), 1), f(win.get("tg_d8k")), f(win.get("mem_gb"))])
     head = ["## Best settings per model", "",
