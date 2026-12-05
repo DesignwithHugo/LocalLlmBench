@@ -1059,6 +1059,8 @@ def sweep_label(m):
     parts = [f"{k}={json.dumps(v)}" for k, v in {**(sw.get("load") or {}), **(sw.get("chat") or {})}.items()]
     if sw.get("ctx"):
         parts.append(f"context {ctxk(sw['ctx'])}")
+    if sw.get("system"):
+        parts.append(f"specialist prompt '{sw.get('tag', '?')}' ({len(str(sw['system']).split())} words)")
     return ", ".join(parts) or sw.get("tag", "?")
 
 
@@ -1183,6 +1185,8 @@ def use_case_settings(m, use, ok_by_key):
     for k, v in (sw.get("load") or {}).items():
         app.append(f"{k} = {json.dumps(v)}")
     app += [f"{k.replace('_', ' ').capitalize()} {v}" for k, v in chat.items()]
+    if sw.get("system"):
+        app.append("System prompt: " + str(sw["system"]))
     src = ("settings-sweep winner: " + sweep_label(win)) if sw else "LM Studio defaults; no tested setting beat them" if any(
         k.startswith(key + "@s-") for k in ok_by_key) else "LM Studio defaults; no other settings tested yet"
     return load, chat, app, src
