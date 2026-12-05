@@ -68,6 +68,7 @@ DEFAULTS = {
     #           the row only runs if LM Studio echoes every one of them back as applied, otherwise it is recorded as not applied
     #   "chat": extra fields for every chat request (e.g. {"temperature": 1.0, "top_p": 0.95}, {"reasoning_effort": "low"})
     #   "ctx": the context the row loads at instead of ctx_standard;  "trials": agent/real-case/hard runs per task
+    #   "tests": which tiers run, any of "speed", "quality", "agent", "summary" (default the first three)
     #   "note": what is being tested (shown in the report). A row starts only after its base model has no tests left.
     "settings_sweep": [], "settings_trials": 2,
     "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
@@ -527,15 +528,25 @@ def plan(m):
     if "sweep" in m:
         # settings sweep row: same file, other settings. Speed, every quality task and `trials` runs of each agent,
         # real-case and hard task, so it can be compared with the base row on the same tests
+        # "tests" picks the tiers: speed, quality, agent (agent + real cases + hard), summary (default: the first three)
         k = int(m["sweep"].get("trials") or CFG.get("settings_trials") or 1)
-        p += [("d8k", r) for r in range(CFG["reps_8k"])]
-        if std_ctx(m) >= 40000:
-            p += [("d32k", r) for r in range(CFG["reps_32k"])]
-        p += [("q:" + t["id"], 0) for t in T.tasks()
-              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
-        p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
-        p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
-        p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
+        tiers = set(m["sweep"].get("tests") or ["speed", "quality", "agent"])
+        if "speed" in tiers:
+            p += [("d8k", r) for r in range(CFG["reps_8k"])]
+            if std_ctx(m) >= 40000:
+                p += [("d32k", r) for r in range(CFG["reps_32k"])]
+        else:
+            p = [x for x in p if x[0] != "short"]
+        if "quality" in tiers:
+            p += [("q:" + t["id"], 0) for t in T.tasks()
+                  if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        if "agent" in tiers:
+            p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
+            p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
+            p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
+        if "summary" in tiers:
+            p += [("sx:" + S.MAX_ID, r) for r in range(CFG["summary_max_trials"])]
+            p += [("sx:" + t["id"], r) for t in S.TASKS for r in range(CFG["summary_trials"])]
         return p
     if m.get("engine") == "omlx":
         # same file on the oMLX engine: speed, text quality, prompt cache and one run of each agent tier
@@ -1692,8 +1703,9 @@ def run_summary_readers(models):
         got = have.get(k, set())
         # a reader that failed max_fail times on this summary is dropped and a backup reader stands in
         dead = {rd for rd, n in failed.get(k, {}).items() if n >= max_fail and rd not in got}
-        cands = [r for r in readers if r != a["model"] and r not in dead]
-        cands += [b for b in backups if b != a["model"] and b not in cands and b not in dead][:len(readers) - len(cands)]
+        own = {a["model"], a.get("sweep_base") or a["model"], a.get("rerun_base") or a["model"]}  # settings and re-run rows: same model
+        cands = [r for r in readers if r not in own and r not in dead]
+        cands += [b for b in backups if b not in own and b not in cands and b not in dead][:len(readers) - len(cands)]
         for rd in cands:
             if rd not in got:
                 work.setdefault(rd, []).append(a)
