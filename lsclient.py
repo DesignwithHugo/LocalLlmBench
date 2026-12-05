@@ -274,6 +274,9 @@ def split_think(text):
     return reasoning, answer
 
 
+CHAT_OVERRIDES = {}  # extra fields for every chat request while a settings-sweep row runs (set by bench.run_model)
+
+
 def chat_stream(model, messages, max_tokens=256, temperature=0.0, timeout=1800, extra=None):
     """Streaming chat via OpenAI-compatible endpoint with client-side timing.
     Returns dict with ttft, ttfa (first answer token), t_total, decode_tps, prompt_tokens,
@@ -282,6 +285,7 @@ def chat_stream(model, messages, max_tokens=256, temperature=0.0, timeout=1800, 
             "stream": True, "stream_options": {"include_usage": True}}
     if extra:
         body.update(extra)
+    body.update(CHAT_OVERRIDES)
     req = urllib.request.Request(BASE + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers=headers(), method="POST")
     t0 = time.time()
@@ -370,6 +374,7 @@ def chat_once(model, messages, max_tokens=1024, temperature=0.0, timeout=900, to
         body["tools"] = tools
     if extra:
         body.update(extra)
+    body.update(CHAT_OVERRIDES)
     t0 = time.time()
     st, j = http("POST", "/v1/chat/completions", body, timeout=timeout)
     dt = time.time() - t0

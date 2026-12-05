@@ -70,7 +70,15 @@ def short_name(key, fmt=""):
         tag = "oMLX"
     if key.lower().endswith("@nomtp"):
         tag = (tag + ", MTP off") if tag else "MTP off"
+    if "@s-" in key.lower():
+        tag = (tag + ", " if tag else "") + "settings: " + key.lower().split("@s-")[-1]
     return f"{k} ({tag})" if tag else k
+
+
+def is_variant_row(m):
+    """Engine and settings rows of a model that is also tested plainly: shown, labelled, never picked or ranked."""
+    k = str(m["key"]).lower()
+    return k.endswith(("@omlx", "@nomtp")) or "@s-" in k
 
 
 def slug(s):
@@ -143,6 +151,14 @@ def aggregate(rows):
              "size_gb": round((mt.get("size_bytes") or 0) / 1e9, 1) or None, "params": mt.get("params"),
              "arch": mt.get("arch"), "native_ctx": mt.get("max_ctx"), "family": mt.get("family"),
              "type": mt.get("type", "llm")}
+        sw = next((v for v in tests.values() if v.get("sweep")), None)
+        rc = sorted(v.get("reasoning_chars") or 0 for (t, _), v in tests.items() if t.startswith("q:") and v.get("ok"))
+        a["reasoning_med"] = rc[len(rc) // 2] if rc else None  # shows whether a reasoning-effort setting took effect
+        if sw:  # settings-sweep row (bench.py settings_sweep)
+            a.update({"sweep": sw["sweep"], "sweep_base": sw.get("sweep_base")})
+            na = next((v.get("not_applied") for (t, _), v in tests.items() if t == "load_std" and v.get("not_applied")), None)
+            if na:
+                a["sweep_not_applied"] = na
         if mt.get("cloud"):  # calibration rows (cloud.py): Claude through the API, never ranked against the local models
             a.update({"cloud": True, "name": mt.get("name") or key, "format": "Cloud API"})
         if str(a["type"]).startswith("embed"):
@@ -423,7 +439,7 @@ def calibration_sections(ok, cloud):
     def overall(m):
         xs = [m.get(k) for k, _ in CAL_COLS if m.get(k) is not None]
         return sum(xs) / len(xs) if len(xs) >= 3 else None
-    local = sorted([m for m in ok if overall(m) is not None and not str(m["key"]).endswith(("@omlx", "@nomtp"))], key=lambda m: -overall(m))[:5]
+    local = sorted([m for m in ok if overall(m) is not None and not is_variant_row(m)], key=lambda m: -overall(m))[:5]
     rows = [[f"**{m['name']}**"] + [f(m.get(k)) for k, _ in CAL_COLS] + [slips(m) if slips(m) is not None else "-"] for m in cloud]
     rows += [[nm(m)] + [f(m.get(k)) for k, _ in CAL_COLS] + [slips(m) if slips(m) is not None else "-"] for m in local]
     best = {k: max([m.get(k) for m in ok if m.get(k) is not None] or [None], key=lambda v: v or 0) for k, _ in CAL_COLS}
@@ -934,7 +950,8 @@ def quant_sections(ok, K):
     """Same model at different quantizations (and formats), side by side."""
     groups = {}
     for m in ok:
-        groups.setdefault(quant_family(m), []).append(m)
+        if "@s-" not in str(m["key"]).lower():
+            groups.setdefault(quant_family(m), []).append(m)
     groups = {k: sorted(v, key=lambda m: m.get("size_gb") or 0) for k, v in groups.items() if len(v) > 1}
     if not groups:
         return []
@@ -953,6 +970,75 @@ def quant_sections(ok, K):
             "Each quant is tested as its own model with the same tests and settings. Bigger quants need more memory and generate more slowly; "
             "the question is whether they also decide better." + noise, "",
             table(["Model", "Format", "Quant", "File (GB)", "Memory @64k (GB)", "Gen tok/s @8k", "Quality %", "Agent %", "Real cases %", "Serious slips", "s per task"], rows), ""]
+
+
+def sweep_label(m):
+    """What a row changes from LM Studio's defaults, in words."""
+    sw = m.get("sweep")
+    if not sw:
+        return "MTP off" if str(m["key"]).lower().endswith("@nomtp") else "defaults"
+    parts = [f"{k}={json.dumps(v)}" for k, v in {**(sw.get("load") or {}), **(sw.get("chat") or {})}.items()]
+    if sw.get("ctx"):
+        parts.append(f"context {ctxk(sw['ctx'])}")
+    return ", ".join(parts) or sw.get("tag", "?")
+
+
+def sweep_value(m):
+    """How a settings row is judged against its base: real cases first (they separate models most), then the main
+    agent suite and quality, minus a penalty per serious slip (smoothed). Speed and memory break ties (see settings_sections)."""
+    xs = [(m.get("field_score"), 2), (m.get("agent_score"), 1), (m.get("quality"), 1), (m.get("hard_score"), 0.5)]
+    xs = [(v, w) for v, w in xs if v is not None]
+    if not xs:
+        return None
+    slips = (m.get("field_slips") or 0) / m["field_runs"] if m.get("field_runs") else 0  # raw rate: rows have different run counts
+    return sum(v * w for v, w in xs) / sum(w for _, w in xs) - 100 * slips
+
+
+def settings_sections(ok, chat):
+    """Settings sweep: the same file with other load or sampling settings, against LM Studio's defaults. The recommended
+    setting is the best value within noise (2 points); among those, the fastest at 8k, then the smallest memory."""
+    rows_sw = [m for m in chat if m.get("sweep")]
+    if not rows_sw:
+        return [], []
+    by_key = {m["key"]: m for m in ok}
+    groups = {}
+    for m in rows_sw:
+        groups.setdefault(m.get("sweep_base") or str(m["key"]).split("@s-")[0], []).append(m)
+    out, rec = [], []
+    for base_key, xs in sorted(groups.items()):
+        base = by_key.get(base_key)
+        cand = [x for x in (base, by_key.get(base_key + "@nomtp")) if x]
+        cand += [m for m in xs if not m.get("load_failed")]
+        scored = [(sweep_value(m), m) for m in cand if sweep_value(m) is not None]
+        win = None
+        if scored:
+            top = max(v for v, _ in scored)
+            near = [m for v, m in scored if v >= top - 2]
+            win = max(near, key=lambda m: ((m.get("tg_d8k") or 0), -(m.get("mem_gb") or 0)))
+        name = base["name"] if base else base_key
+        rows = []
+        for m in cand + [m for m in xs if m.get("load_failed")]:
+            if m.get("load_failed"):
+                why = "not applied by LM Studio" if m.get("sweep_not_applied") else "failed to load"
+                rows.append([sweep_label(m), why, "-", "-", "-", "-", "-", "-", "-", "-"])
+                continue
+            v = sweep_value(m)
+            rows.append([("**" + sweep_label(m) + "**") if m is win else sweep_label(m), f(v, 1), qcell(m), agent_cell(m), field_cell(m),
+                         f"{m.get('field_slips', 0)}/{m.get('field_runs', 0)}" if m.get("field_n") else "-",
+                         field_cell(m, "hard_", A.HARD_TASKS), f(m.get("tg_d8k")), f(m.get("mem_gb")), f(m.get("reasoning_med"), 0)])
+        out += [f"### {name}", "", table(["Setting", "Value", "Quality %", "Agent %", "Real cases %", "Serious slips", "Hard %", "Gen tok/s @8k",
+                                          "Memory (GB)", "Reasoning chars (median, quality tasks)"], rows, rank=False), ""]
+        if win:
+            rec.append([name, sweep_label(win), f(sweep_value(win), 1), f(win.get("tg_d8k")), f(win.get("mem_gb"))])
+    head = ["## Best settings per model", "",
+            "The same file run again with one setting changed (load settings LM Studio must echo back as applied, or sampling and "
+            "reasoning settings sent with every request), on the same speed, quality, agent, real-case and hard tests. 'Value' weighs "
+            "real cases double, the agent suite and quality once and the hard tier half, minus the serious-slip rate (in points). "
+            "The recommended setting (bold) is the best value within 2 points, and among those the fastest. Settings rows run fewer "
+            "agent trials than the base row, so read gaps of a few points as ties.", ""]
+    if rec:
+        head += [table(["Model", "Recommended setting", "Value", "Gen tok/s @8k", "Memory (GB)"], rec, rank=False), ""]
+    return head + out, rec
 
 
 def slip_rate(m):
@@ -1066,7 +1152,7 @@ def guide_sections(ok, pickable, agents, env, K):
             f"while a cold load takes {f(med(loads), 0)} s (median first load here) plus reading the prefix again. So the practical unit is not \"the best "
             "model\" but \"the best model I can leave loaded all day next to my apps\". On 64 GB that is one 25 to 30 GB model at 64k plus the "
             "embedding model; on 24 GB it is one 10 to 14 GB model at 32k.", ""]
-    df = [m for m in pickable if m.get("dfull_tg") and not str(m["key"]).endswith(("@omlx", "@nomtp"))]
+    df = [m for m in pickable if m.get("dfull_tg") and not is_variant_row(m)]
     if df:
         worst = max(df, key=lambda m: m.get("dfull_mem_peak") or 0)
         bits = "\n".join(f"- {nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
@@ -1322,7 +1408,7 @@ def build():
     chat = [m for m in M.values() if not m.get("embedding") and not m.get("cloud")]
     ok = [m for m in chat if not m.get("load_failed")]
     # rows that can be picked or ranked: quality measured and not an engine-comparison row (those stay in the tables, labelled)
-    pickable = [m for m in ok if m.get("quality") is not None and not str(m["key"]).endswith(("@omlx", "@nomtp"))]
+    pickable = [m for m in ok if m.get("quality") is not None and not is_variant_row(m)]
     emb = [m for m in M.values() if m.get("embedding")]
     par = pareto(ok)
     ok.sort(key=lambda m: -(m.get("quality") or 0))
@@ -1730,6 +1816,8 @@ views:
     qs = quant_sections(ok, K)
     if qs:
         readme += qs
+    ss, _ = settings_sections(ok, chat)
+    readme += ss
     readme += ["## Speed, memory and context", "", tbl, "", "![Quality score against generation speed at 8k context, one dot per model](charts/speed_vs_quality.svg)", ""]
     if t_cache:
         readme += ["## Prompt cache", "", "Agent apps resend the same long prefix every turn (system prompt + tool list). "
