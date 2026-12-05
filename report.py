@@ -976,7 +976,9 @@ def sweep_label(m):
     """What a row changes from LM Studio's defaults, in words."""
     sw = m.get("sweep")
     if not sw:
-        return "MTP off" if str(m["key"]).lower().endswith("@nomtp") else "defaults"
+        if str(m["key"]).lower().endswith("@nomtp"):
+            return "MTP off"
+        return "defaults" + (f" ({m.get('engine')})" if "@rt-" in str(m["key"]) and m.get("engine") else "")
     parts = [f"{k}={json.dumps(v)}" for k, v in {**(sw.get("load") or {}), **(sw.get("chat") or {})}.items()]
     if sw.get("ctx"):
         parts.append(f"context {ctxk(sw['ctx'])}")
@@ -1007,6 +1009,11 @@ def settings_sections(ok, chat):
     out, rec = [], []
     for base_key, xs in sorted(groups.items()):
         base = by_key.get(base_key)
+        # baseline on the same runtime as the settings rows: a re-run "<base>@rt-<date>" whose engine matches, else the plain key
+        eng = next((m.get("engine") for m in xs if m.get("engine")), None)
+        rts = sorted([m for k, m in by_key.items() if k.startswith(base_key + "@rt-") and m.get("engine") == eng], key=lambda m: m["key"])
+        if rts:
+            base = rts[-1]
         cand = [x for x in (base, by_key.get(base_key + "@nomtp")) if x]
         cand += [m for m in xs if not m.get("load_failed")]
         scored = [(sweep_value(m), m) for m in cand if sweep_value(m) is not None]
@@ -1015,7 +1022,7 @@ def settings_sections(ok, chat):
             top = max(v for v, _ in scored)
             near = [m for v, m in scored if v >= top - 2]
             win = max(near, key=lambda m: ((m.get("tg_d8k") or 0), -(m.get("mem_gb") or 0)))
-        name = base["name"] if base else base_key
+        name = by_key[base_key]["name"] if base_key in by_key else (base["name"] if base else base_key)
         rows = []
         for m in cand + [m for m in xs if m.get("load_failed")]:
             if m.get("load_failed"):
