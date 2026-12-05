@@ -40,6 +40,22 @@ Half the tasks are in Spanish.
 
 ## Order of work
 
+```mermaid
+flowchart TD
+    start([run.sh]) --> gate{"Mac idle 15 min and<br/>inside the night window?<br/>(skipped with --now)"}
+    gate -- no --> waitg[wait] --> gate
+    gate -- yes --> disk{"20 GB or more<br/>free on disk?"}
+    disk -- no --> pause["unload models,<br/>pause until space frees"] --> disk
+    disk -- yes --> pick["next missing test:<br/>earliest phase first,<br/>smallest model first"]
+    pick --> load["load the model<br/>(64k context)"]
+    load --> run["run the test<br/>(swap and disk watchdog armed)"]
+    run --> grade["grade with code:<br/>answer or final workspace state"]
+    grade --> append[("append a row to<br/>data/results.jsonl")]
+    append --> pick
+    append -.-> report["report.py: tables, charts,<br/>community package"]
+    dl["download queue"] -.->|new models join| pick
+```
+
 1. Base tests for every model, then the local judges score the writing.
 2. Agent suite, first pass, smallest model first.
 3. Agent reliability runs (two more per task), so "solved every time" can be computed.
@@ -71,6 +87,28 @@ The bench already had a memory watchdog (unload the model if swap grows more tha
 2. **GPU memory doesn't go through swap first.** On Apple Silicon the model's weights and KV cache are wired memory for the GPU. They fill RAM directly, so the swap signal the watchdog watches never moves before the machine locks up.
 
 LM Studio's own memory estimate wasn't a safe guide either: it predicted about 30 GiB for that model at 262k when about 52 to 55 GB was measured, and said a 27B model "will fail to load" at 262k when it loads fine.
+
+```mermaid
+flowchart LR
+    subgraph old [Before: top-down]
+        direction TB
+        o1["try native max<br/>1M tokens"] -->|refused| o2["try 524k"]
+        o2 -->|"GPU memory fills RAM,<br/>swap barely moves"| o3["Mac freezes<br/>watchdog can't cancel a load"]
+        o3 --> o4["hardware reset<br/>21 hours later"]
+    end
+    subgraph new [Now: step up]
+        direction TB
+        n0{"peak memory at 64k<br/>within 4 GB of RAM?"} -->|yes| n9["stay at 64k"]
+        n0 -->|no| n1["next step:<br/>98k, 131k, 196k, 262k"]
+        n1 --> n2{"predicted GB<br/>over budget?"}
+        n2 -->|yes| n8["stop: keep the last<br/>context that fit"]
+        n2 -->|no| n3["load it, measure<br/>the real GPU footprint"]
+        n3 --> n4{"loaded, and<br/>below the 262k cap?"}
+        n4 -->|yes| n1
+        n4 -->|no| n8
+    end
+    old ~~~ new
+```
 
 **The fix: step up, measure, predict, stop early.** The test now climbs 98k, 131k, 196k, 262k (cap: `load_max_cap_tokens`). After each load it measures the real GPU footprint, predicts the next step from the model's own numbers (the larger of the average GB per token so far and the slope of the last step), and stops before any step predicted to go over budget. The budget is 95% of the Metal memory limit, about 53 GB on a 64 GB Mac (`load_max_budget_gb` overrides it). A model whose peak memory at the standard 64k context is already within 4 GB of the Mac's RAM stays at 64k. Each `load_max` row records the budget, and per step the predicted and measured GB, so you can check the prediction against reality.
 
