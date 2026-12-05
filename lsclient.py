@@ -275,13 +275,26 @@ def split_think(text):
 
 
 CHAT_OVERRIDES = {}  # extra fields for every chat request while a settings-sweep row runs (set by bench.run_model)
+SYSTEM_PREFIX = ""  # specialist prompt for a settings-sweep row: put before the request's own system message (set by bench.run_model)
+
+
+def _with_system(messages):
+    """Messages with SYSTEM_PREFIX in front: merged into the first system message if there is one, else added as one."""
+    if not SYSTEM_PREFIX:
+        return messages
+    msgs = [dict(x) for x in messages]
+    if msgs and msgs[0].get("role") == "system" and isinstance(msgs[0].get("content"), str):
+        msgs[0]["content"] = SYSTEM_PREFIX + "\n\n" + msgs[0]["content"]
+    else:
+        msgs.insert(0, {"role": "system", "content": SYSTEM_PREFIX})
+    return msgs
 
 
 def chat_stream(model, messages, max_tokens=256, temperature=0.0, timeout=1800, extra=None):
     """Streaming chat via OpenAI-compatible endpoint with client-side timing.
     Returns dict with ttft, ttfa (first answer token), t_total, decode_tps, prompt_tokens,
     completion_tokens, reasoning_chars, answer, reasoning, finish, error."""
-    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+    body = {"model": model, "messages": _with_system(messages), "max_tokens": max_tokens, "temperature": temperature,
             "stream": True, "stream_options": {"include_usage": True}}
     if extra:
         body.update(extra)
@@ -369,7 +382,7 @@ def chat_stream(model, messages, max_tokens=256, temperature=0.0, timeout=1800, 
 
 def chat_once(model, messages, max_tokens=1024, temperature=0.0, timeout=900, tools=None, extra=None):
     """Non-streaming call (tool calling). Returns dict(message, usage, t_total, error)."""
-    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    body = {"model": model, "messages": _with_system(messages), "max_tokens": max_tokens, "temperature": temperature}
     if tools:
         body["tools"] = tools
     if extra:

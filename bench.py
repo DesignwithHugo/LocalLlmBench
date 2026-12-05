@@ -67,6 +67,7 @@ DEFAULTS = {
     #   "load": extra load settings sent to /api/v1/models/load (e.g. {"speculative_draft_max_tokens": 5}, {"flash_attention": false});
     #           the row only runs if LM Studio echoes every one of them back as applied, otherwise it is recorded as not applied
     #   "chat": extra fields for every chat request (e.g. {"temperature": 1.0, "top_p": 0.95}, {"reasoning_effort": "low"})
+    #   "system": a specialist prompt put before every request's own system message (a "custom model" made with a prompt only)
     #   "ctx": the context the row loads at instead of ctx_standard;  "trials": agent/real-case/hard runs per task
     #   "tests": which tiers run, any of "speed", "quality", "agent", "summary" (default the first three)
     #   "note": what is being tested (shown in the report). A row starts only after its base model has no tests left.
@@ -1042,7 +1043,7 @@ def finish(m, test, rep, data, ok=True, final=True):
     if m["key"] in _MTP_STATE and "mtp" not in rec:
         rec["mtp"] = _MTP_STATE[m["key"]]
     if "sweep" in m:
-        rec["sweep"] = {k: m["sweep"][k] for k in ("tag", "load", "chat", "ctx") if m["sweep"].get(k) is not None}
+        rec["sweep"] = {k: m["sweep"][k] for k in ("tag", "load", "chat", "ctx", "system") if m["sweep"].get(k) is not None}
         rec["sweep_base"] = m["sweep_base"]
     if "rerun" in m:
         rec["rerun_base"], rec["runtime"] = m["rerun_base"], m["rerun"].get("to")
@@ -1155,12 +1156,16 @@ def slim(res, keep_answer=False):
 
 def run_model(m, max_phase=2, phases=None):
     L.CHAT_OVERRIDES = dict((m.get("sweep") or {}).get("chat") or {})
+    L.SYSTEM_PREFIX = str((m.get("sweep") or {}).get("system") or "")
     if L.CHAT_OVERRIDES:
         log(f"    chat settings for this row: {json.dumps(L.CHAT_OVERRIDES)}")
+    if L.SYSTEM_PREFIX:
+        log(f"    specialist prompt for this row: {len(L.SYSTEM_PREFIX.split())} words")
     try:
         return _run_model(m, max_phase, phases)
     finally:
         L.CHAT_OVERRIDES = {}
+        L.SYSTEM_PREFIX = ""
 
 
 def _run_model(m, max_phase=2, phases=None):
