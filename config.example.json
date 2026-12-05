@@ -11,5 +11,29 @@
   "full_context_models": [],
   "final_models": [],
   "final_fx_trials": 3,
-  "omlx_models": []
+  "omlx_models": [],
+  "settings_trials": 2,
+  "settings_sweep": [
+    {
+      "tag": "draft5",
+      "models": [
+        "~qwen3.8-27b"
+      ],
+      "load": {
+        "speculative_draft_max_tokens": 5
+      },
+      "note": "MTP drafts 5 tokens instead of 3"
+    },
+    {
+      "tag": "t1-p95",
+      "models": [
+        "~qwen3.8-27b"
+      ],
+      "chat": {
+        "temperature": 1.0,
+        "top_p": 0.95
+      },
+      "note": "the model card's recommended sampling"
+    }
+  ]
 }

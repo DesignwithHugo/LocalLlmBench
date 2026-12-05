@@ -62,6 +62,14 @@ DEFAULTS = {
     # the headline summary task: as many documents as fit in the model's largest loadable context (capped here), so the
     # summary is tested at the context the model is actually sold with; single documents stay as the short baseline
     "summary_max_ctx": 262144, "summary_max_trials": 3,
+    # settings sweep (Dec 2026): find the best way to run a model, not only which model. Each entry of settings_sweep makes an
+    # extra row "<key>@s-<tag>" for every model matching "models" (exact key or "~fragment"), with these optional fields:
+    #   "load": extra load settings sent to /api/v1/models/load (e.g. {"speculative_draft_max_tokens": 5}, {"flash_attention": false});
+    #           the row only runs if LM Studio echoes every one of them back as applied, otherwise it is recorded as not applied
+    #   "chat": extra fields for every chat request (e.g. {"temperature": 1.0, "top_p": 0.95}, {"reasoning_effort": "low"})
+    #   "ctx": the context the row loads at instead of ctx_standard;  "trials": agent/real-case/hard runs per task
+    #   "note": what is being tested (shown in the report). A row starts only after its base model has no tests left.
+    "settings_sweep": [], "settings_trials": 2,
     "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
 }
 CFG = dict(DEFAULTS)
@@ -425,7 +433,17 @@ def native_ctx(m):
 
 def std_ctx(m):
     mx = native_ctx(m)
-    return min(CFG["ctx_standard"], mx) if mx else CFG["ctx_standard"]
+    want = (m.get("sweep") or {}).get("ctx") or CFG["ctx_standard"]
+    return min(want, mx) if mx else want
+
+
+VARIANT_SUFFIXES = ("@omlx", "@mtp", "@nomtp")
+
+
+def is_variant(key):
+    """Engine or settings rows of a model that is also tested plainly (never judges, readers or picks)."""
+    k = str(key).lower()
+    return k.endswith(VARIANT_SUFFIXES) or "@s-" in k
 
 
 def full_ctx(m):
@@ -490,6 +508,19 @@ def plan(m):
         p += [("ag:" + t["id"], 0) for t in A.TASKS]
         p += [("fx:" + t["id"], 0) for t in A.FIELD_TASKS]
         p += [("hx:" + t["id"], 0) for t in A.HARD_TASKS]
+        return p
+    if "sweep" in m:
+        # settings sweep row: same file, other settings. Speed, every quality task and `trials` runs of each agent,
+        # real-case and hard task, so it can be compared with the base row on the same tests
+        k = int(m["sweep"].get("trials") or CFG.get("settings_trials") or 1)
+        p += [("d8k", r) for r in range(CFG["reps_8k"])]
+        if std_ctx(m) >= 40000:
+            p += [("d32k", r) for r in range(CFG["reps_32k"])]
+        p += [("q:" + t["id"], 0) for t in T.tasks()
+              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
+        p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
+        p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
         return p
     if m.get("engine") == "omlx":
         # same file on the oMLX engine: speed, text quality, prompt cache and one run of each agent tier
@@ -715,6 +746,34 @@ def mtp_variants(models):
     return out
 
 
+def _match(key, pats):
+    k = key.lower()
+    return any(k == x.lower() or (x.startswith("~") and x[1:].lower() in k) for x in pats or [])
+
+
+def sweep_variants(models):
+    """Settings-sweep rows (config settings_sweep): '<key>@s-<tag>', same file loaded or prompted with other settings."""
+    out = []
+    for spec in CFG.get("settings_sweep") or []:
+        tag = re.sub(r"[^a-z0-9.]+", "-", str(spec.get("tag", "")).lower()).strip("-")
+        if not tag or spec.get("off"):
+            continue
+        for m in models:
+            if m["type"].startswith("embed") or is_variant(m["key"]) or not _match(m["key"], spec.get("models")):
+                continue
+            out.append(dict(m, key=m["key"] + "@s-" + tag, load_key=m.get("load_key") or m["key"], sweep=dict(spec, tag=tag),
+                            sweep_base=m["key"]))
+    return out
+
+
+def sweep_waiting(m, models, done):
+    """A settings row waits until its base model has no tests left, so the base result is there to compare against."""
+    if "sweep" not in m:
+        return False
+    base = next((b for b in models if b["key"] == m["sweep_base"]), None)
+    return bool(base and pending(base, done, LAST_PHASE))
+
+
 def omlx_variants(models):
     """For each MLX model matching config omlx_models, a second entry '<key>@omlx' that loads the same file on oMLX."""
     pats = [x.lower() for x in CFG.get("omlx_models") or []]
@@ -757,14 +816,31 @@ def _note_mtp(c, r):
         log("    MTP is on (LM Studio default for this file)")
 
 
+def _check_sweep(c, r):
+    """A settings row only counts if LM Studio applied the settings: compare the echoed load config with the request."""
+    want = (c.m.get("sweep") or {}).get("load") or {}
+    if not want or not r.get("ok"):
+        return r
+    cfg = r.get("config") if isinstance(r.get("config"), dict) else {}
+    off = {k: cfg.get(k, "(not echoed)") for k, v in want.items() if cfg.get(k) != v}
+    if off:
+        L.unload_all()
+        return {"ok": False, "wall_s": r.get("wall_s"), "not_applied": off,
+                "error": f"setting not applied: requested {json.dumps(want)}, LM Studio reports {json.dumps(off)}"}
+    log(f"    settings applied: {json.dumps(want)}")
+    return r
+
+
 def _load_m(c, ctx, ident, gguf):
     extra = {"speculative_draft_mtp": c.m["mtp_set"]} if "mtp_set" in c.m else None
-    r = L.load(c.load_key, ctx, ident, gguf, extra)
+    if (c.m.get("sweep") or {}).get("load"):
+        extra = dict(extra or {}, **c.m["sweep"]["load"])
+    r = _check_sweep(c, L.load(c.load_key, ctx, ident, gguf, extra))
     _note_mtp(c, r)
     if r["ok"] or not re.search(r"not found|no model found", str(r.get("error", "")), re.I):
         return r
     for k in list(c.alt_keys):
-        r2 = L.load(k, ctx, ident, gguf, extra)
+        r2 = _check_sweep(c, L.load(k, ctx, ident, gguf, extra))
         _note_mtp(c, r2)
         if r2["ok"]:
             log(f"    loaded as {k} ({c.load_key} wasn't accepted)")
@@ -804,6 +880,9 @@ def finish(m, test, rep, data, ok=True, final=True):
     rec = {"model": m["key"], "test": test, "rep": rep, "ok": ok, "final": final, **data}
     if m["key"] in _MTP_STATE and "mtp" not in rec:
         rec["mtp"] = _MTP_STATE[m["key"]]
+    if "sweep" in m:
+        rec["sweep"] = {k: m["sweep"][k] for k in ("tag", "load", "chat", "ctx") if m["sweep"].get(k) is not None}
+        rec["sweep_base"] = m["sweep_base"]
     record(rec)
     if test == "short" and final and rep and data.get("decode_tps") and _SPEED.get("_loaded"):
         _SPEED.setdefault(m["key"], []).append(data["decode_tps"])
@@ -912,6 +991,16 @@ def slim(res, keep_answer=False):
 
 
 def run_model(m, max_phase=2, phases=None):
+    L.CHAT_OVERRIDES = dict((m.get("sweep") or {}).get("chat") or {})
+    if L.CHAT_OVERRIDES:
+        log(f"    chat settings for this row: {json.dumps(L.CHAT_OVERRIDES)}")
+    try:
+        return _run_model(m, max_phase, phases)
+    finally:
+        L.CHAT_OVERRIDES = {}
+
+
+def _run_model(m, max_phase=2, phases=None):
     c = Ctx(m)
     done = done_set()
     todo = pending(m, done, max_phase, phases)
@@ -953,6 +1042,8 @@ def run_model(m, max_phase=2, phases=None):
                             continue
                         r = load_m(c, cx, "bench-" + re.sub(r"[^a-z0-9]+", "-", c.key.lower())[-40:], c.gguf)
                         tried.append({"ctx": cx, "ok": r["ok"], "error": r.get("error", "")[:300]})
+                        if r.get("not_applied"):  # settings row whose settings LM Studio ignored: a smaller context won't help
+                            return False, {"tried": tried, "not_applied": r["not_applied"]}
                         if r["ok"]:
                             time.sleep(3)
                             c.ident, c.ctx = r["ident"], cx
@@ -968,9 +1059,10 @@ def run_model(m, max_phase=2, phases=None):
                     return False, {"tried": tried}
                 rec = run_with_retry(m, test, rep, f)
                 if rec and not rec["ok"]:
-                    log("  could not load at any context, skipping model")
+                    why = "settings not applied" if rec.get("not_applied") else "model failed to load"
+                    log(f"  could not load at any context ({why}), skipping model")
                     for t2, r2 in pending(m, done_set()):
-                        finish(m, t2, r2, {"skipped": "model failed to load"}, ok=False)
+                        finish(m, t2, r2, {"skipped": why}, ok=False)
                     return
                 ctx = rec["ctx"] if rec else ctx
                 continue
@@ -1449,7 +1541,7 @@ def run_judges(models):
     for r in res:
         if r.get("type") == "judge":
             have.setdefault((r["model"], r["task"]), set()).add(r["judge"])
-    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not m["key"].endswith(("@omlx", "@mtp", "@nomtp"))]
+    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not is_variant(m["key"])]
     judges = []
     for kw in CFG["judges"]:
         k = next((k for k in keys if kw in k.lower()), None)
@@ -1504,7 +1596,7 @@ def run_summary_readers(models):
             else:  # a reading that gave no usable answers: counted, so it is not retried forever
                 failed.setdefault(k, {})[r["reader"]] = failed.get(k, {}).get(r["reader"], 0) + 1
     max_fail = int(CFG.get("summary_reader_max_fail", 3))
-    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not m["key"].endswith(("@omlx", "@mtp", "@nomtp"))]
+    keys = [m["key"] for m in models if not m["type"].startswith("embed") and not is_variant(m["key"])]
     # exact key first, else the first key containing the name (never an MLX or oMLX copy when a GGUF exists)
     pick = lambda kws: [k for kw in kws for k in [next((k for k in keys if k.lower() == kw.lower()), None)
                                                   or next((k for k in keys if kw.lower() in k.lower() and "mlx" not in k.lower()), None)] if k]
@@ -1746,6 +1838,8 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--no-judge", action="store_true")
     ARGS = ap.parse_args()
+    if CFG.get("always_now"):  # 2026-12-05: run without waiting for an idle Mac or pausing when it is in use
+        ARGS.now = True
     global RESULTS
     if ARGS.smoke:
         ARGS.now = True
@@ -1821,7 +1915,7 @@ def main():
                 log(f"download queue error: {e}")
             allm = alias_keys(expand_variants(L.list_models()))
             models = eligible(allm)
-            models += mtp_variants(models)
+            models += mtp_variants(models) + sweep_variants(models)
             om = omlx_variants(models)
             models += om
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
@@ -1852,6 +1946,7 @@ def main():
                 llms = [m for m in models if not m["type"].startswith("embed")]
                 models = sorted(llms, key=lambda m: m.get("size_bytes") or 9e12)[:1]
             done = done_set()
+            models = [m for m in models if not sweep_waiting(m, models, done)]
             try:
                 delete_when_done(models, done)
             except Exception as e:  # noqa
