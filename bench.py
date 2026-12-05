@@ -443,7 +443,7 @@ VARIANT_SUFFIXES = ("@omlx", "@mtp", "@nomtp")
 def is_variant(key):
     """Engine or settings rows of a model that is also tested plainly (never judges, readers or picks)."""
     k = str(key).lower()
-    return k.endswith(VARIANT_SUFFIXES) or "@s-" in k
+    return k.endswith(VARIANT_SUFFIXES) or "@s-" in k or "@rt-" in k
 
 
 def full_ctx(m):
@@ -508,6 +508,21 @@ def plan(m):
         p += [("ag:" + t["id"], 0) for t in A.TASKS]
         p += [("fx:" + t["id"], 0) for t in A.FIELD_TASKS]
         p += [("hx:" + t["id"], 0) for t in A.HARD_TASKS]
+        return p
+    if "rerun" in m:
+        # runtime re-run row (rerun_variants): speed, every quality task and one run of each agent, real-case and hard task
+        k = int(CFG.get("rerun_trials") or 1)
+        p += [("d8k", r) for r in range(CFG["reps_8k"])]
+        if std_ctx(m) >= 40000:
+            p += [("d32k", r) for r in range(CFG["reps_32k"])]
+        if std_ctx(m) >= 65536:
+            p += [("d60k", r) for r in range(CFG["reps_60k"])]
+        p += [("q:" + t["id"], 0) for t in T.tasks()
+              if t["kind"] != "vision" or m.get("vision") or "vl" in m["key"].lower()]
+        p += [("load_repeat", 0)]
+        p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
+        p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
+        p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
         return p
     if "sweep" in m:
         # settings sweep row: same file, other settings. Speed, every quality task and `trials` runs of each agent,
@@ -766,6 +781,71 @@ def sweep_variants(models):
     return out
 
 
+RERUNS = os.path.join(DATA, "reruns.json")
+LAST_ENV = os.path.join(DATA, "last_env.json")
+
+
+def runtime_sig(env):
+    """What a runtime update changes: macOS, the LM Studio app and the selected engines (name -> version)."""
+    eng = {e.get("name"): e.get("version") for e in (env or {}).get("engines") or [] if e.get("name")}
+    return {"macos": (env or {}).get("macos"), "lmstudio_app": (env or {}).get("lmstudio_app"), "engines": eng}
+
+
+def runtime_str(sig):
+    e = " / ".join(f"{n.split('-mac')[0]} {v}" for n, v in sorted((sig.get("engines") or {}).items()))
+    return f"{e} / LM Studio {sig.get('lmstudio_app')} / macOS {sig.get('macos')}"
+
+
+def load_reruns():
+    try:
+        return json.load(open(RERUNS))
+    except Exception:
+        return []
+
+
+def check_runtime_change(env):
+    """2026-12-05 (standing rule): when macOS, LM Studio or an engine changed since the last start, the picks
+    (config final_models + rerun_on_update) are tested again as '<key>@rt-<tag>' rows; the plain rows stay as the baseline.
+    Rounds are kept in data/reruns.json, the last seen runtime in data/last_env.json."""
+    new = runtime_sig(env)
+    if not new["engines"] or not new["lmstudio_app"]:
+        return  # incomplete reading (LM Studio still starting): compare next time
+    try:
+        old = json.load(open(LAST_ENV)).get("sig")
+    except Exception:
+        old = None
+    if old is None:  # first start with this feature: seed from the last env row written before this one
+        envs = [r for r in load_results() if r.get("type") == "env" and r.get("env")]
+        prev = [runtime_sig(r["env"]) for r in envs[:-1] if runtime_sig(r["env"])["engines"]]
+        old = prev[-1] if prev else new
+    if old != new and CFG.get("rerun_on_update_enabled", True):
+        tag = datetime.now().strftime("%Y%m%d")
+        rounds = load_reruns()
+        used = {r.get("tag") for r in rounds}
+        base, i = tag, 2
+        while tag in used:
+            tag, i = f"{base}{chr(96 + i)}", i + 1
+        keys = list(dict.fromkeys(list(CFG.get("final_models") or []) + list(CFG.get("rerun_on_update") or [])))
+        rounds.append({"tag": tag, "models": keys, "from": runtime_str(old), "to": runtime_str(new),
+                       "ts": datetime.now().isoformat(timespec="seconds")})
+        json.dump(rounds, open(RERUNS, "w"), indent=1)
+        log(f"runtime changed: {runtime_str(old)} -> {runtime_str(new)}, re-running {len(keys)} picks as @rt-{tag} rows "
+            f"(not installed ones are skipped)")
+    json.dump({"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, open(LAST_ENV, "w"), indent=1)
+
+
+def rerun_variants(models):
+    """Re-run rows after a runtime update (data/reruns.json): '<key>@rt-<tag>', the same file on the new runtime."""
+    out = []
+    for rd in load_reruns():
+        for m in models:
+            if m["type"].startswith("embed") or is_variant(m["key"]) or m["key"] not in (rd.get("models") or []):
+                continue
+            out.append(dict(m, key=m["key"] + "@rt-" + rd["tag"], load_key=m.get("load_key") or m["key"],
+                            rerun=dict(rd), rerun_base=m["key"]))
+    return out
+
+
 def sweep_waiting(m, models, done):
     """A settings row waits until its base model has no tests left, so the base result is there to compare against."""
     if "sweep" not in m:
@@ -883,6 +963,8 @@ def finish(m, test, rep, data, ok=True, final=True):
     if "sweep" in m:
         rec["sweep"] = {k: m["sweep"][k] for k in ("tag", "load", "chat", "ctx") if m["sweep"].get(k) is not None}
         rec["sweep_base"] = m["sweep_base"]
+    if "rerun" in m:
+        rec["rerun_base"], rec["runtime"] = m["rerun_base"], m["rerun"].get("to")
     record(rec)
     if test == "short" and final and rep and data.get("decode_tps") and _SPEED.get("_loaded"):
         _SPEED.setdefault(m["key"], []).append(data["decode_tps"])
@@ -1904,6 +1986,10 @@ def main():
     GUARD = L.Guard(swap_gb=6.0, disk_gb=12.0, extra=in_blackout)
     ENV = L.environment()
     record({"type": "env", "env": ENV, "test": "env", "model": "_", "final": False})
+    try:
+        check_runtime_change(ENV)
+    except Exception as e:  # noqa
+        log(f"runtime check error: {e}")
     first = True
     linger_until = None
     while True:
@@ -1915,7 +2001,7 @@ def main():
                 log(f"download queue error: {e}")
             allm = alias_keys(expand_variants(L.list_models()))
             models = eligible(allm)
-            models += mtp_variants(models) + sweep_variants(models)
+            models += mtp_variants(models) + sweep_variants(models) + rerun_variants(models)
             om = omlx_variants(models)
             models += om
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
