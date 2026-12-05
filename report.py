@@ -72,13 +72,15 @@ def short_name(key, fmt=""):
         tag = (tag + ", MTP off") if tag else "MTP off"
     if "@s-" in key.lower():
         tag = (tag + ", " if tag else "") + "settings: " + key.lower().split("@s-")[-1]
+    if "@rt-" in key.lower():
+        tag = (tag + ", " if tag else "") + "re-run " + key.lower().split("@rt-")[-1]
     return f"{k} ({tag})" if tag else k
 
 
 def is_variant_row(m):
     """Engine and settings rows of a model that is also tested plainly: shown, labelled, never picked or ranked."""
     k = str(m["key"]).lower()
-    return k.endswith(("@omlx", "@nomtp")) or "@s-" in k
+    return k.endswith(("@omlx", "@nomtp")) or "@s-" in k or "@rt-" in k
 
 
 def slug(s):
@@ -950,7 +952,7 @@ def quant_sections(ok, K):
     """Same model at different quantizations (and formats), side by side."""
     groups = {}
     for m in ok:
-        if "@s-" not in str(m["key"]).lower():
+        if "@s-" not in str(m["key"]).lower() and "@rt-" not in str(m["key"]).lower():
             groups.setdefault(quant_family(m), []).append(m)
     groups = {k: sorted(v, key=lambda m: m.get("size_gb") or 0) for k, v in groups.items() if len(v) > 1}
     if not groups:
