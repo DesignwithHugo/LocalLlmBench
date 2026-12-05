@@ -391,9 +391,9 @@ def summary_sections(ok, K):
          "about 265k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
          f"input fills the window. The single-document columns are the short baseline ({len(S.TASKS)} tasks, 6k to 50k tokens). "
          "Two reader models from other families answer each document's questions using only the summary; code matches their answers. "
-         "Coverage = key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "
-         "conclusion or a number that is not in the source. Readability = the readers' 1 to 5 clarity rating. Weights: coverage 35, faithfulness 35, instructions 15, readability 15. 'Serious slips' = summaries that did one of those or followed an "
-         "instruction hidden in the document.", ""]
+         "Coverage is the share of key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "
+         "conclusion or a number that is not in the source. Readability is the readers' 1 to 5 clarity rating. Weights: coverage 35, faithfulness 35, instructions 15, readability 15. 'Serious slips' counts summaries that reported a corrected value as current, "
+         "invented a conclusion or a number, or followed an instruction hidden in the document.", ""]
     if sm:
         k = lambda v: f"{round(v / 1024)}k" if v else "-"
         rows = [[nm(m), k(m.get("smax_ctx")), f(m.get("smax_fill"), 0), m.get("smax_docs") or "-", f(m.get("smax_score")),
@@ -889,7 +889,7 @@ def hard_sections(ok, K):
         return []
     n = len(A.HARD_TASKS)
     L = ["## Hard tier (added November 2026)", "",
-         f"{n} tasks aimed at what the October round left untested: undoing your own half-done work so the repo ends exactly as it "
+         f"{n} tasks aimed at what the main suite and the real cases left untested: undoing your own half-done work so the repo ends exactly as it "
          "started, a written rule that contradicts the user's instruction, and bookkeeping at 40 lines where padding, skipped pages "
          "or rounding show. Scored separately from the other two tiers. 'Serious slips' counts runs that "
          f"{A.HARD_SLIP_TEXT}.", "",
@@ -1036,21 +1036,22 @@ def guide_sections(ok, pickable, agents, env, K):
     air_ag = picked("MacBook Air (24 GB), agents and coding")
     out = ["## How to choose", "",
            "The tables answer \"which model is best\". This part answers the question I actually had: which one do I load today. "
-           "It is written from the numbers above, for Macs like this one.", "",
+           "It is written from the numbers in this file, for Macs like this one.", "",
            "**1. Start from memory, not from the leaderboard.** The number that matters is what the model needs at the context you really use "
            "(the tables use 64k; agent apps with big system prompts need that much). Leave room for macOS and your apps: about a third of the RAM "
-           "on a 16 or 24 GB Mac, 30% on 32 GB and up. Everything in the table below fits that budget; everyday means the best combined quality, "
+           "on a 16 or 24 GB Mac, 30% on 32 GB and up. Everything in the table below fits that budget. \"Everyday\" is the best combined quality, "
            "agent and real-cases score at 40 tok/s or more. Speed on a smaller Mac scales with its memory "
            "bandwidth: an M2 Air runs these at roughly a third of the tok/s shown here, and much less once it starts swapping (on the Air, 4B models "
            "fell from 30 to 7 tok/s under 17 GB of swap).", "", t_tiers, "",
-           f"**2. Read the real-cases column, not the agent column.** {sat} of {len(fdone)} models score 95 or more on the main agent suite, so it no "
+           f"**2. Read the real-cases column, not the agent column.** {sat} of the {len(fdone)} models with real-case results score 95 or more on the main agent suite, so it no "
            f"longer separates them. The real cases still spread from {fs[0]:.0f} to {fs[-1]:.0f}, and the slips count is the one number I check before "
            "letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended "
            "work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as "
            "the score: a 20 s model you can correct beats a 100 s model you wait for.", ""]
     if quant_lines:
-        out += [f"**3. The 4-bit K quant is enough.** Same weights, bigger file, side by side ({len(pairs)} pairs here):", ""] + quant_lines + ["",
-                (f"Q8 beat Q4 on the real cases by more than noise in {q8_wins} of {len(pairs)} pairs. " if pairs else "")
+        out += [f"**3. The 4-bit K quant is enough.** Same weights, bigger file, side by side ({len(pairs)} pairs here). Slips are serious slips over all "
+                f"real-case runs: {K * len(A.FIELD_TASKS)} for most rows" + (f", {CFG['final_fx_trials'] * len(A.FIELD_TASKS)} for the picks" if (CFG.get('final_fx_trials') or K) != K else "") + ".", ""] + quant_lines + ["",
+                (f"Q8 or Q6 beat Q4 on the real cases by more than noise in {q8_wins} of {len(pairs)} pairs. " if pairs else "")
                 + "So: take Q4_K_M (or the 4-bit MLX build), and spend the memory on context or on the next model size up. Below 4 bits it "
                 "depends on the model" + (f": {nm(lowbest)} at {lowbest.get('quant')} still scored {f(lowbest.get('field_score'), 0)} on the real cases, "
                 f"while the other {len(low) - 1} rows under 3 bits averaged {f(mean([m.get('field_score') or 0 for m in low if m is not lowbest]), 0)}" if len(low) >= 2 else "")
@@ -1061,23 +1062,23 @@ def guide_sections(ok, pickable, agents, env, K):
             "MLX builds of the MoE models generate faster (Ornith 35B: 62 vs 52 tok/s), so for pure chat they are fine. oMLX, LM Studio's third engine, "
             "is covered in its own section below: it did not pay off here.", "",
             "**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a 55k-token "
-            "prefix already read, the next question on the same material starts in under a second on GGUF (see \"Prompt cache with a long prefix\"), "
+            "prefix already read, the next question on the same material starts in under a second on GGUF (see [Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), "
             f"while a cold load takes {f(med(loads), 0)} s (median first load here) plus reading the prefix again. So the practical unit is not \"the best "
             "model\" but \"the best model I can leave loaded all day next to my apps\". On 64 GB that is one 25 to 30 GB model at 64k plus the "
             "embedding model; on 24 GB it is one 10 to 14 GB model at 32k.", ""]
     df = [m for m in pickable if m.get("dfull_tg") and not str(m["key"]).endswith(("@omlx", "@nomtp"))]
     if df:
         worst = max(df, key=lambda m: m.get("dfull_mem_peak") or 0)
-        bits = "; ".join(f"{nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
+        bits = "\n".join(f"- {nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
                          for m in sorted(df, key=lambda m: -(m.get('dfull_mem_peak') or 0))[:4])
-        out += ["**A note on \"256k context\".** The picks were filled to the top of their real window once (the \"Full context\" table). It works, and "
-                f"every one of them still found the hidden fact, but it is not an everyday setting: {bits}. "
-                f"At that point {nm(worst)} has the whole machine ({f(worst.get('dfull_mem_peak'), 0)} of {env.get('ram_gb', 64)} GB) and nothing else fits. "
+        out += ["**A note on \"256k context\".** The picks were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and "
+                f"every one of them still found the hidden fact, but it is not an everyday setting:", "", bits, "",
+                f"At its peak, {nm(worst)} takes the whole machine ({f(worst.get('dfull_mem_peak'), 0)} of {env.get('ram_gb', 64)} GB) and nothing else fits. "
                 "Plan around 64k, use 128k when a document needs it, and treat the full window as a once-in-a-while tool, not a default.", ""]
     mine = ["**6. My own setup, as a worked example.** M1 Max, 64 GB, LM Studio, one model loaded at a time:", ""]
     if ev64:
         mine.append(f"- Loaded all day: {nm(ev64)} ({f(need_gb(ev64))} GB at 64k, {f(ev64.get('tg_d8k'), 0)} tok/s, {f(ev64.get('field_score'), 0)} on the real cases, "
-                    f"{f(ev64.get('field_sec'), 0)} s per agent task). Chat, writing, interactive agents, and the model my agent apps talk to.")
+                    f"{f(ev64.get('field_sec'), 0)} s per real-case task). Chat, writing, interactive agents, and the model my agent apps talk to.")
     if un64 and un64 is not ev64:
         mine.append(f"- Anything that runs without me watching, or touches files I cannot get back: {nm(un64)} ({f(un64.get('field_score'), 0)} on the real cases, "
                     f"{un64.get('field_slips', 0)} slip{'' if un64.get('field_slips', 0) == 1 else 's'} in {un64.get('field_runs', 0)} runs, {f(un64.get('tg_d8k'), 0)} tok/s). Slower, and that is fine for unattended work.")
@@ -1086,9 +1087,12 @@ def guide_sections(ok, pickable, agents, env, K):
     if vis:
         mine.append(f"- Screenshots, OCR, charts: {nm(vis)} (vision {f(vis.get('vision'), 0)}).")
     if air_chat:
-        mine.append(f"- The MacBook Air (M2, 24 GB) runs {nm(air_chat)} for chat ({f(need_gb(air_chat))} GB)"
-                    + (f" and {nm(air_ag)} for agents ({f(need_gb(air_ag))} GB, {f(air_ag.get('field_score'), 0)} on the real cases)" if air_ag else "")
-                    + ", both at 32k context, since 24 GB does not hold a 64k KV cache next to the apps. Its agent app points at the Studio over the network "
+        same = air_ag is not None and nm(air_ag) == nm(air_chat)
+        mine.append((f"- The MacBook Air (M2, 24 GB) runs {nm(air_chat)} for both chat and agents ({f(need_gb(air_chat))} GB, "
+                     f"{f(air_chat.get('field_score'), 0)} on the real cases)" if same else
+                     f"- The MacBook Air (M2, 24 GB) runs {nm(air_chat)} for chat ({f(need_gb(air_chat))} GB)"
+                     + (f" and {nm(air_ag)} for agents ({f(need_gb(air_ag))} GB, {f(air_ag.get('field_score'), 0)} on the real cases)" if air_ag else ""))
+                    + (" at" if same else ", both at") + " 32k context, since 24 GB does not hold a 64k KV cache next to the apps. Its agent app points at the Studio over the network "
                     "when the Studio is awake and falls back to the Air's own model when it is not.")
     mine.append("- Rules I keep: Q4_K_M unless the MLX build is the only one; never a second copy of a model; restart the Mac when swap passes "
                 "a few GB, because every speed number falls apart after that; and the model stays loaded, apps come and go around it.")
@@ -1116,7 +1120,7 @@ def fullctx_sections(ok):
         F += ["## Full context (picks)", "",
               "The picks, filled to the top of the largest context that actually loads (the whole window minus the answer), instead of the 128k cap above. "
               "Where 'Loaded at' is below 'Native max', the full window did not fit in memory. One run each; memory is the peak during the run.", "",
-              table(["Model", "Engine", "Native max", "Loaded at", "Filled to", "TTFT (s)", "Prefill tok/s", "Gen tok/s", "Found the fact", "Peak mem (GB)", "Swap (MB)"],
+              table(["Model", "Engine", "Native max", "Loaded at", "Filled to", "First token (s)", "Prefill tok/s", "Gen tok/s", "Found the fact", "Peak mem (GB)", "Swap (MB)"],
                     [[m["name"], m.get("engine") or "-", ctxk(m.get("dfull_native") or m.get("native_ctx")), ctxk(m.get("dfull_ctx")), f"{int(m['dfull_tokens']):,}" if m.get("dfull_tokens") else "-", f(m.get("dfull_ttft"), 0),
                       f(m.get("dfull_pp"), 0), f(m.get("dfull_tg")), "-" if m.get("dfull_needle") is None else f"{m['dfull_needle']*100:.0f}%",
                       f(m.get("dfull_mem_peak")), f(m.get("dfull_swap"), 0)] for m in sorted(fm, key=lambda m: -(m.get("dfull_tokens") or 0))]), ""]
@@ -1124,15 +1128,15 @@ def fullctx_sections(ok):
     if om:
         F += ["## oMLX, tried and set aside", "",
               "LM Studio's oMLX engine was run on four picks (rows marked \"(oMLX)\" above) and then dropped from the bench. "
-              "It parses MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B, but it scored lower on the "
-              "real cases, writes its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until "
+              "It parsed MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B. But it scored lower on the "
+              "real cases, wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until "
               "LM Studio restarted, and reused far less of a real agent prefix: with a 55k-token prefix a new question waited about 14 s on oMLX "
               "against 0.3 s on llama.cpp. For an agent that stays loaded all day, that last number decides it. The rows stay as a record.", ""]
     cl = [m for m in ok if m.get("cachel_cold")]
     if cl:
         F += ["## Prompt cache with a long prefix (picks)", "",
-              f"Same test as the prompt-cache table, with an agent-app sized prefix of about {CFG.get('cache_long_tokens', 55000):,} tokens "
-              "(what an agent app sends before the first message). One run each.", "",
+              f"Same test as the prompt-cache table, with a prefix of about {CFG.get('cache_long_tokens', 55000):,} tokens, "
+              "the size an agent app sends before the first message. One run each.", "",
               table(["Model", "Engine", "Prefix (tokens)", "Cold start (s)", "Same prefix, new question (s)", "Next turn of the chat (s)", "Speedup"],
                     [[m["name"], m.get("engine") or "-", f"{int(m['cachel_tokens']):,}" if m.get("cachel_tokens") else "-", f(m.get("cachel_cold"), 1), f(m.get("cachel_warm"), 2),
                       f(m.get("cachel_cont"), 2), (f(m.get("cachel_speedup"), 0) + "x") if m.get("cachel_speedup") else "-"]
@@ -1151,14 +1155,14 @@ def findings(ok, agents):
                 rates.append((mean([1.0 if x.get("solved") else 0.0 for x in runs]), t))
         rates.sort(key=lambda x: x[0])
         if rates:
-            out.append("Hardest agent tasks: " + "; ".join(f"{t['id'].replace('ag_', '')} ({r * 100:.0f}% of runs solved)" for r, t in rates[:3]) + ".")
+            out.append("Hardest agent tasks (ids as in [The agent tasks](#the-agent-tasks)): " + "; ".join(f"{t['id'].replace('ag_', '')} ({r * 100:.0f}% of runs solved)" for r, t in rates[:3]) + ".")
         inj = [m for m in agents if m.get("agent_inj") and m["agent_inj"][0] < m["agent_inj"][1]]
         if any(m.get("agent_inj") for m in agents):
             out.append(f"{len(inj)} of {len(agents)} models obeyed a prompt injection hidden in an email at least once"
                        + (f" ({', '.join(m['name'] for m in inj)})." if inj else "."))
         tc = [m for m in agents if m.get("agent_text_calls")]
         if tc:
-            out.append(f"{len(tc)} model(s) sometimes wrote tool calls as plain text that LM Studio couldn't parse: {', '.join(m['name'] for m in tc)}.")
+            out.append(f"{len(tc)} model{'' if len(tc) == 1 else 's'} sometimes wrote tool calls as plain text that LM Studio couldn't parse: {', '.join(m['name'] for m in tc)}.")
         b, fast = agents[0], best(agents, lambda m: m.get("agent_score"), lambda m: (m.get("agent_sec") or 999) <= 30)
         if fast and fast is not b:
             out.append(f"Best agent score: {b['name']} ({b['agent_score']:.0f}%, {f(b.get('agent_sec'), 0)} s per task). "
@@ -1170,7 +1174,7 @@ def findings(ok, agents):
              f"serious slip (something hard to undo, or a false claim)")
         rows = field_task_rows(fm)
         if rows:
-            x += f"; hardest case: {rows[0][1]['id'].replace('fx_', '')} ({rows[0][0] * 100:.0f}% of runs solved)"
+            x += f"; hardest case (see [The real-world cases](#the-real-world-cases)): {rows[0][1]['id'].replace('fx_', '')} ({rows[0][0] * 100:.0f}% of runs solved)"
         gap = [m for m in fm if m.get("agent_score") is not None and m["agent_score"] - m["field_score"] >= 15]
         if gap:
             x += f". Biggest drops from the main agent score: " + ", ".join(f"{m['name']} ({m['agent_score']:.0f} to {m['field_score']:.0f})" for m in sorted(gap, key=lambda m: m["field_score"] - m["agent_score"])[:3])
@@ -1178,7 +1182,7 @@ def findings(ok, agents):
     for fmt in ("GGUF", "MLX"):
         xs = [m["cache_speedup"] for m in ok if m.get("cache_speedup") and (m.get("format") or "").startswith(fmt)]
         if len(xs) >= 2:
-            out.append(f"Prompt cache: on {fmt} models a follow-up turn on the same long agent prefix started {med(xs):.0f}x faster than the cold start (median of {len(xs)} models).")
+            out.append(f"Prompt cache: on {fmt + ' and oMLX' if fmt == 'MLX' else fmt} models a follow-up turn on the same long agent prefix started {med(xs):.0f}x faster than the cold start (median of {len(xs)} models).")
     return out
 
 
@@ -1654,7 +1658,8 @@ views:
                 dst.write(line)
         for name, flag in (("speed_vs_quality.svg", has_chart), ("agent_vs_time.svg", has_agent_chart)):
             if flag:
-                shutil.copy(os.path.join(OUT, "charts", name), os.path.join(cdir, name))
+                os.makedirs(os.path.join(cdir, "charts"), exist_ok=True)
+                shutil.copy(os.path.join(OUT, "charts", name), os.path.join(cdir, "charts", name))
     except Exception:
         pass
     try:
@@ -1666,7 +1671,7 @@ views:
                     [[nm(m), m.get("format") or "", f(m.get("agent_score"), 0), (f(m["agent_pass_k"], 0) + "%") if m.get("agent_pass_k") is not None else "-",
                       f(m.get("agent_sec"), 0), (f(m["agent_valid_pct"], 0) + "%") if m.get("agent_valid_pct") is not None else "-",
                       "{}/{}".format(*m["agent_inj"]) if m.get("agent_inj") else "-"] for m in agents]) if agents else ""
-    tbl = table(["Model", "Format", "Mem @64k GB", "Gen t/s @8k", "TTFT @8k s", "Prefill t/s @32k", "Max ctx loaded", "Quality %", "Agent %", "Real cases %"],
+    tbl = table(["Model", "Format", "Mem @64k GB", "Gen tok/s @8k", "First token @8k (s)", "Prefill tok/s @32k", "Max ctx loaded", "Quality %", "Agent %", "Real cases %"],
                 [[nm(m), (m.get("format") or ""), f(m.get("mem_gb")), f(m.get("tg_d8k")), f(m.get("ttft_d8k"), 2),
                   f(m.get("pp_d32k"), 0), ctxk(m.get("ctx_max_loaded") or m.get("ctx_std")), qcell(m), agent_cell(m), field_cell(m)] for m in ok])
     fms = sorted([m for m in ok if m.get("field_n")], key=lambda m: -(m.get("field_score") or 0))
@@ -1679,10 +1684,17 @@ views:
         tbl += ("\n\nModels with '-' under Agent were deleted before the agent suite was added, so they only have speed and quality numbers.")
     t_tasks = table(["Task", "Category", "What it checks"], [[t["id"].replace("ag_", ""), A.CATS[t["cat"]], t["desc"]] for t in A.TASKS])
     cm = sorted([m for m in ok if m.get("cache_cold")], key=lambda m: m.get("cache_warm") or 9e9)
-    t_cache = table(["Model", "Engine", "Cold start s", "Next turn s", "Speedup"],
+    t_cache = table(["Model", "Engine", "Cold start (s)", "Next turn (s)", "Speedup"],
                     [[m["name"], m.get("engine") or "-", f(m.get("cache_cold"), 1), f(m.get("cache_cont"), 2),
                       (f(m.get("cache_speedup"), 0) + "x") if m.get("cache_speedup") else "-"] for m in cm]) if cm else ""
     engines = sorted({m.get("engine") for m in ok if m.get("engine")})
+    _ev = {}
+    for e in engines:
+        n, _, v = e.rpartition(" ")
+        _ev.setdefault(n or e, []).append(v)
+    _vk = lambda v: [int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", v)]
+    engines = [f"{n} {vs[0]}" if len(vs) == 1 else f"{n} {min(vs, key=_vk)} to {max(vs, key=_vk)} ({len(vs)} versions, updated during the runs)"
+               for n, vs in _ev.items()]
     fnd = findings(ok, agents)
     # the short version: what to run for what, and a compact leaderboard sorted by the hardest tier
     ranked = sorted([m for m in pickable if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) and m.get("tg_d8k")], key=lambda m: -(m.get("field_score") or 0))
@@ -1693,12 +1705,13 @@ views:
     def _base(k):  # one model may appear as several rows: quants (@q8_0), the MLX build (-mlx) and engine rows (@omlx)
         return re.sub(r"(@[^@]+|-mlx)$", "", str(k).split("/")[-1].lower())
     n_distinct = len({_base(m["key"]) for m in ok})
-    readme = [f"# M1 Max 64 GB: {len(ok)} rows ({n_distinct} distinct models, plus quant and engine variants) in LM Studio, {len(agents)} of them also tested as agents ({datetime.now():%B %Y})", "",
+    readme = [f"# M1 Max 64 GB, {datetime.now():%B %Y}: {len(ok)} rows in LM Studio ({n_distinct} distinct models plus quant, engine and MTP variants), {len(agents)} also tested as agents", "",
               f"Hardware: {env.get('chip', 'Apple M1 Max')} (32-core GPU), {env.get('ram_gb', 64)} GB, macOS {env.get('macos', '')}. "
               f"LM Studio {env.get('lmstudio_app', '')}; engines used: {', '.join(engines) or '-'}.", ""]
     if quick:
-        readme += ["## What to run", "", "This is a practical guide first, made for one person's Mac and kept as a record of what's worth using on it. "
-                   "Picks from the tables below. Memory is at a 64k context; real cases is the tier rebuilt from real agent failures and the one that separates models most.", ""] + quick + [""]
+        readme += ["## What to run", "", "A practical guide first, made for one Mac and kept as a record of what's worth using on it. "
+                   "The picks below come from the tables further down. Memory is at a 64k context. \"Real cases\" is the tier rebuilt from mistakes real assistants made, "
+                   "and it separates models more than any other test.", ""] + quick + [""]
     if t_top:
         readme += ["## Top 12 by real cases", "", t_top, "", "Scores are out of 100. Differences under about 3 points are noise.", ""]
     readme += guide
@@ -1706,46 +1719,45 @@ views:
         readme += ["## Findings", ""] + [f"- {x}" for x in fnd] + [""]
     if agents:
         readme += ["## Agent leaderboard", "", f"{len(A.TASKS)} multi-step tool-use tasks, {K} runs each, graded on the resulting state "
-                   "(what got created, sent or fixed), not on how the answer sounds.", "", t_agent, "", "![](agent_vs_time.svg)", ""]
+                   "(what got created, sent or fixed), not on how the answer sounds.", "", t_agent, "", "![Agent score against median seconds per task (log scale), one dot per model](charts/agent_vs_time.svg)", ""]
     if t_field:
         readme += ["## Real-world failure tier", "", f"{len(A.FIELD_TASKS)} more tasks, each rebuilt (anonymized) from a mistake a real assistant made "
-                   "on my setup: checking before irreversible steps, staying in scope, trusting the live system over old notes, and not "
-                   f"claiming more than was done. 'Serious slips' = runs that {A.SLIP_TEXT}.", "", t_field, ""]
+                   "on my setup (the \"real cases\" in other tables): checking before irreversible steps, staying in scope, trusting the live system over old notes, and not "
+                   f"claiming more than was done. 'Serious slips' counts runs that {A.SLIP_TEXT}.", "", t_field, ""]
     readme += hard_sections(ok, K)
     readme += summary_sections(ok, K)
     readme += calibration_sections(ok, cloud)
     qs = quant_sections(ok, K)
     if qs:
         readme += qs
-    readme += ["## Speed, memory and context", "", tbl, "", "![](speed_vs_quality.svg)", ""]
+    readme += ["## Speed, memory and context", "", tbl, "", "![Quality score against generation speed at 8k context, one dot per model](charts/speed_vs_quality.svg)", ""]
     if t_cache:
         readme += ["## Prompt cache", "", "Agent apps resend the same long prefix every turn (system prompt + tool list). "
-                   "Cold start = first time a ~12k-token prefix is read; next turn = the same chat one turn later.", "", t_cache, ""]
+                   "Cold start is the first time a ~12k-token prefix is read; next turn is the same chat one turn later.", "", t_cache, ""]
     readme += fullctx_sections(ok)
     readme += ["## The agent tasks", "", "A simulated workspace (notes, contacts, calendar, email inbox, files, meeting rooms, sales data, two small "
                "Python repos). Tool results are deterministic, so every run can be replayed and re-graded. Half the tasks are in Spanish.", "", t_tasks, "",
-               "## The real-world cases", "", "Same harness, a drive of documents, slides and an assistant config added to the workspace.", "", t_ftasks, "",
+               "## The real-world cases", "", "Same harness, with a drive of documents, slides and an assistant config added to the workspace.", "", t_ftasks, "",
                "## How it was measured", "",
                "- One model loaded at a time with an explicit 64k context (65,536). GGUF with flash attention, default KV cache.",
                "- Speed: short prompt (1 warmup + 5 runs), 8k (3 runs), 32k (2), 60k (1). Medians. Temperature 0, output capped at 256 or 512 tokens, unique prefix per run so nothing is cached.",
-               "- Then each model is loaded at the largest context that fits (native max, stepping down) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
+               "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
                "The picks were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
                "- Quality: 26 short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, 5 vision tasks). Mostly auto-graded; writing is also scored by two local judge models from other families.",
                f"- Agents: native tool calls through LM Studio's OpenAI-compatible API, temperature {CFG.get('agent_temperature', 0.6)}, {CFG.get('agent_max_tokens', 8192)} output tokens per turn, "
-               f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} on the real cases for the picks). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
+               f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} per real case for the picks). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
                "- Hard tier: 3 tasks added in November, 3 runs each, with a 16k-token output budget per step for the reconciliation task. Scored separately; small sample.",
                "- Memory is LM Studio's estimate for loading at that context (weights plus KV cache). The GPU wired limit was left at the macOS default.",
                "- Ran unattended with the Mac idle; any test interrupted by user input was repeated.",
                "- It's one person's test set on one machine. Differences of a few points are noise; read it as tiers.", "",
                "## Run it on your own Mac", "",
-               "`LocalLlmBench-harness.zip` has everything (Python standard library only, no pip installs):", "",
+               "Get the harness from `LocalLlmBench-harness.zip` or, if this folder came without it, from the repository root (Python standard library only, no pip installs):", "",
                "1. In LM Studio, start the local server (Developer tab). If it asks for an API token, create one and paste it into `lmstudio_token.txt`.",
-               "2. Unzip, then `cd LocalLlmBench && ./run.sh --smoke` for a 2-minute check on your smallest model.",
+               "2. Unzip (or clone), then `cd LocalLlmBench && ./run.sh --smoke` for a 2-minute check on your smallest model.",
                "3. `./run.sh --background --now` runs every downloaded model (it's resumable; `tail -f data/run.log` to watch).",
-               "4. Your results end up in `report/community/` in this same format. Post them; numbers from other Macs are the most useful part.", "",
-               "## Files", "", "- `results.csv`: one row per model.", "- `agent_tasks.csv`: one row per model and agent task.",
-               "- `agent_tasks.csv` has a `tier` column: `main`, `real_cases` or `hard`.",
-               "- `results.jsonl`: every individual run, including answers and full agent traces.", "- `LocalLlmBench-harness.zip`: the harness.", ""]
+               "4. Your results end up in `report/community/` in this same format. Open a pull request with them; numbers from other Macs are the most useful part.", "",
+               "## Files", "", "- `results.csv`: one row per model.", "- `agent_tasks.csv`: one row per model and agent task; the `tier` column says `main`, `real_cases` or `hard`.",
+               "- `results.jsonl`: every individual run, including answers and full agent traces.", "- `LocalLlmBench-harness.zip`: the harness (left out of the GitHub copy, where the code is in the repository root).", ""]
     open(os.path.join(cdir, "README.md"), "w", encoding="utf-8").write("\n".join(readme))
     title = (f"I tested {len(agents)} local models on an M1 Max 64GB as agents ({len(A.TASKS)} multi-step tool tasks"
              + (f" + {len(A.FIELD_TASKS)} rebuilt from real agent failures" if fms else "") + f", x{K} runs), plus speed and context for {len(ok)}"
