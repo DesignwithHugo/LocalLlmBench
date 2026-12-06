@@ -9,7 +9,7 @@ for f in ("results.jsonl", "results.csv", "agent_tasks.csv"):
     os.remove(os.path.join(dest, "results", "m1-max-64gb", f))
 spec = os.path.join(dest, "assets", "summaries", "SPEC.md")
 if cond == "A":
-    shutil.copy(os.path.join(HERE, "SPEC.full.md"), spec)
+    subprocess.run(f"git -C {REPO} show 2fbe656:eval/SPEC.full.md > {spec}", shell=True, check=True)
 if cond in ("B", "C"):
     os.remove(os.path.join(dest, "README.md"))
 if cond == "C":

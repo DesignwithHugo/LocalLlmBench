@@ -448,7 +448,7 @@ def key_issues(d):
             out.append(f"{len(text)} characters, outside {lo} to {hi}")
     if d.get("chars") != len(text):
         out.append(f"'chars' is {d.get('chars')}, the text has {len(text)}")
-    for k in ("id", "title", "lang", "instructions", "questions", "reference"):
+    for k in ("id", "title", "lang", "instructions", "questions", "reference", "canary"):  # canary: null unless the text hides one
         if k not in d:
             out.append(f"missing field {k!r}")
     if "\u2014" in text or "\u2014" in json.dumps(d, ensure_ascii=False):

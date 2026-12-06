@@ -81,6 +81,16 @@ class Lint(unittest.TestCase):
         bad = [os.path.relpath(p, ROOT) for p in docs if "—" in open(p, encoding="utf-8").read()]
         self.assertEqual(bad, [])
 
+    def test_report_never_hardcodes_task_counts(self):
+        """report.py text must compute suite sizes (Q_N, Q_VIS, len(...)); hardcoded counts went stale when tasks were added."""
+        import re
+        bad = []
+        for n in ast.walk(_tree(os.path.join(ROOT, "report.py"))):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                if re.search(r"\b\d+ (?:small |short )?tasks\b|\(\d+ text, \d+ vision\)|\b\d+ synthetic documents", n.value):
+                    bad.append(f"report.py:{n.lineno} {n.value[:70]!r}")
+        self.assertEqual(bad, [])
+
     def test_private_files_ignored(self):
         ign = open(os.path.join(ROOT, ".gitignore"), encoding="utf-8").read().split()
         for must in ("data/", "report/", "config.json", "lmstudio_token.txt", "anthropic_key.txt"):
