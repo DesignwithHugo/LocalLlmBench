@@ -82,7 +82,8 @@ def run_py_tests(code, tests, timeout=20):
         p = os.path.join(d, "t.py")
         open(p, "w").write(src)
         try:
-            r = subprocess.run([sys.executable, "-I", p], capture_output=True, text=True, timeout=timeout, cwd=d)
+            r = subprocess.run([sys.executable, "-I", p], capture_output=True, text=True, timeout=timeout, cwd=d,
+                               env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"})  # no API keys or tokens for model-written code
             m = re.search(r"PASSED (\d+)", r.stdout)
             n = int(m.group(1)) if m else 0
         except subprocess.TimeoutExpired:

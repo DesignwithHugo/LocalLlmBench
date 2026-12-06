@@ -72,7 +72,7 @@ You can stop after step 2 and still have a full agent leaderboard. Models up to 
 ## Safety
 
 - Never raises the GPU memory limit, never asks for a password, never deletes a model unless you list it in `data/delete_when_done.json`.
-- Two quality tasks and two agent tasks ask the model to write Python. That code is executed on your Mac, in a temporary folder, with `python -I`, no environment and a 30-second timeout. It is model-written code, so run the bench on a machine you would run untrusted scripts on.
+- The coding tasks (quality and agent) ask the model to write Python. That code runs on your Mac in a temporary folder, with nothing but `PATH` in its environment and a timeout of 30 seconds or less (quality tasks also use `python -I`). It is model-written code, so run the bench on a machine you would run untrusted scripts on.
 - If swap grows more than 6 GB or free disk drops below 12 GB during a test, the model is unloaded and the test recorded as aborted. Testing pauses under 20 GB free, and unloads every model when it does.
 - That watchdog cannot stop a model *load*, so the max-context test never tries a context it hasn't predicted from measured memory (see [Lessons learned](#lessons-learned)).
 - `blackouts` in `config.json` (local time ranges) keeps tests from running at times you need the Mac; a test cut off by one is redone later, not counted as a failure. `protect_models` lists models the bench must never unload, e.g. one serving a live app.

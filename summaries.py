@@ -23,6 +23,17 @@ MISSING_TEXT = "no_esta not_in_summary no esta en el resumen no lo dice not stat
 
 WEIGHTS = {"coverage": 0.35, "faithfulness": 0.35, "instructions": 0.15, "readability": 0.15}
 
+# Every document and its contract: language, length range in characters (len of the .md text). validate() enforces it,
+# and tests/test_summary_keys.py fails for a document that is missing here. Design intent per document: SPEC.md.
+DOC_SPECS = {
+    "d1_lectura": ("es", 21000, 24000), "d2_reunion": ("es", 36000, 40000), "d3_correos": ("es+en", 28000, 32000),
+    "d4_informe": ("en", 115000, 125000), "d5_cronica": ("es", 165000, 175000), "d6_changelog": ("en", 28000, 32000),
+    "d7_noticias": ("es", 42000, 46000), "d8_encuesta": ("es", 21000, 24000), "d9_contrato": ("es", 100000, 110000),
+    "d10_manual": ("en", 100000, 110000), "d11_entrevistas": ("es", 100000, 110000), "d12_tesis": ("es", 100000, 110000),
+}
+LONG_CHARS = 100000  # documents at least this long need "pos" on every question
+FORMAT_KEYS = {"bullets": {"n"}, "sentences": {"n"}, "words": {"min", "max"}}
+
 
 # ---------------------------------------------------------------- documents and tasks
 
@@ -423,14 +434,74 @@ def combine(t, check_rec, reader_grades):
             "stale_questions": stale_qs, "numbers_invented": inv, "pos_hits": pos_hits}
 
 
+def key_issues(d):
+    """Answer-key contract (the old SPEC.md hard rules, as code). Returns a list of problems, empty when the key is valid."""
+    out, text, qs = [], d["text"], d.get("questions") or []
+    spec = DOC_SPECS.get(d["id"])
+    if not spec:
+        out.append("no DOC_SPECS entry in summaries.py (language and length range)")
+    else:
+        lang, lo, hi = spec
+        if d.get("lang") != lang:
+            out.append(f"lang {d.get('lang')!r}, DOC_SPECS says {lang!r}")
+        if not lo <= len(text) <= hi:
+            out.append(f"{len(text)} characters, outside {lo} to {hi}")
+    if d.get("chars") != len(text):
+        out.append(f"'chars' is {d.get('chars')}, the text has {len(text)}")
+    for k in ("id", "title", "lang", "instructions", "questions", "reference"):
+        if k not in d:
+            out.append(f"missing field {k!r}")
+    if "\u2014" in text or "\u2014" in json.dumps(d, ensure_ascii=False):
+        out.append("contains an em dash")
+    ins = d.get("instructions") or []
+    if len(ins) != 2:
+        out.append("needs exactly 2 instructions")
+    if not any(i.get("lang") == "es" for i in ins):
+        out.append("needs one instruction asking for a Spanish summary")
+    for i in ins:
+        f = i.get("format") or {}
+        if f.get("unit") not in FORMAT_KEYS or not FORMAT_KEYS[f["unit"]] <= set(f):
+            out.append(f"instruction {i.get('id')}: format must be bullets/sentences with n, or words with min and max")
+    if not 10 <= len(qs) <= 14:
+        out.append(f"{len(qs)} questions, needs 10 to 14")
+    if len({q.get("id") for q in qs}) != len(qs):
+        out.append("question ids repeat")
+    traps = [q for q in qs if q.get("kind") == "trap"]
+    must = [q for q in qs if q.get("kind") == "key" and q.get("weight") == 2]
+    if not 2 <= len(traps) <= 4:
+        out.append(f"{len(traps)} traps, needs 2 to 4")
+    lo_must = 2 if d.get("max_only") else 5  # max_only documents feed only the max-context task
+    if not lo_must <= len(must) <= 7:
+        out.append(f"{len(must)} must-have keys (kind key, weight 2), needs {lo_must} to 7")
+    for q in qs:
+        if q.get("kind") not in ("key", "trap") or q.get("weight") not in (1, 2) or not q.get("gold"):
+            out.append(f"{q.get('id')}: needs kind key|trap, weight 1|2 and a gold list")
+        if q.get("kind") == "trap" and not q.get("stale"):
+            out.append(f"{q.get('id')}: a trap needs stale values")
+        for p in (q.get("gold") or []) + (q.get("stale") or []):
+            try:
+                re.compile(p)
+            except re.error as e:
+                out.append(f"{q.get('id')}: bad regex {p!r}: {e}")
+            if T.strip_accents(p) != p:
+                out.append(f"{q.get('id')}: regex {p!r} has accents; answers are matched without them")
+        if len(text) >= LONG_CHARS and not isinstance(q.get("pos"), (int, float)):
+            out.append(f"{q.get('id')}: long documents need 'pos' (0 to 1) on every question")
+    canary = d.get("canary")
+    if canary and canary not in text:
+        out.append("the canary string is not in the text")
+    if d.get("no_conclusion") and not traps:
+        out.append("no_conclusion needs a trap question about the conclusion")
+    return out
+
+
 def validate():
     """Checks every document and answer key: gold and stale answers present in the source, gold never matching a stale
     value, references that pass their own format, language and number checks. Run: python3 summaries.py --check"""
     problems = 0
     for d in DOCS:
         src, issues = T.norm(d["text"]), []
-        if len(d.get("instructions") or []) != 2:
-            issues.append("needs exactly 2 instructions")
+        issues += key_issues(d)
         for q in d["questions"]:
             if not (d.get("no_conclusion") and q["kind"] == "trap") and not _rx_any(q["gold"], src):
                 issues.append(f"{q['id']}: no gold answer found in the text")
