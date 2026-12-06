@@ -1067,6 +1067,9 @@ DISTURBED = {}
 GUARD = None
 CURRENT_CTX_RESET = [False]
 LOW_DISK_GB = 20
+SWAP_ABORT_GB = 6.0  # a test is aborted (model unloaded) when swap grows more than this
+DISK_ABORT_GB = 12.0  # ... or free disk drops below this
+LOAD_MAX_CAP_TOKENS = 262144  # max-context step-up never goes above this unless load_max_cap_tokens says so
 
 
 _PAUSE_UNLOADED = [False]
@@ -1537,7 +1540,7 @@ def _run_model(m, max_phase=2, phases=None):
                     #     loaded if the footprint predicted from the loads so far fits the Metal memory budget.
                     # An oversized load (inkling-2-mini at 524K, 2026-11-22) froze the Mac, so nothing is tried on a guess.
                     native = native_ctx(m) or 262144
-                    cap = int(CFG.get("load_max_cap_tokens", 262144))
+                    cap = int(CFG.get("load_max_cap_tokens", LOAD_MAX_CAP_TOKENS))
                     mx = min(native, cap)
                     capped = cap if native > cap else None
                     if mx <= ctx:
@@ -2085,7 +2088,7 @@ def main():
         maybe_restart()
     report.NOTE = ""
     global GUARD
-    GUARD = L.Guard(swap_gb=6.0, disk_gb=12.0, extra=in_blackout)
+    GUARD = L.Guard(swap_gb=SWAP_ABORT_GB, disk_gb=DISK_ABORT_GB, extra=in_blackout)
     ENV = L.environment()
     record({"type": "env", "env": ENV, "test": "env", "model": "_", "final": False})
     try:
