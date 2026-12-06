@@ -1,183 +1,193 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" font-family="-apple-system,Helvetica,Arial" font-size="13">
-<rect width="1000" height="640" fill="#ffffff"/>
-<text x="70" y="32" font-size="17" font-weight="600" fill="#222">Quality vs speed (Mac Studio M1 Max 64 GB, 8k context)</text>
-<line x1="70" y1="570" x2="930" y2="570" stroke="#999"/><line x1="70" y1="70" x2="70" y2="570" stroke="#999"/>
-<text x="500.0" y="615" text-anchor="middle" fill="#444">Generation speed at 8k context (tokens/s)</text>
-<text x="20" y="320.0" transform="rotate(-90 20 320.0)" text-anchor="middle" fill="#444">Quality score (%)</text>
-<text x="70.0" y="588" text-anchor="middle" fill="#666">0</text>
-<text x="62" y="574.0" text-anchor="end" fill="#666">13</text>
-<line x1="70" y1="570.0" x2="930" y2="570.0" stroke="#eee"/>
-<text x="241.99999999999997" y="588" text-anchor="middle" fill="#666">38</text>
-<text x="62" y="474.0" text-anchor="end" fill="#666">30</text>
-<line x1="70" y1="470.0" x2="930" y2="470.0" stroke="#eee"/>
-<text x="413.99999999999994" y="588" text-anchor="middle" fill="#666">76</text>
-<text x="62" y="374.0" text-anchor="end" fill="#666">48</text>
-<line x1="70" y1="370.0" x2="930" y2="370.0" stroke="#eee"/>
-<text x="586.0" y="588" text-anchor="middle" fill="#666">114</text>
-<text x="62" y="274.0" text-anchor="end" fill="#666">65</text>
-<line x1="70" y1="270.0" x2="930" y2="270.0" stroke="#eee"/>
-<text x="757.9999999999999" y="588" text-anchor="middle" fill="#666">153</text>
-<text x="62" y="173.99999999999994" text-anchor="end" fill="#666">83</text>
-<line x1="70" y1="169.99999999999994" x2="930" y2="169.99999999999994" stroke="#eee"/>
-<text x="930.0000000000001" y="588" text-anchor="middle" fill="#666">191</text>
-<text x="62" y="73.99999999999994" text-anchor="end" fill="#666">100</text>
-<line x1="70" y1="69.99999999999994" x2="930" y2="69.99999999999994" stroke="#eee"/>
-<polyline fill="none" stroke="#e07a1f" stroke-dasharray="5,4" points="156,74 282,75 300,75 313,75 313,76 350,77 393,78 458,84 548,95 556,118 652,170 708,248 852,303"/>
-<circle cx="156.1" cy="73.9" r="7" fill="#e07a1f"/>
-<circle cx="137.4" cy="74.2" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="281.9" cy="74.6" r="7" fill="#e07a1f"/>
-<circle cx="300.1" cy="75.0" r="7" fill="#e07a1f"/>
-<circle cx="120.1" cy="75.0" r="4.5" fill="#d9d9d9"/>
-<circle cx="135.5" cy="75.1" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="127.8" cy="75.3" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="312.6" cy="75.4" r="7" fill="#e07a1f"/>
-<circle cx="127.1" cy="75.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="136.3" cy="75.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="150.1" cy="76.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="303.6" cy="76.3" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="312.8" cy="76.5" r="7" fill="#e07a1f"/>
-<circle cx="127.0" cy="76.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="135.3" cy="76.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="143.2" cy="76.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="160.7" cy="76.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="349.7" cy="76.7" r="7" fill="#e07a1f"/>
-<circle cx="123.8" cy="76.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="134.6" cy="77.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="128.0" cy="77.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="124.0" cy="77.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="264.3" cy="77.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="121.1" cy="77.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="114.6" cy="77.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="392.9" cy="77.8" r="7" fill="#e07a1f"/>
-<circle cx="342.4" cy="78.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="241.9" cy="78.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="125.9" cy="78.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="298.1" cy="78.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="350.3" cy="78.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="152.9" cy="78.6" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="340.0" cy="78.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="214.0" cy="78.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="188.8" cy="79.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="263.3" cy="79.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="294.5" cy="79.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="358.9" cy="79.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="369.8" cy="81.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="457.9" cy="84.1" r="7" fill="#e07a1f"/>
-<circle cx="313.8" cy="85.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="244.3" cy="86.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="189.0" cy="86.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="448.0" cy="87.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="334.4" cy="87.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="309.3" cy="87.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="312.6" cy="88.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="252.1" cy="89.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="340.6" cy="93.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="170.4" cy="94.0" r="4.5" fill="#d9d9d9"/>
-<circle cx="298.1" cy="94.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="548.2" cy="94.6" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="153.0" cy="97.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="392.4" cy="97.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="183.1" cy="97.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="306.0" cy="99.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="161.1" cy="100.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="128.1" cy="100.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="165.3" cy="100.3" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="164.5" cy="100.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="162.4" cy="100.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="151.7" cy="101.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="316.2" cy="101.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="345.9" cy="102.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="306.3" cy="102.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="321.2" cy="105.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="132.0" cy="105.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="404.4" cy="106.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="258.5" cy="107.3" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="334.7" cy="108.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="211.8" cy="108.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="128.9" cy="115.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="114.1" cy="117.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="556.2" cy="118.3" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="92.8" cy="122.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="152.8" cy="123.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="279.0" cy="126.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="214.5" cy="126.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="129.5" cy="127.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="188.3" cy="127.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="373.8" cy="128.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="295.9" cy="130.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="138.9" cy="130.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="282.3" cy="135.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="128.1" cy="135.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="407.4" cy="137.2" r="4.5" fill="#d9d9d9"/>
-<circle cx="299.2" cy="138.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="160.0" cy="144.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="305.1" cy="144.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="269.9" cy="145.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="476.5" cy="148.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="244.5" cy="151.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="247.3" cy="152.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="194.2" cy="155.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="322.0" cy="157.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="221.7" cy="160.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="446.7" cy="161.0" r="4.5" fill="#d9d9d9"/>
-<circle cx="249.3" cy="161.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="319.0" cy="162.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="194.1" cy="164.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="315.2" cy="165.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="318.9" cy="166.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="651.8" cy="169.6" r="7" fill="#e07a1f" stroke="#222" stroke-width="2"/>
-<circle cx="370.4" cy="174.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="323.7" cy="176.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="322.7" cy="179.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="555.3" cy="189.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="269.3" cy="204.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="168.4" cy="211.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="435.5" cy="223.9" r="4.5" fill="#d9d9d9"/>
-<circle cx="596.4" cy="227.7" r="4.5" fill="#d9d9d9"/>
-<circle cx="165.5" cy="230.4" r="4.5" fill="#d9d9d9"/>
-<circle cx="707.5" cy="248.2" r="7" fill="#e07a1f"/>
-<circle cx="113.0" cy="251.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="449.4" cy="255.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="581.2" cy="260.3" r="4.5" fill="#d9d9d9"/>
-<circle cx="664.8" cy="287.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="851.8" cy="303.0" r="7" fill="#e07a1f"/>
-<circle cx="374.5" cy="313.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="334.1" cy="314.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="836.2" cy="321.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="112.4" cy="322.1" r="4.5" fill="#d9d9d9"/>
-<circle cx="184.3" cy="417.8" r="4.5" fill="#d9d9d9"/>
-<circle cx="691.2" cy="447.5" r="4.5" fill="#d9d9d9"/>
-<circle cx="732.6" cy="463.6" r="4.5" fill="#d9d9d9"/>
-<circle cx="255.7" cy="512.8" r="4.5" fill="#d9d9d9"/>
-<line x1="156.1" y1="73.9" x2="148.1" y2="106.9" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="8.3" y="110.9" fill="#e07a1f" font-weight="600" font-size="14">qwen3.8-27b (oMLX)</text>
-<line x1="137.4" y1="74.2" x2="145.4" y2="43.2" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="148.4" y="47.2" fill="#e07a1f" font-weight="600" font-size="14">qwen3.8-27b Q4_K_M</text>
-<line x1="281.9" y1="74.6" x2="289.9" y2="107.6" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="292.9" y="111.6" fill="#e07a1f" font-weight="600" font-size="14">air-26b-a4b</text>
-<line x1="300.1" y1="75.0" x2="308.1" y2="44.0" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="311.1" y="48.0" fill="#e07a1f" font-weight="600" font-size="14">logics-mllm_logics-swe-qwen3.6-35b-a3b</text>
-<line x1="135.5" y1="75.1" x2="143.5" y2="140.1" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="146.5" y="144.1" fill="#e07a1f" font-weight="600" font-size="14">qwen3.8-27b-uncensored</text>
-<text x="138.8" y="80.3" fill="#e07a1f" font-weight="600" font-size="14">qwen3.8-27b Q4_K_M</text>
-<line x1="312.6" y1="75.4" x2="320.6" y2="124.4" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="323.6" y="128.4" fill="#e07a1f" font-weight="600" font-size="14">ornith-1.5-35b-a3b Q4_K_M</text>
-<text x="314.6" y="81.3" fill="#e07a1f" font-weight="600" font-size="14">ornith-1.5-35b-a3b Q4_K</text>
-<line x1="312.8" y1="76.5" x2="320.8" y2="141.5" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="323.8" y="145.5" fill="#e07a1f" font-weight="600" font-size="14">clover-35b-a3b-preview IQ4_XS</text>
-<text x="360.7" y="81.7" fill="#e07a1f" font-weight="600" font-size="14">ornith-1.5-35b-a3b</text>
-<text x="403.9" y="82.8" fill="#e07a1f" font-weight="600" font-size="14">ornith-1.5-35b-a3b (oMLX)</text>
-<line x1="152.9" y1="78.6" x2="144.9" y2="47.6" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="58.3" y="51.6" fill="#e07a1f" font-weight="600" font-size="14">qwen3.8-27b</text>
-<text x="468.9" y="89.1" fill="#e07a1f" font-weight="600" font-size="14">lfm2.5-24b-a2b Q4_K_XL</text>
-<line x1="548.2" y1="94.6" x2="556.2" y2="143.6" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="559.2" y="147.6" fill="#e07a1f" font-weight="600" font-size="14">lfm2.5-24b-a2b Q4_0</text>
-<line x1="165.3" y1="100.3" x2="173.3" y2="165.3" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="176.3" y="169.3" fill="#e07a1f" font-weight="600" font-size="14">inkling-2-mini Q4_K_M</text>
-<text x="269.5" y="112.3" fill="#e07a1f" font-weight="600" font-size="14">ornith-1.5-9b</text>
-<line x1="556.2" y1="118.3" x2="564.2" y2="167.3" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="567.2" y="171.3" fill="#e07a1f" font-weight="600" font-size="14">lfm3-1.7b</text>
-<line x1="651.8" y1="169.6" x2="659.8" y2="202.6" stroke="#e07a1f" stroke-width="0.8" opacity="0.6"/>
-<text x="662.8" y="206.6" fill="#e07a1f" font-weight="600" font-size="14">lfm2.5-8b-a1b</text>
-<text x="930" y="562" text-anchor="end" fill="#e07a1f">orange = no other model is both faster and better; black ring = a pick</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 634" width="1000" height="634" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" aria-label="Quality vs speed. 126 models; 7 on the best-trade-off line are labeled.">
+<style>
+.bg{fill:#fbf6fc}.t{fill:#1a0f1f;font-size:19px;font-weight:600}.cap,.tick,.ax,.lg{fill:#6b5a75}
+.cap{font-size:13px}.tick{font-size:12px}.ax{font-size:12.5px}.lg{font-size:12.5px}
+.grid{stroke:rgba(26,15,31,.09);stroke-width:1}
+.dot{fill:#8f7aa8;opacity:.5}.pk{fill:#fbf6fc;stroke:#c98a12;stroke-width:2;opacity:1}.fr{fill:#d94f6b;opacity:1}.fr.pk{stroke:#c98a12;stroke-width:2}
+.lab{fill:#1a0f1f;font-weight:500}.halo{fill:none;font-weight:500;stroke:#fbf6fc;stroke-width:3px;stroke-linejoin:round}
+.lead{stroke:rgba(26,15,31,.4);stroke-width:1;fill:none}
+@media (prefers-color-scheme: dark){
+.bg{fill:#241628}.t{fill:#fbf6fc}.cap,.tick,.ax,.lg{fill:#b9a9c2}.grid{stroke:rgba(185,169,194,.13)}
+.pk{fill:#1a0f1f;stroke:#f6c56b}.fr{fill:#ff8fa3}.fr.pk{stroke:#f6c56b}.lab{fill:#fbf6fc}.halo{stroke:#241628}.lead{stroke:rgba(251,246,252,.45)}}
+</style>
+<rect class="bg" width="1000" height="634" rx="6"/>
+<text class="t" x="18" y="32">Quality vs speed</text>
+<text class="cap" x="18" y="54">Higher and further right is better. M1 Max 64 GB, 8k context.</text>
+<text class="lg" x="907" y="54">other models</text>
+<circle class="dot" cx="895" cy="50" r="5"/>
+<text class="lg" x="803" y="54">current pick</text>
+<circle class="dot pk" cx="791" cy="50" r="5"/>
+<text class="lg" x="683" y="54">best trade-off</text>
+<circle class="dot fr" cx="671" cy="50" r="5"/>
+<line class="grid" x1="52" x2="984" y1="584.0" y2="584.0"/><text class="tick" x="44" y="588.0" text-anchor="end">20</text>
+<line class="grid" x1="52" x2="984" y1="477.8" y2="477.8"/><text class="tick" x="44" y="481.8" text-anchor="end">40</text>
+<line class="grid" x1="52" x2="984" y1="371.5" y2="371.5"/><text class="tick" x="44" y="375.5" text-anchor="end">60</text>
+<line class="grid" x1="52" x2="984" y1="265.2" y2="265.2"/><text class="tick" x="44" y="269.2" text-anchor="end">80</text>
+<line class="grid" x1="52" x2="984" y1="159.0" y2="159.0"/><text class="tick" x="44" y="163.0" text-anchor="end">100</text>
+<line class="grid" y1="159" y2="584" x1="52.0" x2="52.0"/><text class="tick" y="602" x="52.0" text-anchor="middle">0</text>
+<line class="grid" y1="159" y2="584" x1="150.1" x2="150.1"/><text class="tick" y="602" x="150.1" text-anchor="middle">20</text>
+<line class="grid" y1="159" y2="584" x1="248.2" x2="248.2"/><text class="tick" y="602" x="248.2" text-anchor="middle">40</text>
+<line class="grid" y1="159" y2="584" x1="346.3" x2="346.3"/><text class="tick" y="602" x="346.3" text-anchor="middle">60</text>
+<line class="grid" y1="159" y2="584" x1="444.4" x2="444.4"/><text class="tick" y="602" x="444.4" text-anchor="middle">80</text>
+<line class="grid" y1="159" y2="584" x1="542.5" x2="542.5"/><text class="tick" y="602" x="542.5" text-anchor="middle">100</text>
+<line class="grid" y1="159" y2="584" x1="640.6" x2="640.6"/><text class="tick" y="602" x="640.6" text-anchor="middle">120</text>
+<line class="grid" y1="159" y2="584" x1="738.7" x2="738.7"/><text class="tick" y="602" x="738.7" text-anchor="middle">140</text>
+<line class="grid" y1="159" y2="584" x1="836.8" x2="836.8"/><text class="tick" y="602" x="836.8" text-anchor="middle">160</text>
+<line class="grid" y1="159" y2="584" x1="934.9" x2="934.9"/><text class="tick" y="602" x="934.9" text-anchor="middle">180</text>
+<text class="ax" x="518" y="626" text-anchor="middle">Generation speed at 8k context (tok/s), faster to the right</text>
+<text class="ax" transform="translate(13 372) rotate(-90)" text-anchor="middle">Quality (%)</text>
+<circle class="dot" cx="145.6" cy="164.3" r="3.6"><title>qwen3.8-27b: 99% quality, 19.1 tok/s, 17.4 GB at 64k</title></circle>
+<circle class="dot" cx="282.5" cy="164.3" r="3.6"><title>air-26b-a4b: 99% quality, 47.0 tok/s, 20.7 GB at 64k</title></circle>
+<circle class="dot" cx="302.2" cy="164.3" r="3.6"><title>logics-mllm_logics-swe-qwen3.6-35b-a3b: 99% quality, 51.0 tok/s, 26.2 GB at 64k</title></circle>
+<circle class="dot" cx="123.2" cy="164.3" r="3.6"><title>qwen3.8-27b-uncensored: 99% quality, 14.5 tok/s, 28.4 GB at 64k</title></circle>
+<circle class="dot" cx="114.9" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_M: 99% quality, 12.8 tok/s, 15.7 GB at 64k</title></circle>
+<circle class="dot" cx="315.8" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b Q4_K_M: 99% quality, 53.8 tok/s, 25.6 GB at 64k</title></circle>
+<circle class="dot" cx="114.1" cy="164.3" r="3.6"><title>muse-glimmer: 99% quality, 12.7 tok/s, 23.4 GB at 64k</title></circle>
+<circle class="dot" cx="124.1" cy="164.3" r="3.6"><title>kvark-sparkle-1.0-27b: 99% quality, 14.7 tok/s, 27.9 GB at 64k</title></circle>
+<circle class="dot" cx="139.1" cy="164.3" r="3.6"><title>qwen3.8-27b Q8_0: 99% quality, 17.7 tok/s, 46.3 GB at 64k</title></circle>
+<circle class="dot" cx="316.0" cy="164.3" r="3.6"><title>clover-35b-a3b-preview IQ4_XS: 99% quality, 53.8 tok/s, 23.0 GB at 64k</title></circle>
+<circle class="dot" cx="114.0" cy="164.3" r="3.6"><title>baai_arex-2: 99% quality, 12.6 tok/s, 26.9 GB at 64k</title></circle>
+<circle class="dot" cx="123.0" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_XL: 99% quality, 14.5 tok/s, 29.2 GB at 64k</title></circle>
+<circle class="dot" cx="131.7" cy="164.3" r="3.6"><title>ternary-bonsai-2.5-27b: 99% quality, 16.2 tok/s, 15.8 GB at 64k</title></circle>
+<circle class="dot" cx="150.6" cy="164.3" r="3.6"><title>ornith-1.5-122b: 99% quality, 20.1 tok/s, 45.7 GB at 64k</title></circle>
+<circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b: 99% quality, 62.0 tok/s, 27.3 GB at 64k</title></circle>
+<circle class="dot" cx="110.6" cy="164.3" r="3.6"><title>lbs-27b: 99% quality, 11.9 tok/s, 28.5 GB at 64k</title></circle>
+<circle class="dot" cx="122.2" cy="164.3" r="3.6"><title>qwopus3.8-27b-coder-flash: 99% quality, 14.3 tok/s, 29.3 GB at 64k</title></circle>
+<circle class="dot" cx="115.0" cy="164.3" r="3.6"><title>thinklite-27b: 99% quality, 12.8 tok/s, 26.2 GB at 64k</title></circle>
+<circle class="dot" cx="110.8" cy="164.3" r="3.6"><title>nousresearch_arete-27b: 99% quality, 12.0 tok/s, 28.5 GB at 64k</title></circle>
+<circle class="dot" cx="263.3" cy="164.3" r="3.6"><title>kolibri-1: 99% quality, 43.1 tok/s, 43.1 GB at 64k</title></circle>
+<circle class="dot" cx="107.5" cy="164.3" r="3.6"><title>granite-4.2-30b: 99% quality, 11.3 tok/s, 28.3 GB at 64k</title></circle>
+<circle class="dot" cx="100.5" cy="164.3" r="3.6"><title>gemma-4-31b: 99% quality, 9.9 tok/s, 39.8 GB at 64k</title></circle>
+<circle class="dot" cx="348.2" cy="164.3" r="3.6"><title>gemma-4-e4b-qat: 99% quality, 60.4 tok/s, 10.1 GB at 64k</title></circle>
+<circle class="dot" cx="238.9" cy="164.3" r="3.6"><title>qwen3.5-9b: 99% quality, 38.1 tok/s, 10.8 GB at 64k</title></circle>
+<circle class="dot" cx="112.8" cy="164.3" r="3.6"><title>qwen3.6-27b: 99% quality, 12.4 tok/s, 29.3 GB at 64k</title></circle>
+<circle class="dot" cx="300.1" cy="164.3" r="3.6"><title>gemma-4-26b-a4b: 99% quality, 50.6 tok/s, 24.1 GB at 64k</title></circle>
+<circle class="dot" cx="356.8" cy="164.3" r="3.6"><title>holo4-35b-a3b: 99% quality, 62.1 tok/s, 25.1 GB at 64k</title></circle>
+<circle class="dot" cx="208.6" cy="169.6" r="3.6"><title>gemma-4-12b-qat: 98% quality, 31.9 tok/s, 18.0 GB at 64k</title></circle>
+<circle class="dot" cx="181.3" cy="169.6" r="3.6"><title>ternary-bonsai-27b: 98% quality, 26.4 tok/s, 11.9 GB at 64k</title></circle>
+<circle class="dot" cx="262.3" cy="169.6" r="3.6"><title>flint-v1.1: 98% quality, 42.9 tok/s, 29.4 GB at 64k</title></circle>
+<circle class="dot" cx="296.2" cy="169.6" r="3.6"><title>nvidia-nemotron-3.5-bolt-e4b: 98% quality, 49.8 tok/s, 9.9 GB at 64k</title></circle>
+<circle class="dot" cx="366.2" cy="169.6" r="3.6"><title>sage-a1.5 Q4_K_M: 98% quality, 64.1 tok/s, 25.6 GB at 64k</title></circle>
+<circle class="dot" cx="378.0" cy="169.6" r="3.6"><title>gpt-oss-20b: 98% quality, 66.5 tok/s, 17.6 GB at 64k</title></circle>
+<circle class="dot" cx="317.2" cy="174.9" r="3.6"><title>nemotron-3-nano-30b-a3b: 97% quality, 54.1 tok/s, 27.5 GB at 64k</title></circle>
+<circle class="dot" cx="241.6" cy="174.9" r="3.6"><title>zoomgain-9b: 97% quality, 38.7 tok/s, 11.1 GB at 64k</title></circle>
+<circle class="dot" cx="181.4" cy="174.9" r="3.6"><title>twil-8b: 97% quality, 26.4 tok/s, 12.6 GB at 64k</title></circle>
+<circle class="dot" cx="463.1" cy="174.9" r="3.6"><title>lfm2.5-24b-a2b Q4_K_XL: 97% quality, 83.8 tok/s, 18.0 GB at 64k</title></circle>
+<circle class="dot" cx="339.6" cy="174.9" r="3.6"><title>kwaipilot_kat-coder-v2.5-dev: 97% quality, 58.6 tok/s, 24.3 GB at 64k</title></circle>
+<circle class="dot" cx="312.2" cy="174.9" r="3.6"><title>apexintelligence-ai_apex-35b-v1.0: 97% quality, 53.0 tok/s, 26.7 GB at 64k</title></circle>
+<circle class="dot" cx="315.9" cy="174.9" r="3.6"><title>flint Q6_K: 97% quality, 53.8 tok/s, 37.3 GB at 64k</title></circle>
+<circle class="dot" cx="250.0" cy="174.9" r="3.6"><title>north-mini-code-1.0: 97% quality, 40.4 tok/s, 22.9 GB at 64k</title></circle>
+<circle class="dot" cx="346.3" cy="180.3" r="3.6"><title>flint Q4_K_M: 96% quality, 60.0 tok/s, 28.5 GB at 64k</title></circle>
+<circle class="dot" cx="161.2" cy="180.3" r="3.6"><title>gemma-4-12b: 96% quality, 22.3 tok/s, 16.5 GB at 64k</title></circle>
+<circle class="dot" cx="300.0" cy="180.3" r="3.6"><title>flint Q4_K_XL: 96% quality, 50.6 tok/s, 29.4 GB at 64k</title></circle>
+<circle class="dot" cx="142.3" cy="185.6" r="3.6"><title>ternary-bonsai-2-27b: 95% quality, 18.4 tok/s, 12.0 GB at 64k</title></circle>
+<circle class="dot" cx="402.7" cy="185.6" r="3.6"><title>mellum2.1-12b-a2.5b-thinking-mtp: 95% quality, 71.5 tok/s, 12.3 GB at 64k</title></circle>
+<circle class="dot" cx="175.0" cy="185.6" r="3.6"><title>lfm2.5-24b-a2b: 95% quality, 25.1 tok/s, 16.2 GB at 64k</title></circle>
+<circle class="dot" cx="308.7" cy="185.6" r="3.6"><title>beipo-ai_northcua-mini: 95% quality, 52.3 tok/s, 26.2 GB at 64k</title></circle>
+<circle class="dot" cx="151.0" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_XS: 95% quality, 20.2 tok/s, 19.9 GB at 64k</title></circle>
+<circle class="dot" cx="154.8" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_NL: 95% quality, 20.9 tok/s, 22.6 GB at 64k</title></circle>
+<circle class="dot" cx="152.5" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_XS: 95% quality, 20.5 tok/s, 19.9 GB at 64k</title></circle>
+<circle class="dot" cx="140.8" cy="185.6" r="3.6"><title>qwopus3.8-27b-flash-v2: 95% quality, 18.1 tok/s, 29.3 GB at 64k</title></circle>
+<circle class="dot" cx="319.8" cy="190.9" r="3.6"><title>nvidia-nemotron-3.5-lightning-30b-a3b: 94% quality, 54.6 tok/s, 28.2 GB at 64k</title></circle>
+<circle class="dot" cx="352.1" cy="190.9" r="3.6"><title>qwen3.6-35b-a3b: 94% quality, 61.2 tok/s, 26.6 GB at 64k</title></circle>
+<circle class="dot" cx="309.0" cy="190.9" r="3.6"><title>ornith-1.5-35b-a3b Q4_K_M: 94% quality, 52.4 tok/s, 25.6 GB at 64k</title></circle>
+<circle class="dot" cx="325.2" cy="190.9" r="3.6"><title>ternary-bonsai-2-9b: 94% quality, 55.7 tok/s, 4.9 GB at 64k</title></circle>
+<circle class="dot" cx="119.4" cy="190.9" r="3.6"><title>underdog-saluki-27b-1.0: 94% quality, 13.7 tok/s, 14.7 GB at 64k</title></circle>
+<circle class="dot" cx="415.7" cy="190.9" r="3.6"><title>mellum2.1-12b-a2.5b-thinking: 94% quality, 74.1 tok/s, 11.3 GB at 64k</title></circle>
+<circle class="dot" cx="339.9" cy="196.2" r="3.6"><title>minicpm-v-4.7-35b-a3b Q4_K_S: 93% quality, 58.7 tok/s, 23.9 GB at 64k</title></circle>
+<circle class="dot" cx="206.2" cy="196.2" r="3.6"><title>granite-4.2-8b: 93% quality, 31.4 tok/s, 12.8 GB at 64k</title></circle>
+<circle class="dot" cx="116.1" cy="201.5" r="3.6"><title>holo4-27b: 92% quality, 13.1 tok/s, 28.0 GB at 64k</title></circle>
+<circle class="dot" cx="100.0" cy="201.5" r="3.6"><title>nanbeige4.3-33b IQ4_XS: 92% quality, 9.8 tok/s, 31.1 GB at 64k</title></circle>
+<circle class="dot" cx="76.8" cy="206.8" r="3.6"><title>ripple-65b-preview: 91% quality, 5.1 tok/s, 50.1 GB at 64k</title></circle>
+<circle class="dot" cx="142.1" cy="206.8" r="3.6"><title>xingchen-agi_xing4.0-29b-a4b: 91% quality, 18.4 tok/s, 23.3 GB at 64k</title></circle>
+<circle class="dot" cx="279.3" cy="212.1" r="3.6"><title>mimo-v2.6-distill-qwen-9b-optiq: 90% quality, 46.3 tok/s, 8.4 GB at 64k</title></circle>
+<circle class="dot" cx="209.2" cy="212.1" r="3.6"><title>nanbeige_nanbeige4.2-3b: 90% quality, 32.0 tok/s, 7.2 GB at 64k</title></circle>
+<circle class="dot" cx="116.7" cy="212.1" r="3.6"><title>zwz2-27b: 90% quality, 13.2 tok/s, 27.6 GB at 64k</title></circle>
+<circle class="dot" cx="180.6" cy="212.1" r="3.6"><title>glm-4.6v-flash: 90% quality, 26.2 tok/s, 13.3 GB at 64k</title></circle>
+<circle class="dot" cx="382.3" cy="212.1" r="3.6"><title>qwen3-vl-4b: 90% quality, 67.3 tok/s, 4.3 GB at 64k</title></circle>
+<circle class="dot" cx="297.7" cy="217.4" r="3.6"><title>k2-horizon-3.7b: 89% quality, 50.1 tok/s, 8.1 GB at 64k</title></circle>
+<circle class="dot" cx="126.9" cy="217.4" r="3.6"><title>teriminal-rsi_terminal-rsi-27b: 89% quality, 15.3 tok/s, 28.9 GB at 64k</title></circle>
+<circle class="dot" cx="282.9" cy="217.4" r="3.6"><title>hy-memory-30b-a3b: 89% quality, 47.1 tok/s, 22.3 GB at 64k</title></circle>
+<circle class="dot" cx="115.2" cy="217.4" r="3.6"><title>devstral-small-2-24b-2512: 89% quality, 12.9 tok/s, 24.9 GB at 64k</title></circle>
+<circle class="dot" cx="418.9" cy="222.8" r="3.6"><title>minicpm5-2b: 88% quality, 74.8 tok/s, 5.1 GB at 64k</title></circle>
+<circle class="dot" cx="301.3" cy="222.8" r="3.6"><title>sage-a1.5 Q8_0: 88% quality, 50.8 tok/s, 41.3 GB at 64k</title></circle>
+<circle class="dot" cx="149.9" cy="228.1" r="3.6"><title>ministral-3-14b-2512: 87% quality, 20.0 tok/s, 16.8 GB at 64k</title></circle>
+<circle class="dot" cx="307.6" cy="228.1" r="3.6"><title>agents-a1-4b: 87% quality, 52.1 tok/s, 7.7 GB at 64k</title></circle>
+<circle class="dot" cx="269.4" cy="228.1" r="3.6"><title>maritaca-ai_s5-nano: 87% quality, 44.3 tok/s, 6.2 GB at 64k</title></circle>
+<circle class="dot" cx="494.1" cy="233.4" r="3.6"><title>lfm2.5-2.6b: 86% quality, 90.1 tok/s, 5.5 GB at 64k</title></circle>
+<circle class="dot" cx="241.8" cy="233.4" r="3.6"><title>zwz2-9b: 86% quality, 38.7 tok/s, 10.8 GB at 64k</title></circle>
+<circle class="dot" cx="244.8" cy="233.4" r="3.6"><title>mimo-v2.6-distill-qwen-9b Q4_K_S: 86% quality, 39.3 tok/s, 10.6 GB at 64k</title></circle>
+<circle class="dot" cx="187.0" cy="238.7" r="3.6"><title>mistral-small-4-119b-2603 IQ1_M: 85% quality, 27.5 tok/s, 37.6 GB at 64k</title></circle>
+<circle class="dot" cx="326.1" cy="238.7" r="3.6"><title>qwen3.5-4b-3d-coder: 85% quality, 55.9 tok/s, 6.1 GB at 64k</title></circle>
+<circle class="dot" cx="217.0" cy="244.0" r="3.6"><title>mimo-v2.6-distill-qwen-9b Q8_0: 84% quality, 33.6 tok/s, 16.6 GB at 64k</title></circle>
+<circle class="dot" cx="461.7" cy="244.0" r="3.6"><title>underdog-woof-4b-1.1: 84% quality, 83.5 tok/s, 3.3 GB at 64k</title></circle>
+<circle class="dot" cx="247.0" cy="244.0" r="3.6"><title>qwen3-vl-4b: 84% quality, 39.8 tok/s, 8.3 GB at 64k</title></circle>
+<circle class="dot" cx="322.8" cy="244.0" r="3.6"><title>twil-lm3-pro: 84% quality, 55.2 tok/s, 7.4 GB at 64k</title></circle>
+<circle class="dot" cx="187.0" cy="249.3" r="3.6"><title>mistral-small-4-119b-2603 IQ2_M: 83% quality, 27.5 tok/s, 43.1 GB at 64k</title></circle>
+<circle class="dot" cx="318.7" cy="249.3" r="3.6"><title>nex-agi_nex-n2.5-mini: 83% quality, 54.4 tok/s, 26.2 GB at 64k</title></circle>
+<circle class="dot" cx="322.7" cy="249.3" r="3.6"><title>laguna-xs-2.1: 83% quality, 55.2 tok/s, 26.3 GB at 64k</title></circle>
+<circle class="dot" cx="378.7" cy="254.6" r="3.6"><title>ling-3.0-tiny: 82% quality, 66.6 tok/s, 9.8 GB at 64k</title></circle>
+<circle class="dot" cx="327.9" cy="259.9" r="3.6"><title>spark-x2.6-4b: 81% quality, 56.2 tok/s, 8.4 GB at 64k</title></circle>
+<circle class="dot" cx="326.8" cy="259.9" r="3.6"><title>baai_arex-turbo: 81% quality, 56.0 tok/s, 6.1 GB at 64k</title></circle>
+<circle class="dot" cx="579.8" cy="270.6" r="3.6"><title>lfm3-vl-2b: 79% quality, 107.6 tok/s, 4.0 GB at 64k</title></circle>
+<circle class="dot" cx="346.1" cy="270.6" r="3.6"><title>minicpm-v-4.7-35b-a3b Q4_K_S: 79% quality, 60.0 tok/s, 23.9 GB at 64k</title></circle>
+<circle class="dot" cx="268.7" cy="286.5" r="3.6"><title>mimo-v2.6-distill-qwen-9b-optiq: 76% quality, 44.2 tok/s, 10.0 GB at 64k</title></circle>
+<circle class="dot" cx="159.0" cy="291.8" r="3.6"><title>nvidia-nemotron-3.5-bolt-74b-a9b Q3_K_XL: 75% quality, 21.8 tok/s, 44.3 GB at 64k</title></circle>
+<circle class="dot" cx="449.6" cy="302.4" r="3.6"><title>lfm2.5-vl-3b: 73% quality, 81.0 tok/s, 5.1 GB at 64k</title></circle>
+<circle class="dot" cx="624.5" cy="307.8" r="3.6"><title>lfm3-omni-2b: 72% quality, 116.7 tok/s, 3.8 GB at 64k</title></circle>
+<circle class="dot" cx="155.8" cy="307.8" r="3.6"><title>bielik-11b-v3.1: 72% quality, 21.2 tok/s, 11.1 GB at 64k</title></circle>
+<circle class="dot" cx="160.2" cy="313.1" r="3.6"><title>nvidia-nemotron-3.5-bolt-74b-a9b Q3_K_XL: 71% quality, 22.1 tok/s, 44.3 GB at 64k</title></circle>
+<circle class="dot" cx="98.7" cy="329.0" r="3.6"><title>nanbeige4.3-33b Q6_K: 68% quality, 9.5 tok/s, 41.1 GB at 64k</title></circle>
+<circle class="dot" cx="464.7" cy="329.0" r="3.6"><title>lfm2.5-24b-a2b: 68% quality, 84.1 tok/s, 19.0 GB at 64k</title></circle>
+<circle class="dot" cx="607.9" cy="334.3" r="3.6"><title>lfm3-audio-2b: 67% quality, 113.3 tok/s, 3.4 GB at 64k</title></circle>
+<circle class="dot" cx="698.8" cy="360.9" r="3.6"><title>minicpm-v-4.7-1b: 62% quality, 131.9 tok/s, 3.4 GB at 64k</title></circle>
+<circle class="dot" cx="383.2" cy="387.4" r="3.6"><title>twil-lm2: 57% quality, 67.5 tok/s, 6.1 GB at 64k</title></circle>
+<circle class="dot" cx="339.2" cy="387.4" r="3.6"><title>twil-lm3: 57% quality, 58.5 tok/s, 7.2 GB at 64k</title></circle>
+<circle class="dot" cx="885.2" cy="392.8" r="3.6"><title>lfm2.5-1.2b: 56% quality, 169.9 tok/s, 3.7 GB at 64k</title></circle>
+<circle class="dot" cx="98.1" cy="392.8" r="3.6"><title>allenai_olmo-3.1-32b-think: 56% quality, 9.4 tok/s, 30.7 GB at 64k</title></circle>
+<circle class="dot" cx="176.4" cy="483.1" r="3.6"><title>glm-4.7-flash: 39% quality, 25.4 tok/s, 20.6 GB at 64k</title></circle>
+<circle class="dot" cx="727.6" cy="509.6" r="3.6"><title>minicpm-ocr-1.0: 34% quality, 137.7 tok/s, 3.1 GB at 64k</title></circle>
+<circle class="dot" cx="772.6" cy="525.6" r="3.6"><title>twil-lm: 31% quality, 146.9 tok/s, 16.8 GB at 64k</title></circle>
+<circle class="dot" cx="254.0" cy="568.1" r="3.6"><title>mage-vl-cowork: 23% quality, 41.2 tok/s, 8.3 GB at 64k</title></circle>
+<circle class="dot pk" cx="125.3" cy="164.3" r="5"><title>qwen3.8-27b Q4_K_M: 99% quality, 14.9 tok/s, 28.9 GB at 64k</title></circle>
+<circle class="dot pk" cx="306.1" cy="164.3" r="5"><title>ornith-1.5-35b-a3b Q4_K: 99% quality, 51.8 tok/s, 26.0 GB at 64k</title></circle>
+<circle class="dot pk" cx="142.1" cy="164.3" r="5"><title>qwen3.8-27b: 99% quality, 18.4 tok/s, 22.5 GB at 64k</title></circle>
+<circle class="dot pk" cx="155.7" cy="185.6" r="5"><title>inkling-2-mini Q4_K_M: 95% quality, 21.1 tok/s, 22.5 GB at 64k</title></circle>
+<circle class="dot pk" cx="257.0" cy="196.2" r="5"><title>ornith-1.5-9b: 93% quality, 41.8 tok/s, 11.0 GB at 64k</title></circle>
+<circle class="dot pk" cx="238.0" cy="228.1" r="5"><title>mimo-v2.6-distill-qwen-9b Q4_K_S: 87% quality, 37.9 tok/s, 10.6 GB at 64k</title></circle>
+<circle class="dot fr" cx="403.2" cy="164.3" r="5.5"><title>ornith-1.5-35b-a3b: 99% quality, 71.6 tok/s, 20.0 GB at 64k</title></circle>
+<circle class="dot fr" cx="473.9" cy="169.6" r="5.5"><title>lfm2.5-24b-a2b Q4_K_XL: 98% quality, 86.0 tok/s, 14.0 GB at 64k</title></circle>
+<circle class="dot fr pk" cx="572.0" cy="180.3" r="5.5"><title>lfm2.5-24b-a2b Q4_0: 96% quality, 106.0 tok/s, 16.7 GB at 64k</title></circle>
+<circle class="dot fr pk" cx="580.8" cy="201.5" r="5.5"><title>lfm3-1.7b: 92% quality, 107.8 tok/s, 3.6 GB at 64k</title></circle>
+<circle class="dot fr pk" cx="684.7" cy="249.3" r="5.5"><title>lfm2.5-8b-a1b: 83% quality, 129.0 tok/s, 7.7 GB at 64k</title></circle>
+<circle class="dot fr" cx="745.3" cy="323.7" r="5.5"><title>d1-3b: 69% quality, 141.3 tok/s, 3.3 GB at 64k</title></circle>
+<circle class="dot fr" cx="902.3" cy="376.8" r="5.5"><title>lfm2.5-1.2b-thinking: 59% quality, 173.3 tok/s, 3.7 GB at 64k</title></circle>
+<line class="lead" x1="403.2" y1="164.3" x2="429.8" y2="190.9"/>
+<text class="halo" x="432.8" y="202.9" font-size="12.5">ornith-1.5-35b-a3b</text>
+<text class="lab" x="432.8" y="202.9" font-size="12.5">ornith-1.5-35b-a3b</text>
+<text class="halo" x="583.0" y="184.0" font-size="12.5">lfm2.5-24b-a2b Q4_0</text>
+<text class="lab" x="583.0" y="184.0" font-size="12.5">lfm2.5-24b-a2b Q4_0</text>
+<text class="halo" x="591.8" y="205.2" font-size="12.5">lfm3-1.7b</text>
+<text class="lab" x="591.8" y="205.2" font-size="12.5">lfm3-1.7b</text>
+<text class="halo" x="695.7" y="253.1" font-size="12.5">lfm2.5-8b-a1b</text>
+<text class="lab" x="695.7" y="253.1" font-size="12.5">lfm2.5-8b-a1b</text>
+<text class="halo" x="756.3" y="327.4" font-size="12.5">d1-3b</text>
+<text class="lab" x="756.3" y="327.4" font-size="12.5">d1-3b</text>
+<text class="halo" x="770.9" y="380.6" font-size="12.5">lfm2.5-1.2b-thinking</text>
+<text class="lab" x="770.9" y="380.6" font-size="12.5">lfm2.5-1.2b-thinking</text>
+<path class="lead" d="M125.3 102.5 L125.3 155 L125.3 158.3"/>
+<text class="halo" x="62.1" y="98.0" font-size="12.5">qwen3.8-27b Q4_K_M</text>
+<text class="lab" x="62.1" y="98.0" font-size="12.5">qwen3.8-27b Q4_K_M</text>
+<path class="lead" d="M150.3 121.5 L150.3 155 L142.1 158.3"/>
+<text class="halo" x="149.3" y="117.0" font-size="12.5">qwen3.8-27b</text>
+<text class="lab" x="149.3" y="117.0" font-size="12.5">qwen3.8-27b</text>
+<path class="lead" d="M165.0 140.5 L165.0 155 L155.7 179.6"/>
+<text class="halo" x="164.0" y="136.0" font-size="12.5">inkling-2-mini Q4_K_M</text>
+<text class="lab" x="164.0" y="136.0" font-size="12.5">inkling-2-mini Q4_K_M</text>
+<path class="lead" d="M306.1 102.5 L306.1 155 L306.1 158.3"/>
+<text class="halo" x="232.8" y="98.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K</text>
+<text class="lab" x="232.8" y="98.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K</text>
+<path class="lead" d="M473.9 102.5 L473.9 155 L473.9 163.6"/>
+<text class="halo" x="398.7" y="98.0" font-size="12.5">lfm2.5-24b-a2b Q4_K_XL</text>
+<text class="lab" x="398.7" y="98.0" font-size="12.5">lfm2.5-24b-a2b Q4_K_XL</text>
 </svg>
