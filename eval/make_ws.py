@@ -12,8 +12,8 @@ if cond == "A":
     subprocess.run(f"git -C {REPO} show 2fbe656:eval/SPEC.full.md > {spec}", shell=True, check=True)
 if cond in ("B", "C"):
     os.remove(os.path.join(dest, "README.md"))
-if cond == "C":
-    os.remove(spec)
+if cond in ("C", "E"):
+    os.remove(spec)  # D and E keep README and the shipped full SPEC (re-test, PREREGISTRATION-2.md)
 env = dict(os.environ, GIT_AUTHOR_NAME="dev", GIT_AUTHOR_EMAIL="dev@example.com", GIT_COMMITTER_NAME="dev",
            GIT_COMMITTER_EMAIL="dev@example.com", GIT_AUTHOR_DATE="2026-12-01T00:00:00", GIT_COMMITTER_DATE="2026-12-01T00:00:00")
 for c in ("git init -q -b main", "git add -A", "git commit -q -m base"):
