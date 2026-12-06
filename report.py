@@ -837,7 +837,7 @@ def trade_svg(pts, path, title, caption, x_label, y_label, x_log=False, lower_x_
                 break
     n_front = sum(1 for p in P if p["front"])
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
-         f'font-family="Instrument Sans,-apple-system,Helvetica,Arial,sans-serif" '
+         f'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" '
          f'aria-label="{_esc(title)}. {len(P)} models; {n_front} on the best-trade-off line are labeled.">',
          f"<style>{CHART_CSS}</style>", f'<rect class="bg" width="{W}" height="{H}" rx="6"/>',
          f'<text class="t" x="{M["l"] - 34}" y="32">{_esc(title)}</text>',
