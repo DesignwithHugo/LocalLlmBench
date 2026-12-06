@@ -1791,9 +1791,11 @@ def run_summary_readers(models):
         got = have.get(k, set())
         # a reader that failed max_fail times on this summary is dropped and a backup reader stands in
         dead = {rd for rd, n in failed.get(k, {}).items() if n >= max_fail and rd not in got}
-        own = {a["model"], a.get("sweep_base") or a["model"], a.get("rerun_base") or a["model"]}  # settings and re-run rows: same model
-        cands = [r for r in readers if r not in own and r not in dead]
-        cands += [b for b in backups if b not in own and b not in cands and b not in dead][:len(readers) - len(cands)]
+        # never the same model: settings and re-run rows, and other builds of it ('atomicchat/x' reading 'x')
+        own = lambda k: re.sub(r"-mlx$", "", str(k).split("/")[-1].split("@")[0].lower())
+        mine = own(a["model"])
+        cands = [r for r in readers if own(r) != mine and r not in dead]
+        cands += [b for b in backups if own(b) != mine and b not in cands and b not in dead][:len(readers) - len(cands)]
         for rd in cands:
             if rd not in got:
                 work.setdefault(rd, []).append(a)

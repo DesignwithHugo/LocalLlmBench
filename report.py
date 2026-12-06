@@ -125,6 +125,11 @@ def short_name(key, fmt=""):
     return f"{k} ({tag})" if tag else k
 
 
+def same_model(key):
+    """One model across builds and rows: 'atomicchat/ornith-1.5-35b-a3b', 'ornith-1.5-35b-a3b-mlx@omlx' -> 'ornith-1.5-35b-a3b'."""
+    return re.sub(r"-mlx$", "", str(key).split("/")[-1].split("@")[0].lower())
+
+
 def is_variant_row(m):
     """Engine and settings rows of a model that is also tested plainly: shown, labelled, never picked or ranked."""
     k = str(m["key"]).lower()
@@ -430,6 +435,9 @@ def summary_metrics(a, tests, reads):
         g = reads.get((a["key"], test[3:], rep))
         if not t:
             continue
+        if g:  # a reader never grades its own model (another build of it included)
+            g = {rd: x for rd, x in g.items() if same_model(rd) != same_model(a["key"])}
+        v = dict(v, **{k: x for k, x in S.check(t, v["summary"]).items() if k != "summary"})  # current grader on the stored summary
         c = S.combine(t, v, list(g.values())) if g else None
         out.append((t, v, c))
     a["summ_written"] = len(out)
