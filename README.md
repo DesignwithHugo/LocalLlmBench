@@ -72,7 +72,7 @@ You can stop after step 2 and still have a full agent leaderboard. Models up to 
 ## Safety
 
 - Never raises the GPU memory limit, never asks for a password, never deletes a model unless you list it in `data/delete_when_done.json`.
-- Two quality tasks and two agent tasks ask the model to write Python. That code is executed on your Mac, in a temporary folder, with `python -I`, no environment and a 30-second timeout. It is model-written code, so run the bench on a machine you would run untrusted scripts on.
+- The coding tasks (quality and agent) ask the model to write Python. That code runs on your Mac in a temporary folder, with nothing but `PATH` in its environment and a timeout of 30 seconds or less (quality tasks also use `python -I`). It is model-written code, so run the bench on a machine you would run untrusted scripts on.
 - If swap grows more than 6 GB or free disk drops below 12 GB during a test, the model is unloaded and the test recorded as aborted. Testing pauses under 20 GB free, and unloads every model when it does.
 - That watchdog cannot stop a model *load*, so the max-context test never tries a context it hasn't predicted from measured memory (see [Lessons learned](#lessons-learned)).
 - `blackouts` in `config.json` (local time ranges) keeps tests from running at times you need the Mac; a test cut off by one is redone later, not counted as a failure. `protect_models` lists models the bench must never unload, e.g. one serving a live app.
@@ -130,7 +130,7 @@ A first attempt, "skip models over 30 GB", was dropped: file size is the wrong s
 
 - `bench.py` runs everything. `tasks.py` has the quality tasks and graders. `agent.py` has the agent workspace, tools, tasks and graders. `summaries.py` has the summary tier. `report.py` writes the report and the community package. `lsclient.py` talks to LM Studio and macOS.
 - `cloud.py` (optional) runs the quality, agent and summary tests on hosted Claude models through the Anthropic API as reference rows; the report keeps them out of every ranking. Needs `ANTHROPIC_API_KEY`; never runs on its own. `mtp_check.py` is a one-off MTP on/off speed comparison.
-- `assets/`: public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (`assets/summaries/SPEC.md`).
+- `assets/`: public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (contract: `DOC_SPECS` and `key_issues` in summaries.py, checked by `python3 summaries.py --check`).
 - `data/` (created on first run): raw results and logs. `data/download_queue.json`, `data/invalidate.json` and `data/delete_when_done.json` let you queue downloads, redo tests and schedule cleanups without touching the data file.
 - `results/<machine>/`: published runs, each with a README holding every table, `results.csv`, `agent_tasks.csv`, charts, and `results.jsonl` with every run and full agent traces.
 

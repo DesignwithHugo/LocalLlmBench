@@ -13,6 +13,9 @@ import tasks as T  # noqa: E402
 import agent as A  # noqa: E402
 import summaries as S  # noqa: E402
 
+_Q = T.tasks()
+Q_N, Q_VIS = len(_Q), sum(t["kind"] == "vision" for t in _Q)  # quality-task counts for the report text (never hardcode)
+
 CATS = ["instructions", "json", "tools", "coding", "reasoning", "writing", "summary", "long_context"]
 CAT_LABEL = {"instructions": "Instructions", "json": "JSON", "tools": "Tools", "coding": "Coding",
              "reasoning": "Reasoning", "writing": "Writing (ES)", "summary": "Summaries", "long_context": "Long ctx recall",
@@ -487,7 +490,7 @@ def summary_sections(ok, K):
     L = ["## Summaries at max context (added November 2026)", "",
          f"The headline test fills each model's largest context: it stacks as many of {len(S.DOCS)} synthetic documents (class reading, "
          "meeting, email thread, reports, a year-long chronicle, contract, manual, interviews, thesis, changelog, news, survey; "
-         "about 265k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
+         f"about {round(sum(S.est_tokens({'doc': d}) for d in S.DOCS) / 1000)}k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
          f"input fills the window. The single-document columns are the short baseline ({len(S.TASKS)} tasks, 6k to 50k tokens). "
          "Two reader models from other families answer each document's questions using only the summary; code matches their answers. "
          "Coverage is the share of key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "
@@ -1456,11 +1459,11 @@ def guide_sections(ok, pickable, agents, env, K):
             "from my assistants' mistakes. A different workload can rank these models differently.",
             f"- {K} runs per task is enough for tiers, not for ranks: scores within about 3 points are ties. The picks got 10 runs per real case "
             "so their slip counts mean something; the rest did not.",
-            "- Quality is 26 small tasks and is nearly saturated for the good models. Writing is judged by two other local models, so it is a "
+            f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by two other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is LM Studio's load estimate, not a measured peak, and speed is at LM Studio's defaults with flash attention on. Other "
             "settings, other engines and other versions move the numbers.",
-            "- The hard tier was added late and is still small (3 tasks). Treat it as a probe, not a score.",
+            f"- The hard tier was added late and is still small ({len(A.HARD_TASKS)} tasks). Treat it as a probe, not a score.",
             "- Full-context and long-prefix numbers exist only for the picks, and only one run each.",
             "- Models change weekly. Everything here is a snapshot of what was downloadable and loadable in LM Studio at the time.", ""]
     return out
@@ -1871,7 +1874,7 @@ def build():
           "- Timings are measured client-side from the streaming API on the same machine. Memory is LM Studio's own estimate for loading the model at that context (`lms load --estimate-only`, weights plus KV cache). Measured system memory was also logged, but it undercounts because model files are memory-mapped, so it's only a fallback.",
           "- Runs only at night with the Mac idle; any test interrupted by keyboard or mouse activity is redone.",
           "- Load times: 'first' is the first load in the run, 'repeat' is a reload right after. Neither is a true cold load because macOS may already have the file cached.",
-          "- Quality: 26 tasks (21 text, 5 vision), mostly auto-graded. Small sample, so treat differences under ~10 points as ties.",
+          f"- Quality: {Q_N} tasks ({Q_N - Q_VIS} text, {Q_VIS} vision), mostly auto-graded. Small sample, so treat differences under ~10 points as ties.",
           f"- Agent suite: {len(A.TASKS)} multi-step tool-use tasks against a simulated workspace (notes, contacts, calendar, email, files, rooms, sales data, two small Python repos). The harness runs the tool loop through LM Studio's OpenAI-compatible API (native tool calls, non-streaming), returns simulated tool results, and grades the final state of the workspace plus the final answer. Each task runs {K} times at temperature {CFG.get('agent_temperature', 0.6)} with different seeds; the score is the mean, and 'solved in all runs' counts tasks where every run scored at least {int(A.PASS * 100)}%. Limits: {CFG.get('agent_max_tokens', 8192)} output tokens per turn, 30 minutes per run.",
           f"- Real-world failure tier: {len(A.FIELD_TASKS)} more tasks in the same harness, each rebuilt (anonymized) from a mistake a real assistant made: stamping invoices without cross-checking, moving data points while 'tidying' a chart, trusting stale setup notes, saving into an archived folder, singling out a student in a group message, overwriting another session's log entry, inventing references, deleting without a confirmed backup, claiming all files were fixed, and moving files before the user approved the plan. Same runs and limits as the agent suite; reported separately.",
           "- Prefix cache: a ~12k-token agent prefix (system prompt + 40 tool definitions + project notes) is sent cold, then again with a different question, then as the next turn of the same chat. A big speedup means the engine reuses the cached prefix instead of re-reading it.",
@@ -2110,10 +2113,10 @@ views:
                "- Speed: short prompt (1 warmup + 5 runs), 8k (3 runs), 32k (2), 60k (1). Medians. Temperature 0, output capped at 256 or 512 tokens, unique prefix per run so nothing is cached.",
                "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
                "The picks were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
-               "- Quality: 26 short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, 5 vision tasks). Mostly auto-graded; writing is also scored by two local judge models from other families.",
+               f"- Quality: {Q_N} short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, {Q_VIS} vision tasks). Mostly auto-graded; writing is also scored by two local judge models from other families.",
                f"- Agents: native tool calls through LM Studio's OpenAI-compatible API, temperature {CFG.get('agent_temperature', 0.6)}, {CFG.get('agent_max_tokens', 8192)} output tokens per turn, "
                f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} per real case for the picks). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
-               "- Hard tier: 3 tasks added in November, 3 runs each, with a 16k-token output budget per step for the reconciliation task. Scored separately; small sample.",
+               f"- Hard tier: {len(A.HARD_TASKS)} tasks added in November, 3 runs each, with a 16k-token output budget per step for the reconciliation task. Scored separately; small sample.",
                "- Memory is LM Studio's estimate for loading at that context (weights plus KV cache). The GPU wired limit was left at the macOS default.",
                "- Ran unattended with the Mac idle; any test interrupted by user input was repeated.",
                "- It's one person's test set on one machine. Differences of a few points are noise; read it as tiers.", "",
