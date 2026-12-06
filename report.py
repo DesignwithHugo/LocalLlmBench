@@ -1087,6 +1087,7 @@ def sweep_value(m):
 
 
 SWEEP_WIN = {}  # base model key -> recommended row (settings_sections), used for the use-case settings
+UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 
 
 def sweep_noise(m1, m2):
@@ -1276,6 +1277,7 @@ def use_case_sections(pickable, agents, ok):
                 sure = f"clear: {gap:.1f} ahead of {m2['name']} (noise ±{band:.1f})"
             else:
                 sure = f"tie with {m2['name']} ({gap:.1f} apart, noise ±{band:.1f})"
+        UC_WIN[use] = (m1, why(m1))
         load, chat, app, src = use_case_settings(m1, use, ok_by_key)
         rows.append([label, nm(m1), why(m1), sure, ", ".join(app)])
         blocks += [f"**{label}: {m1['name']}** ({src}). Load with `POST http://localhost:1234/api/v1/models/load`:", "",
@@ -1692,11 +1694,21 @@ def build():
     except Exception:
         pass
 
+    # the use-case table (noise-checked, more tests per pick) decides wherever it covers the same job as a quick pick
+    SWEEP_WIN.clear()
+    UC_WIN.clear()
+    settings_sections(ok, chat)
+    use_case_sections(pickable, agents, ok)
     # picks
     picks = []
     bq = max([m.get("quality") or 0 for m in pickable] or [0])
     PICKED.clear()
+    same_job = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spanish", "Coding": "coding",
+                "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}
     def pick(label, m, why):
+        if label in same_job and same_job[label] in UC_WIN:
+            m, w = UC_WIN[same_job[label]]
+            why = lambda _m, w=w: w + ", from the use-case table"
         if m:
             PICKED.setdefault(m["key"], []).append(label)
         if m:
