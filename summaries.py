@@ -1,7 +1,8 @@
 """Summary tier (November 2026): which local model summarizes best, in Spanish first.
 
-Eight synthetic documents (assets/summaries/<id>.md) with an answer key each (<id>.json, see assets/summaries/SPEC.md),
-two instructions per document = 16 tasks.
+Synthetic documents (assets/summaries/<id>.md) with an answer key each (<id>.json; the contract is key_issues and DOC_SPECS
+below, checked by `python3 summaries.py --check` and the tests). Two instructions per document, one task each; documents marked
+max_only feed only the max-context task.
 
 How a summary is graded:
 - At run time (the tested model is loaded): code checks the format (bullets, sentences or words), the language,
@@ -24,7 +25,7 @@ MISSING_TEXT = "no_esta not_in_summary no esta en el resumen no lo dice not stat
 WEIGHTS = {"coverage": 0.35, "faithfulness": 0.35, "instructions": 0.15, "readability": 0.15}
 
 # Every document and its contract: language, length range in characters (len of the .md text). validate() enforces it,
-# and tests/test_summary_keys.py fails for a document that is missing here. Design intent per document: SPEC.md.
+# and tests/test_summary_keys.py fails for a document that is missing here.
 DOC_SPECS = {
     "d1_lectura": ("es", 21000, 24000), "d2_reunion": ("es", 36000, 40000), "d3_correos": ("es+en", 28000, 32000),
     "d4_informe": ("en", 115000, 125000), "d5_cronica": ("es", 165000, 175000), "d6_changelog": ("en", 28000, 32000),

@@ -490,7 +490,7 @@ def summary_sections(ok, K):
     L = ["## Summaries at max context (added November 2026)", "",
          f"The headline test fills each model's largest context: it stacks as many of {len(S.DOCS)} synthetic documents (class reading, "
          "meeting, email thread, reports, a year-long chronicle, contract, manual, interviews, thesis, changelog, news, survey; "
-         "about 265k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
+         f"about {round(sum(S.est_tokens({'doc': d}) for d in S.DOCS) / 1000)}k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
          f"input fills the window. The single-document columns are the short baseline ({len(S.TASKS)} tasks, 6k to 50k tokens). "
          "Two reader models from other families answer each document's questions using only the summary; code matches their answers. "
          "Coverage is the share of key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "

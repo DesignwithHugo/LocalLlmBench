@@ -38,7 +38,7 @@ Probes passed 100% in 17 of 18 runs (one A run missed a must-have in its referen
 - **Helped (T1, A +6 over B):** A runs extended the SPEC table and README counts. But most of that gain is criterion 5 of the rubric ("scope and craft"), where the judge credited those doc edits and docked B and C for "SPEC not updated", a table their repos did not have. Without criterion 5: A 98.1, B 94.4, C 98.1 (no gain over root-only).
 - **Hurt (T2, A -4.5 under B):** the README forced count edits; all 3 A runs left report.py saying 26 in at least one place after moving the README to 27.
 
-## 5. Prune rule outcome (as pre-registered)
+## 5. Prune rule outcome (as pre-registered; see section 7 for the re-test that replaced point 2)
 
 1. Pruned SPEC.md: B minus C on T1 = -3.0, under +5. **Deleted.**
 2. Full-text extras: A minus B = +6.0 on T1, -4.5 on T2 (not below -5). **Passes by the letter: full SPEC.md restored (8.6 KB), README kept.** Caveat in section 4: the T1 gain sits in a rubric criterion that rewards maintaining the extra text itself; against root-only (C) the full text gains +3.0 on T1 and loses -3.0 on T2.
@@ -49,3 +49,21 @@ Probes passed 100% in 17 of 18 runs (one A run missed a must-have in its referen
 - Hardcoded task counts in report.py went stale or half-updated (5 of 9 T2 runs: 3 left them stale, 2 hand-edited them): report.py now computes them (`Q_N`, `Q_VIS`, `len(A.HARD_TASKS)`); `test_report_never_hardcodes_task_counts`. Report output is byte-identical.
 - Answer keys without a `canary` field (2 of 9 T1 runs): `canary` is now required (null when unused).
 - Judge-flagged loose regexes (bare 1 to 2 digit numbers, 4 of 9 T1 runs): not linted, because 19 patterns in the existing keys do the same and reader answers are one short value. Judgment call.
+
+## 7. Re-test: full SPEC.md vs root notes only (Hugo's call, pre-registered in PREREGISTRATION-2.md)
+
+10 fresh Sonnet runs on T1, README present in both, SPEC.md the only difference. The judge saw only the new files and the summaries.py diff, so doc edits earned nothing either way.
+
+| | D: with full SPEC.md | E: without |
+|---|---|---|
+| Scores | 88.0, 91.0, 91.0, 95.5, 97.0 | 89.5, 92.5, 94.0, 95.5, 95.5 |
+| **Median** | **91.0** | **94.0** |
+| Probe pass rate | 100% in 5 of 5 | 100% in 5 of 5 |
+| Tokens per run, median | 98k | 99k |
+
+SPEC.md was read in 5 of 5 D runs (4 also added a row to its table). It made no difference: D minus E = -3.0, under the +5 bar. **SPEC.md deleted.** Its hard rules live on as `summaries.key_issues` and `DOC_SPECS`.
+
+Recurring failures in the re-test, turned into code:
+- 2 of 10 runs hand-edited report.py's "about 265k tokens" (it was already stale: the pool is 272k). Now computed from the documents, and the lint covers it.
+- 2 of 10 runs fixed the stale "Eight documents = 16 tasks" docstring in summaries.py. Rewritten without counts.
+- The judge again flagged stale regexes that could collide with a correct answer (6 of 10). Not linted: the grader checks gold before stale, so an answer containing both still grades correct, and the probe that feeds the source's own wording back passed in every run.

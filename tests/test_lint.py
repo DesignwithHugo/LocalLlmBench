@@ -87,7 +87,7 @@ class Lint(unittest.TestCase):
         bad = []
         for n in ast.walk(_tree(os.path.join(ROOT, "report.py"))):
             if isinstance(n, ast.Constant) and isinstance(n.value, str):
-                if re.search(r"\b\d+ (?:small |short )?tasks\b|\(\d+ text, \d+ vision\)|\b\d+ synthetic documents", n.value):
+                if re.search(r"\b\d+ (?:small |short )?tasks\b|\(\d+ text, \d+ vision\)|\b\d+ synthetic documents|about \d+k tokens in all", n.value):
                     bad.append(f"report.py:{n.lineno} {n.value[:70]!r}")
         self.assertEqual(bad, [])
 

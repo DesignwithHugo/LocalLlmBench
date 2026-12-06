@@ -130,7 +130,7 @@ A first attempt, "skip models over 30 GB", was dropped: file size is the wrong s
 
 - `bench.py` runs everything. `tasks.py` has the quality tasks and graders. `agent.py` has the agent workspace, tools, tasks and graders. `summaries.py` has the summary tier. `report.py` writes the report and the community package. `lsclient.py` talks to LM Studio and macOS.
 - `cloud.py` (optional) runs the quality, agent and summary tests on hosted Claude models through the Anthropic API as reference rows; the report keeps them out of every ranking. Needs `ANTHROPIC_API_KEY`; never runs on its own. `mtp_check.py` is a one-off MTP on/off speed comparison.
-- `assets/`: public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (`assets/summaries/SPEC.md`).
+- `assets/`: public-domain Don Quijote text for long-context fills, synthetic test images, and the synthetic summary documents with their answer keys (contract: `DOC_SPECS` and `key_issues` in summaries.py, checked by `python3 summaries.py --check`).
 - `data/` (created on first run): raw results and logs. `data/download_queue.json`, `data/invalidate.json` and `data/delete_when_done.json` let you queue downloads, redo tests and schedule cleanups without touching the data file.
 - `results/<machine>/`: published runs, each with a README holding every table, `results.csv`, `agent_tasks.csv`, charts, and `results.jsonl` with every run and full agent traces.
 
