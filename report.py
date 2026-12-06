@@ -692,118 +692,225 @@ def pros_cons(m, chat):
 
 # ---------------------------------------------------------------- SVG chart
 
-def scatter_svg(chat, par, path):
-    pts = [(m["name"], m.get("tg_d8k") or m.get("tg_short"), m.get("quality"), m["key"] in par) for m in chat]
-    pts = [p for p in pts if p[1] and p[2] is not None]
-    W, H, P = 1000, 640, 70
-    if not pts:
+# ---------------------------------------------------------------- charts
+# Same design and label placement as the Bench status dashboard's Trade-offs charts (Scatter.tsx), as static SVG, so
+# the repo, its README and the dashboard show one set of visuals. Light and dark palettes follow the viewer's theme.
+
+CHART_W = 1000
+CHART_CSS = """
+.bg{fill:#fbf6fc}.t{fill:#1a0f1f;font-size:19px;font-weight:600}.cap,.tick,.ax,.lg{fill:#6b5a75}
+.cap{font-size:13px}.tick{font-size:12px}.ax{font-size:12.5px}.lg{font-size:12.5px}
+.grid{stroke:rgba(26,15,31,.09);stroke-width:1}
+.dot{fill:#8f7aa8;opacity:.5}.pk{fill:#fbf6fc;stroke:#c98a12;stroke-width:2;opacity:1}.fr{fill:#d94f6b;opacity:1}.fr.pk{stroke:#c98a12;stroke-width:2}
+.lab{fill:#1a0f1f;font-weight:500}.halo{fill:none;font-weight:500;stroke:#fbf6fc;stroke-width:3px;stroke-linejoin:round}
+.lead{stroke:rgba(26,15,31,.4);stroke-width:1;fill:none}
+@media (prefers-color-scheme: dark){
+.bg{fill:#241628}.t{fill:#fbf6fc}.cap,.tick,.ax,.lg{fill:#b9a9c2}.grid{stroke:rgba(185,169,194,.13)}
+.pk{fill:#1a0f1f;stroke:#f6c56b}.fr{fill:#ff8fa3}.fr.pk{stroke:#f6c56b}.lab{fill:#fbf6fc}.halo{stroke:#241628}.lead{stroke:rgba(251,246,252,.45)}}
+"""
+
+
+def _tw(s, px):
+    """Approximate rendered width of a label (no font metrics in the standard library)."""
+    w = 0.0
+    for ch in s:
+        if ch in "ilj.,:;'|!()[] 1":
+            w += 0.30
+        elif ch in "mwMW":
+            w += 0.82
+        elif ch.isupper():
+            w += 0.66
+        elif ch.isdigit():
+            w += 0.57
+        else:
+            w += 0.53
+    return w * px
+
+
+def chart_name(n):
+    return re.sub(r" \((GGUF|MLX|oMLX), ", " (", re.sub(r" \((GGUF|MLX|oMLX)\)$", "", n))
+
+
+def _esc(s):
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def trade_svg(pts, path, title, caption, x_label, y_label, x_log=False, lower_x_better=False, fmt_x=lambda v: f"{v:g}"):
+    """pts: dicts with name, x, y, pick, sub. Rose dots = Pareto frontier (nothing else both better on x and at least as
+    good on y); amber rings = current picks. Labels go next to their dot where there is clear space, else to a gutter
+    above the plot with a leader line."""
+    import math
+    if len(pts) < 2:
         return False
-    xmax = max(p[1] for p in pts) * 1.1
-    ymin = max(0, min(p[2] for p in pts) - 10); ymax = min(100, max(p[2] for p in pts) + 5)
-    X = lambda v: P + (W - 2 * P) * v / xmax
-    Y = lambda v: H - P - (H - 2 * P) * (v - ymin) / max(1, ymax - ymin)
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="-apple-system,Helvetica,Arial" font-size="13">',
-         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-         f'<text x="{P}" y="32" font-size="17" font-weight="600" fill="#222">Quality vs speed (Mac Studio M1 Max 64 GB, 8k context)</text>',
-         f'<line x1="{P}" y1="{H-P}" x2="{W-P}" y2="{H-P}" stroke="#999"/><line x1="{P}" y1="{P}" x2="{P}" y2="{H-P}" stroke="#999"/>',
-         f'<text x="{W/2}" y="{H-25}" text-anchor="middle" fill="#444">Generation speed at 8k context (tokens/s)</text>',
-         f'<text x="20" y="{H/2}" transform="rotate(-90 20 {H/2})" text-anchor="middle" fill="#444">Quality score (%)</text>']
-    for i in range(6):
-        xv = xmax * i / 5; yv = ymin + (ymax - ymin) * i / 5
-        s.append(f'<text x="{X(xv)}" y="{H-P+18}" text-anchor="middle" fill="#666">{xv:.0f}</text>')
-        s.append(f'<text x="{P-8}" y="{Y(yv)+4}" text-anchor="end" fill="#666">{yv:.0f}</text>')
-        s.append(f'<line x1="{P}" y1="{Y(yv)}" x2="{W-P}" y2="{Y(yv)}" stroke="#eee"/>')
-    fr = sorted([p for p in pts if p[3]], key=lambda p: p[1])
-    if len(fr) > 1:
-        s.append('<polyline fill="none" stroke="#e07a1f" stroke-dasharray="5,4" points="' + " ".join(f"{X(p[1]):.0f},{Y(p[2]):.0f}" for p in fr) + '"/>')
-    picked = {m["name"] for m in chat if m["key"] in PICKED}
-    for name, x, y, on in pts:  # dots first, labels on top; only frontier models and picks get a label
-        col = "#e07a1f" if (on or name in picked) else "#d9d9d9"
-        r = 7 if (on or name in picked) else 4.5
-        s.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="{r}" fill="{col}"' + (' stroke="#222" stroke-width="2"' if name in picked else "") + "/>")
-    lab = [(n, x, y) for n, x, y, on in pts if n in picked or (on and y >= 80)]
-    s += svg_labels([(label_name(n), X(x), Y(y)) for n, x, y in lab], W, color="#e07a1f", dots=[(X(x), Y(y)) for _, x, y in lab])
-    s.append(f'<text x="{W-P}" y="{H-P-8}" text-anchor="end" fill="#e07a1f">orange = no other model is both faster and better; black ring = a pick</text>')
+    W = CHART_W
+    H = round(max(340, min(560, W * 0.58))) + 74
+    ROWS, LH, HEAD = 3, 19, 74
+    M = {"l": 52, "r": 16, "t": HEAD + 14 + ROWS * LH + 14, "b": 50}
+    pw, ph = W - M["l"] - M["r"], H - M["t"] - M["b"]
+    xs, ys = [p["x"] for p in pts], [p["y"] for p in pts]
+    if x_log:
+        x0, x1 = min(xs) / 1.25, max(xs) * 1.25
+    else:
+        x0, x1 = 0, math.ceil(max(xs) * 1.06 / 10) * 10
+    y0, y1 = max(0, math.floor((min(ys) - 3) / 20) * 20), 100
+    sx = (lambda v: M["l"] + math.log(v / x0) / math.log(x1 / x0) * pw) if x_log else (lambda v: M["l"] + (v - x0) / (x1 - x0) * pw)
+    sy = lambda v: M["t"] + (1 - (v - y0) / (y1 - y0)) * ph
+    if x_log:
+        xt = [d for d in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000) if x0 <= d <= x1]
+    else:
+        step = 20 if x1 > 100 else 10
+        xt = list(range(0, int(x1) + 1, step))
+    yt = list(range(int(y0), 101, 20))
+
+    def better(a, b):
+        return (a["x"] <= b["x"] if lower_x_better else a["x"] >= b["x"]) and a["y"] >= b["y"] and (a["x"] != b["x"] or a["y"] != b["y"])
+    P = [dict(p, cx=sx(p["x"]), cy=sy(p["y"]), front=not any(better(o, p) for o in pts)) for p in pts]
+
+    def hit(a, b):
+        return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+    def seg_hits(x1_, y1_, x2_, y2_, rs):
+        n = max(2, math.ceil(math.hypot(x2_ - x1_, y2_ - y1_) / 3))
+        for i in range(1, n):
+            x, y = x1_ + (x2_ - x1_) * i / n, y1_ + (y2_ - y1_) * i / n
+            if any(r[0] - 1 < x < r[0] + r[2] + 1 and r[1] - 1 < y < r[1] + r[3] + 1 for r in rs):
+                return True
+        return False
+    fs, pad = 12.5, 3
+    lh = fs + 4
+    dots = [(p["cx"] - 5, p["cy"] - 5, 10, 10) for p in P]
+    placed, left = [], []  # placed: (x, y, w, h, p, lead, gutter)
+    cand = sorted([p for p in P if p["front"] or p["pick"]], key=lambda p: (-int(p["front"]), -p["y"]))
+    max_labels = 16
+    for p in cand:
+        if len(placed) >= max_labels:
+            break
+        w, h = _tw(p["name"], fs) + pad * 2, lh
+        opts = []
+        for d in (8, 22, 38):
+            k = d > 8
+            opts += [(d, -h / 2, k), (-d - w, -h / 2, k), (-w / 2, -d - h, k), (-w / 2, d, k), (d * .7, -d * .7 - h, k),
+                     (d * .7, d * .7, k), (-d * .7 - w, -d * .7 - h, k), (-d * .7 - w, d * .7, k)]
+        ok_ = False
+        for dx, dy, lead in opts:
+            r = (p["cx"] + dx, p["cy"] + dy, w, h)
+            if r[0] < M["l"] + 2 or r[0] + w > W - M["r"] or r[1] < M["t"] or r[1] + h > M["t"] + ph - 2:
+                continue
+            if any(hit(r, (q[0] - 2, q[1] - 1, q[2] + 4, q[3] + 2)) for q in placed):
+                continue
+            if any(hit(r, d_) for d_ in dots):
+                continue
+            if lead:
+                ex, ey = max(r[0], min(p["cx"], r[0] + w)), max(r[1], min(p["cy"], r[1] + h))
+                if seg_hits(p["cx"], p["cy"], ex, ey, placed):
+                    continue
+            placed.append((*r, p, lead, None)); ok_ = True
+            break
+        if not ok_:
+            left.append(p)
+    inl = list(placed)
+    gut = []  # (x, y, w, h, row, dx)
+    for p in sorted([q for q in left if q["cy"] < M["t"] + ph * 0.4], key=lambda q: q["cx"]):
+        if len(placed) >= max_labels + 4:
+            break
+        w = _tw(p["name"], fs) + pad * 2
+        done = False
+        for row in range(ROWS):
+            if done:
+                break
+            y = HEAD + 12 + row * LH
+            for sh in (0, 20, -20, 45, -45, 75, -75, 110, -110, 150, -150):
+                x = min(max(p["cx"] - w / 2 + sh, M["l"]), W - M["r"] - w)
+                r = (x, y, w, lh)
+                if abs(x + w / 2 - p["cx"]) > w / 2 + 60:
+                    continue
+                if any(hit(r, (q[0] - 6, q[1], q[2] + 12, q[3])) for q in gut):
+                    continue
+                dx = max(x + 4, min(p["cx"], x + w - 4))
+                if any(q[4] > row and q[0] - 3 < dx < q[0] + q[2] + 3 for q in gut):
+                    continue
+                if any(q[4] < row and x - 3 < q[5] < x + w + 3 for q in gut):
+                    continue
+                if seg_hits(dx, M["t"] - 4, p["cx"], p["cy"] - 6, inl):
+                    continue
+                gut.append((*r, row, dx)); placed.append((*r, p, True, dx)); done = True
+                break
+    n_front = sum(1 for p in P if p["front"])
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
+         f'font-family="Instrument Sans,-apple-system,Helvetica,Arial,sans-serif" '
+         f'aria-label="{_esc(title)}. {len(P)} models; {n_front} on the best-trade-off line are labeled.">',
+         f"<style>{CHART_CSS}</style>", f'<rect class="bg" width="{W}" height="{H}" rx="6"/>',
+         f'<text class="t" x="{M["l"] - 34}" y="32">{_esc(title)}</text>',
+         f'<text class="cap" x="{M["l"] - 34}" y="54">{_esc(caption)}</text>']
+    lx = W - M["r"]
+    for cls, lab in (("dot", "other models"), ("dot pk", "current pick"), ("dot fr", "best trade-off")):
+        tw_ = _tw(lab, 12.5)
+        lx -= tw_
+        s.append(f'<text class="lg" x="{lx:.0f}" y="54">{lab}</text>')
+        lx -= 12
+        s.append(f'<circle class="{cls}" cx="{lx:.0f}" cy="50" r="5"/>')
+        lx -= 18
+    for v in yt:
+        s.append(f'<line class="grid" x1="{M["l"]}" x2="{W - M["r"]}" y1="{sy(v):.1f}" y2="{sy(v):.1f}"/>'
+                 f'<text class="tick" x="{M["l"] - 8}" y="{sy(v) + 4:.1f}" text-anchor="end">{v}</text>')
+    for v in xt:
+        s.append(f'<line class="grid" y1="{M["t"]}" y2="{M["t"] + ph}" x1="{sx(v):.1f}" x2="{sx(v):.1f}"/>'
+                 f'<text class="tick" y="{H - M["b"] + 18}" x="{sx(v):.1f}" text-anchor="middle">{fmt_x(v)}</text>')
+    s.append(f'<text class="ax" x="{M["l"] + pw / 2:.0f}" y="{H - 8}" text-anchor="middle">{_esc(x_label)}</text>')
+    s.append(f'<text class="ax" transform="translate(13 {M["t"] + ph / 2:.0f}) rotate(-90)" text-anchor="middle">{_esc(y_label)}</text>')
+    tip = lambda p: f'<title>{_esc(p["name"])}: {_esc(p["sub"])}</title>'
+    for p in P:
+        if not p["front"] and not p["pick"]:
+            s.append(f'<circle class="dot" cx="{p["cx"]:.1f}" cy="{p["cy"]:.1f}" r="3.6">{tip(p)}</circle>')
+    for p in P:
+        if p["pick"] and not p["front"]:
+            s.append(f'<circle class="dot pk" cx="{p["cx"]:.1f}" cy="{p["cy"]:.1f}" r="5">{tip(p)}</circle>')
+    for p in P:
+        if p["front"]:
+            s.append(f'<circle class="dot fr{" pk" if p["pick"] else ""}" cx="{p["cx"]:.1f}" cy="{p["cy"]:.1f}" r="5.5">{tip(p)}</circle>')
+    for x, y, w, h, p, lead, gdx in placed:
+        if lead and gdx is not None:
+            s.append(f'<path class="lead" d="M{gdx:.1f} {y + h:.1f} L{gdx:.1f} {M["t"] - 4} L{p["cx"]:.1f} {p["cy"] - 6:.1f}"/>')
+        elif lead:
+            s.append(f'<line class="lead" x1="{p["cx"]:.1f}" y1="{p["cy"]:.1f}" x2="{max(x, min(p["cx"], x + w)):.1f}" y2="{max(y, min(p["cy"], y + h)):.1f}"/>')
+        for cls in ("halo", "lab"):  # halo drawn separately: renderers without paint-order still show the label
+            s.append(f'<text class="{cls}" x="{x + 3:.1f}" y="{y + h - 4.5:.1f}" font-size="{fs}">{_esc(p["name"])}</text>')
     s.append("</svg>")
-    open(path, "w").write("\n".join(s))
+    open(path, "w").write("\n".join(s) + "\n")
     return True
 
 
-def label_name(n):
-    return re.sub(r" \((GGUF|MLX)\)$", "", n)
+def _chart_rows(models):
+    """Rows the dashboard charts too: plain models and quants, no settings, re-run or MTP-off rows."""
+    k = lambda m: str(m["key"]).lower()
+    return [m for m in models if not (k(m).endswith("@nomtp") or "@s-" in k(m) or "@rt-" in k(m))]
 
 
-def svg_labels(items, W, font_w=7.6, line_h=16, color="#222", dots=()):
-    """Place text labels next to points without overlapping each other or the highlighted dots. Tries right, then left,
-    shifting down then up; draws a thin leader line when the label had to move away from its point."""
-    boxes = [(x - 9, y - 9, x + 9, y + 9) for x, y in dots]
-    out = []
-    def clash(b):
-        return any(not (b[2] < o[0] or b[0] > o[2] or b[3] < o[1] or b[1] > o[3]) for o in boxes)
-    for text, x, y in sorted(items, key=lambda t: (t[2], t[1])):
-        w = len(text) * font_w
-        placed = None
-        for k in (0, 1, -1, 2, -2, 3, -3, 4):
-            for side in (1, -1):
-                lx = x + 11 if side > 0 else x - 11 - w
-                ly = y + 5 + k * line_h
-                if lx < 4 or lx + w > W - 4:
-                    continue
-                box = (lx - 2, ly - 12, lx + w + 2, ly + 4)
-                if not clash(box):
-                    placed = (lx, ly, side, k); break
-            if placed:
-                break
-        if not placed:
-            placed = (x + 11, y + 5, 1, 0)
-        lx, ly, side, k = placed
-        boxes.append((lx - 2, ly - 12, lx + w + 2, ly + 4))
-        if k != 0:  # leader from the dot to the label's near edge
-            ex = lx - 3 if side > 0 else lx + w + 3
-            out.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{ex:.1f}" y2="{ly - 4:.1f}" stroke="{color}" stroke-width="0.8" opacity="0.6"/>')
-        out.append(f'<text x="{lx:.1f}" y="{ly:.1f}" fill="{color}" font-weight="600" font-size="14">{text}</text>')
-    return out
+def scatter_svg(chat, par, path):
+    """Quality vs generation speed at 8k, the dashboard's 'Quality vs speed' chart."""
+    pts = []
+    for m in _chart_rows(chat):
+        x, y = m.get("tg_d8k") or m.get("tg_short"), m.get("quality")
+        if x and y is not None:
+            mem = m.get("mem_gb") or m.get("mem_std_gb")
+            pts.append({"name": chart_name(m["name"]), "x": x, "y": round(y), "pick": m["key"] in PICKED,
+                        "sub": f"{round(y)}% quality, {x:.1f} tok/s" + (f", {mem:.1f} GB at 64k" if isinstance(mem, (int, float)) else "")})
+    return trade_svg(pts, path, "Quality vs speed", "Higher and further right is better. M1 Max 64 GB, 8k context.",
+                     "Generation speed at 8k context (tok/s), faster to the right", "Quality (%)")
 
 
 def agent_svg(models, path):
-    """Agent score vs median seconds per task (log scale): up and to the left is better."""
-    import math
-    pts = [(m["name"], m.get("agent_sec"), m.get("agent_score")) for m in models if m.get("agent_n", 0) >= 12]
-    pts = [p for p in pts if p[1] and p[2] is not None]
-    if len(pts) < 2:
-        return False
-    W, H, P = 1000, 640, 70
-    lo, hi = math.log10(max(1, min(p[1] for p in pts) / 1.5)), math.log10(max(p[1] for p in pts) * 1.5)
-    ymin = max(0, min(p[2] for p in pts) - 10); ymax = min(100, max(p[2] for p in pts) + 5)
-    X = lambda v: P + (W - 2 * P) * (math.log10(v) - lo) / max(1e-9, hi - lo)
-    Y = lambda v: H - P - (H - 2 * P) * (v - ymin) / max(1, ymax - ymin)
-    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" font-family="-apple-system,Helvetica,Arial" font-size="13">',
-         f'<rect width="{W}" height="{H}" fill="#ffffff"/>',
-         f'<text x="{P}" y="32" font-size="17" font-weight="600" fill="#222">Agent score vs time per task (M1 Max 64 GB, 16 tool-use tasks)</text>',
-         f'<line x1="{P}" y1="{H-P}" x2="{W-P}" y2="{H-P}" stroke="#999"/><line x1="{P}" y1="{P}" x2="{P}" y2="{H-P}" stroke="#999"/>',
-         f'<text x="{W/2}" y="{H-25}" text-anchor="middle" fill="#444">Median seconds per agent task (log scale, lower is better)</text>',
-         f'<text x="20" y="{H/2}" transform="rotate(-90 20 {H/2})" text-anchor="middle" fill="#444">Agent score (%)</text>']
-    for v in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000):
-        if lo <= math.log10(v) <= hi:
-            s.append(f'<text x="{X(v):.0f}" y="{H-P+18}" text-anchor="middle" fill="#666">{v}</text>')
-            s.append(f'<line x1="{X(v):.0f}" y1="{P}" x2="{X(v):.0f}" y2="{H-P}" stroke="#f1f1f1"/>')
-    for i in range(6):
-        yv = ymin + (ymax - ymin) * i / 5
-        s.append(f'<text x="{P-8}" y="{Y(yv)+4}" text-anchor="end" fill="#666">{yv:.0f}</text>')
-        s.append(f'<line x1="{P}" y1="{Y(yv)}" x2="{W-P}" y2="{Y(yv)}" stroke="#eee"/>')
-    picked = {m["name"] for m in models if m["key"] in PICKED}
-    # label the picks plus the frontier of this chart (no other model is both faster and better)
-    front = {n for n, x, y in pts if not any(x2 < x and y2 >= y and (x2, y2) != (x, y) for _, x2, y2 in pts)}
-    for name, x, y in pts:
-        lab = name in picked or name in front
-        s.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="{7 if lab else 4.5}" fill="{"#2f8f6b" if lab else "#d9d9d9"}"'
-                 + (' stroke="#222" stroke-width="2"' if name in picked else "") + "/>")
-    lab = [(n, x, y) for n, x, y in pts if n in picked or (n in front and y >= 80)]
-    s += svg_labels([(label_name(n), X(x), Y(y)) for n, x, y in lab], W, color="#2f8f6b", dots=[(X(x), Y(y)) for _, x, y in lab])
-    s.append(f'<text x="{W-P}" y="{H-P-8}" text-anchor="end" fill="#2f8f6b">dark = no other model is both faster and better; black ring = a pick</text>')
-    s.append("</svg>")
-    open(path, "w").write("\n".join(s))
-    return True
+    """Agent score vs median seconds per task (log scale), the dashboard's 'Agent score vs time per task' chart."""
+    pts = []
+    for m in _chart_rows(models):
+        x, y = m.get("agent_sec"), m.get("agent_score")
+        if m.get("agent_n", 0) >= 12 and x and y is not None:
+            rc = m.get("field_score")
+            pts.append({"name": chart_name(m["name"]), "x": x, "y": round(y), "pick": m["key"] in PICKED,
+                        "sub": f"{round(y)}% agent, {round(x)} s per task" + (f", {round(rc)}% real cases" if rc is not None else "")})
+    return trade_svg(pts, path, "Agent score vs time per task", "Higher and further left is better. 16 tool-use tasks.",
+                     "Median seconds per agent task (log scale), faster to the left", "Agent score (%)",
+                     x_log=True, lower_x_better=True, fmt_x=lambda v: f"{round(v / 60)}m" if v >= 60 else f"{v}s")
 
 
 PICKED = {}  # model key -> pick labels, filled while the picks list is built; bold in tables and labelled in charts
