@@ -4,6 +4,10 @@ An unattended benchmark for every model in your LM Studio library on an Apple Si
 
 **Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 126 rows (101 distinct models plus quant, engine and MTP variants), 117 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the picks (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
+![Quality against generation speed at 8k context, one dot per model; rose dots are the best trade-offs, amber rings the current picks](results/m1-max-64gb/charts/speed_vs_quality.svg)
+
+![Agent score against median seconds per task (log scale), one dot per model](results/m1-max-64gb/charts/agent_vs_time.svg)
+
 ## Why
 
 I made this for myself first, as a practical guide and a record of which local models are worth using on my Mac. There were too many models and too little information about this specific machine, and I was going a bit insane picking them by vibes. I wanted a clearer sense of direction: what's useful, what isn't, and which one to reach for. The leaderboard and the harness are the result, shared in case your Mac looks like mine.
