@@ -143,9 +143,8 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
 
-def load():
-    """All result rows, minus the ones listed in data/invalidate.json (tests that were redone)."""
-    rows = []
+def invalidated():
+    """Rule from data/invalidate.json (tests that were redone): row -> True when the row must be left out."""
     try:
         inv = json.load(open(os.path.join(os.path.dirname(RESULTS), "invalidate.json")))
     except Exception:
@@ -153,6 +152,14 @@ def load():
     def bad(r):
         return any(x.get("model") in ("*", r.get("model")) and str(r.get("test", "")).startswith(x.get("test_prefix", ""))
                    and str(r.get("ts", "")) < x.get("before", "") for x in inv)
+    return bad if inv else None
+
+
+def load():
+    """All result rows, minus the ones listed in data/invalidate.json (tests that were redone)."""
+    rows = []
+    bad = invalidated()
+    inv = bad is not None
     if os.path.exists(RESULTS):
         for line in open(RESULTS, encoding="utf-8"):
             try:
@@ -364,7 +371,24 @@ def aggregate(rows):
             for a in xs:
                 if a["quant"]:
                     a["name"] = name.replace(" (", f" {a['quant']} (") if " (" in name else f"{name} {a['quant']}"
+    dedupe_names(M)
     return env, M
+
+
+def dedupe_names(M):
+    """Two downloads of one model and quant (e.g. LM Studio's own and bartowski's) must not read as one row:
+    add the publisher, or the LM Studio key's @tag, to the label of each one that has it."""
+    seen = {}
+    for a in M.values():
+        seen.setdefault(a["name"], []).append(a)
+    for name, xs in seen.items():
+        if len(xs) < 2:
+            continue
+        for a in xs:
+            k = str(a["key"])
+            extra = k.split("/")[0] if "/" in k else ("@" + k.split("@", 1)[1] if "@" in k and not is_variant_row(a) else "")
+            if extra:
+                a["name"] = name[:-1] + f", {extra})" if name.endswith(")") else f"{name} ({extra})"
 
 
 _REGRADED = {}
@@ -1164,6 +1188,9 @@ def quant_sections(ok, K):
         for m in xs:
             fmt = "MLX" if "MLX" in (m.get("format") or "") else "GGUF"
             tag = next((v for k, v in SAME_LABEL.items() if k in m["key"].lower()), "")
+            twin = sum(1 for o in xs if o.get("quant") == m.get("quant") and ("MLX" in (o.get("format") or "")) == (fmt == "MLX")) > 1
+            if twin and "/" in str(m["key"]):  # same quant from two publishers: say which download this row is
+                tag = ", ".join(x for x in (tag, str(m["key"]).split("/")[0]) if x)
             label = name + (f" ({tag})" if tag else "")
             rows.append([f"**{label}**" if m["key"] in PICKED else label, fmt, m.get("quant") or "-", f(m.get("size_gb")), f(m.get("mem_gb")), f(m.get("tg_d8k")), qcell(m), agent_cell(m),
                          field_cell(m), f"{m.get('field_slips', 0)}/{m.get('field_runs', 0)}" if m.get("field_n") else "-", f(m.get("agent_sec"), 0)])
@@ -2142,8 +2169,15 @@ views:
                                 med([x.get("t_total") for x in xs]), med([x.get("steps") for x in xs]), med([x.get("completion_tokens") for x in xs])])
     try:
         with open(RESULTS, encoding="utf-8") as src, open(os.path.join(cdir, "results.jsonl"), "w", encoding="utf-8") as dst:
-            for line in src:  # crash tracebacks can carry the user's home folder
-                line = HOME_RE.sub("~", line)
+            bad = invalidated()
+            for line in src:
+                if bad:  # publish only the rows the report used, so the repo's README can be rebuilt from its own data
+                    try:
+                        if bad(json.loads(line)):
+                            continue
+                    except Exception:
+                        pass
+                line = HOME_RE.sub("~", line)  # crash tracebacks can carry the user's home folder
                 for a, b in SCRUB:
                     line = line.replace(a, b)
                 dst.write(line)
