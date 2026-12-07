@@ -1067,6 +1067,9 @@ DISTURBED = {}
 GUARD = None
 CURRENT_CTX_RESET = [False]
 LOW_DISK_GB = 20
+SWAP_ABORT_GB = 6.0  # a test is aborted (model unloaded) when swap grows more than this
+DISK_ABORT_GB = 12.0  # ... or free disk drops below this
+LOAD_MAX_CAP_TOKENS = 262144  # max-context step-up never goes above this unless load_max_cap_tokens says so
 
 
 _PAUSE_UNLOADED = [False]
@@ -1537,7 +1540,7 @@ def _run_model(m, max_phase=2, phases=None):
                     #     loaded if the footprint predicted from the loads so far fits the Metal memory budget.
                     # An oversized load (inkling-2-mini at 524K, 2026-11-22) froze the Mac, so nothing is tried on a guess.
                     native = native_ctx(m) or 262144
-                    cap = int(CFG.get("load_max_cap_tokens", 262144))
+                    cap = int(CFG.get("load_max_cap_tokens", LOAD_MAX_CAP_TOKENS))
                     mx = min(native, cap)
                     capped = cap if native > cap else None
                     if mx <= ctx:
@@ -1791,9 +1794,11 @@ def run_summary_readers(models):
         got = have.get(k, set())
         # a reader that failed max_fail times on this summary is dropped and a backup reader stands in
         dead = {rd for rd, n in failed.get(k, {}).items() if n >= max_fail and rd not in got}
-        own = {a["model"], a.get("sweep_base") or a["model"], a.get("rerun_base") or a["model"]}  # settings and re-run rows: same model
-        cands = [r for r in readers if r not in own and r not in dead]
-        cands += [b for b in backups if b not in own and b not in cands and b not in dead][:len(readers) - len(cands)]
+        # never the same model: settings and re-run rows, and other builds of it ('atomicchat/x' reading 'x')
+        own = lambda k: re.sub(r"-mlx$", "", str(k).split("/")[-1].split("@")[0].lower())
+        mine = own(a["model"])
+        cands = [r for r in readers if own(r) != mine and r not in dead]
+        cands += [b for b in backups if own(b) != mine and b not in cands and b not in dead][:len(readers) - len(cands)]
         for rd in cands:
             if rd not in got:
                 work.setdefault(rd, []).append(a)
@@ -2083,7 +2088,7 @@ def main():
         maybe_restart()
     report.NOTE = ""
     global GUARD
-    GUARD = L.Guard(swap_gb=6.0, disk_gb=12.0, extra=in_blackout)
+    GUARD = L.Guard(swap_gb=SWAP_ABORT_GB, disk_gb=DISK_ABORT_GB, extra=in_blackout)
     ENV = L.environment()
     record({"type": "env", "env": ENV, "test": "env", "model": "_", "final": False})
     try:
