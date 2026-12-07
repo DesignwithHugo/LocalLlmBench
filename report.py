@@ -742,6 +742,12 @@ def chart_name(n):
     return re.sub(r" \((GGUF|MLX|oMLX), ", " (", re.sub(r" \((GGUF|MLX|oMLX)\)$", "", n))
 
 
+def _unique_names(rows):
+    """Chart labels per row; where two rows would share a label (a GGUF and an MLX build), keep the format in the name."""
+    names = [chart_name(m["name"]) for m in rows]
+    return [m["name"] if names.count(n) > 1 else n for m, n in zip(rows, names)]
+
+
 def _esc(s):
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -847,9 +853,10 @@ def trade_svg(pts, path, title, caption, x_label, y_label, x_log=False, lower_x_
                 gut.append((*r, row, dx)); placed.append((*r, p, True, dx)); done = True
                 break
     n_front = sum(1 for p in P if p["front"])
+    n_lab = sum(1 for q in placed if q[4]["front"])
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" '
          f'font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" '
-         f'aria-label="{_esc(title)}. {len(P)} models; {n_front} on the best-trade-off line are labeled.">',
+         f'aria-label="{_esc(title)}. {len(P)} models; {n_front} are on the best-trade-off line and {n_lab} of those are labeled; hover any dot for its name.">',
          f"<style>{CHART_CSS}</style>", f'<rect class="bg" width="{W}" height="{H}" rx="6"/>',
          f'<text class="t" x="{M["l"] - 34}" y="32">{_esc(title)}</text>',
          f'<text class="cap" x="{M["l"] - 34}" y="54">{_esc(caption)}</text>']
@@ -900,11 +907,12 @@ def _chart_rows(models):
 def scatter_svg(chat, par, path):
     """Quality vs generation speed at 8k, the dashboard's 'Quality vs speed' chart."""
     pts = []
-    for m in _chart_rows(chat):
+    rows = _chart_rows(chat)
+    for m, nm in zip(rows, _unique_names(rows)):
         x, y = m.get("tg_d8k") or m.get("tg_short"), m.get("quality")
         if x and y is not None:
             mem = m.get("mem_gb") or m.get("mem_std_gb")
-            pts.append({"name": chart_name(m["name"]), "x": x, "y": round(y), "pick": m["key"] in PICKED,
+            pts.append({"name": nm, "x": x, "y": round(y), "pick": m["key"] in PICKED,
                         "sub": f"{round(y)}% quality, {x:.1f} tok/s" + (f", {mem:.1f} GB at 64k" if isinstance(mem, (int, float)) else "")})
     return trade_svg(pts, path, "Quality vs speed", "Higher and further right is better. M1 Max 64 GB, 8k context.",
                      "Generation speed at 8k context (tok/s), faster to the right", "Quality (%)")
@@ -913,15 +921,16 @@ def scatter_svg(chat, par, path):
 def agent_svg(models, path):
     """Agent score vs median seconds per task (log scale), the dashboard's 'Agent score vs time per task' chart."""
     pts = []
-    for m in _chart_rows(models):
+    rows = _chart_rows(models)
+    for m, nm in zip(rows, _unique_names(rows)):
         x, y = m.get("agent_sec"), m.get("agent_score")
         if m.get("agent_n", 0) >= 12 and x and y is not None:
             rc = m.get("field_score")
-            pts.append({"name": chart_name(m["name"]), "x": x, "y": round(y), "pick": m["key"] in PICKED,
+            pts.append({"name": nm, "x": x, "y": round(y), "pick": m["key"] in PICKED,
                         "sub": f"{round(y)}% agent, {round(x)} s per task" + (f", {round(rc)}% real cases" if rc is not None else "")})
     return trade_svg(pts, path, "Agent score vs time per task", "Higher and further left is better. 16 tool-use tasks.",
                      "Median seconds per agent task (log scale), faster to the left", "Agent score (%)",
-                     x_log=True, lower_x_better=True, fmt_x=lambda v: f"{round(v / 60)}m" if v >= 60 else f"{v}s")
+                     x_log=True, lower_x_better=True, fmt_x=lambda v: f"{round(v / 60)}m" if v >= 1000 else f"{v}s")
 
 
 PICKED = {}  # model key -> pick labels, filled while the picks list is built; bold in tables and labelled in charts
