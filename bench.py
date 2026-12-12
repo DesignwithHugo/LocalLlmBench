@@ -885,6 +885,28 @@ def load_reruns():
         return []
 
 
+def engine_family(name_or_format):
+    """'gguf' for llama.cpp (and GGUF files), 'mlx' for any MLX engine (mlx-llm, omlx) and safetensors files."""
+    x = str(name_or_format).lower()
+    return "gguf" if x.startswith("llama.cpp") or x == "gguf" else "mlx"
+
+
+def changed_families(old, new):
+    """None when macOS or the LM Studio app changed (everything re-runs), else the engine families whose versions changed."""
+    if old.get("macos") != new.get("macos") or old.get("lmstudio_app") != new.get("lmstudio_app"):
+        return None
+    fam = lambda eng: {f: sorted((n, v) for n, v in (eng or {}).items() if engine_family(n) == f) for f in ("gguf", "mlx")}
+    a, b = fam(old.get("engines")), fam(new.get("engines"))
+    return {f for f in a if a[f] != b[f]}
+
+
+def model_formats():
+    try:
+        return {m["key"]: m.get("format") for m in json.load(open(os.path.join(DATA, "inventory.json"))).get("models", [])}
+    except Exception:
+        return {}
+
+
 def check_runtime_change(env):
     """2026-12-05 (standing rule): when macOS, LM Studio or an engine changed since the last start, the picks
     (config final_models + rerun_on_update) are tested again as '<key>@rt-<tag>' rows; the plain rows stay as the baseline.
@@ -908,6 +930,15 @@ def check_runtime_change(env):
         while tag in used:
             tag, i = f"{base}{chr(96 + i)}", i + 1
         keys = list(dict.fromkeys(list(CFG.get("final_models") or []) + list(CFG.get("rerun_on_update") or [])))
+        fams = changed_families(old, new)
+        if fams is not None:  # only an engine changed: re-run just the picks that engine runs (Dec 2026: the bench's own
+            # MLX engine switch, omlx -> mlx-llm, queued every GGUF pick again on an unchanged llama.cpp)
+            fmt = model_formats()
+            keys = [k for k in keys if engine_family(fmt.get(k, "gguf")) in fams]
+        if not keys:
+            log(f"runtime changed: {runtime_str(old)} -> {runtime_str(new)}; no pick runs on the changed engine, no re-run")
+            json.dump({"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, open(LAST_ENV, "w"), indent=1)
+            return
         rounds.append({"tag": tag, "models": keys, "from": runtime_str(old), "to": runtime_str(new),
                        "ts": datetime.now().isoformat(timespec="seconds")})
         json.dump(rounds, open(RERUNS, "w"), indent=1)
