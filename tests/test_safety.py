@@ -92,6 +92,22 @@ class DeleteGuard(DeleteWhenDone):
         # excluded or --only-filtered models are seen by the guard but can't hold a delete forever with "tests left"
         self.assertEqual(self.reasons({"after": ["m1"], "paths": ["pub/shared/a.gguf"]}, [self.m1], runnable=set()), "")
 
+    def test_a_held_row_with_tests_left_holds_the_delete(self):
+        # an @rt row waiting for an LM Studio restart is listed and runnable, though not in this pass's models
+        rt = dict(self.m1, key="m1@rt-20261213")
+        with open(os.path.join(self.data, "delete_when_done.json"), "w") as f:
+            json.dump([{"after": ["m1"], "paths": ["pub/shared/a.gguf"]}], f)
+        with mock.patch.object(B, "pending", lambda m, d: m["key"] == "m1@rt-20261213"):
+            B.delete_when_done([self.m1], {}, [self.m1, rt], {"m1", "m1@rt-20261213"})
+        self.assertTrue(os.path.exists(os.path.join(self.models, "pub", "shared", "a.gguf")))
+
+    def test_one_quant_of_a_multi_quant_model_can_go(self):
+        # every quant row inherits the group's listed path (the first quant); its own files decide
+        q4 = dict(self.m1, key="pub/x", files=["pub/shared/a.gguf"])
+        q8 = dict(self.m1, key="pub/x@q8_0", files=["pub/shared/b.gguf"])
+        self.assertEqual(self.reasons({"after": ["pub/x"], "paths": ["pub/shared/a.gguf"]}, [q4, q8], runnable=set()), "")
+        self.assertIn("pub/x@q8_0", self.reasons({"after": ["pub/x"], "paths": ["pub/shared"]}, [q4, q8], runnable=set()))
+
     def test_finder_files_do_not_change_the_file_id(self):
         d = os.path.join(self.models, "pub", "mlx")
         os.makedirs(d)
@@ -188,6 +204,18 @@ class RuntimeSignature(unittest.TestCase):
         self.assertEqual(o, saved)  # nothing changed, and the saved record still knows mlx-llm 1.15.1
         later = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2")))
         self.assertEqual(B.changed_families(*B.settle_sig(saved, later)), {"mlx"})
+
+    def test_odd_runtime_record_is_reseeded(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "last_env.json")
+            with open(p, "w") as f:
+                json.dump({"sig": "broken"}, f)
+            env = self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2"))
+            with mock.patch.object(B, "LAST_ENV", p), mock.patch.object(B, "load_results", lambda: []), \
+                    mock.patch.object(B, "log", lambda *a, **k: None):
+                B.check_runtime_change(env)
+            with open(p) as f:
+                self.assertEqual(json.load(f)["sig"], B.runtime_sig(env))
 
     def test_base_key(self):
         for k in ("pub/x@s-mtp-on", "pub/x@rt-20261212", "pub/x@omlx", "pub/x@nomtp", "pub/x"):

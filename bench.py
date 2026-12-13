@@ -442,10 +442,11 @@ def expand_variants(models):
             size, paths = variant_files(m, tag)
             # identifiers to try when loading: the variant id, the file path, and the plain key when it points at this variant
             alts = [v] + paths[:1] + ([m["key"]] if v == sel else [])
+            # files: this quant's own files (the listed path is the group's first quant), for file ids and the delete guard
             if tag.lower().replace("-", "_") == base:
-                entries.append(dict(m, load_key=alts[0], alt_keys=alts[1:])); matched = True
+                entries.append(dict(m, load_key=alts[0], alt_keys=alts[1:], **({"files": paths} if paths else {}))); matched = True
             elif size:  # skip variants that are listed but not fully on disk
-                entries.append(dict(m, key=v, load_key=alts[0], alt_keys=alts[1:], quant=tag.upper(), size_bytes=size))
+                entries.append(dict(m, key=v, load_key=alts[0], alt_keys=alts[1:], quant=tag.upper(), size_bytes=size, files=paths))
         if not matched:  # the tested quant goes by another name: keep the plain key on the selected variant
             entries = [dict(m, load_key=m["key"])] + [e for e in entries if e["load_key"] != sel]
         out += entries
@@ -962,6 +963,8 @@ def check_runtime_change(env):
         old = json.load(open(LAST_ENV)).get("sig")
     except Exception:
         old = None
+    if not isinstance(old, dict) or not isinstance(old.get("engines") or {}, dict):
+        old = None  # unreadable or odd record: seed again below rather than fail on every start
     if old is None:  # first start with this feature: seed from the last env row written before this one
         envs = [r for r in load_results() if r.get("type") == "env" and r.get("env")]
         prev = [runtime_sig(r["env"]) for r in envs[:-1] if runtime_sig(r["env"])["engines"]]
@@ -2053,17 +2056,19 @@ def model_files(m, every=False):
     quant. Model ids are skipped: on a case-insensitive disk a key can name the folder that holds every quant.
     every=True (the delete guard): the files of every candidate, so a wrong first match can't hide a model's file."""
     root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
+    full = lambda c: os.path.realpath(c if os.path.isabs(c) else os.path.join(root, c))
+    if m.get("files"):  # a quant of a multi-quant model: its own files, found by variant_files
+        return sorted({f for c in m["files"] for f in _files_at(full(c))})
     ids = {str(m.get("key") or "").lower(), str(m.get("load_key") or "").lower()}
     cands = [x for x in m.get("alt_keys") or [] if "/" in str(x) and "@" not in str(x) and str(x).lower() not in ids]
     out = []
-    for cand in cands + [m.get("path") or ""]:
-        if not cand:
-            continue
-        fs = _files_at(os.path.realpath(cand if os.path.isabs(cand) else os.path.join(root, cand)))
+    for cand in cands:
+        fs = _files_at(full(cand))
         if fs and not every:
             return fs
         out += [f for f in fs if f not in out]
-    return out
+    # the listed path last, and in the guard only when no own path resolved (it is the group's first quant)
+    return out or (_files_at(full(m["path"])) if m.get("path") else [])
 
 
 def file_id(m):
@@ -2113,7 +2118,7 @@ def delete_blockers(e, listed, done, runnable=None):
 _DELETE_BLOCK_LOGGED = {}
 
 
-def delete_when_done(models, done, listed=None):
+def delete_when_done(models, done, listed=None, runnable=None):
     """data/delete_when_done.json: [{"after": [model keys], "paths": [files or folders under ~/.lmstudio/models], "why": ...}].
     The user approved each entry. Once every listed model has finished all phases, its files are emptied and removed here,
     so the space comes back right away (an open file handle elsewhere can't hold it) and waiting downloads can start."""
@@ -2136,7 +2141,7 @@ def delete_when_done(models, done, listed=None):
         # Entries with "now": true are deleted at the next pause between models.
         if any(k not in by_key or pending(by_key[k], done) for k in after):
             continue
-        why = delete_blockers(e, listed if listed is not None else models, done, set(by_key))
+        why = delete_blockers(e, listed if listed is not None else models, done, runnable if runnable is not None else set(by_key))
         if why:
             pk = json.dumps(e.get("paths"))
             if _DELETE_BLOCK_LOGGED.get(pk) != why:  # once per entry and reason, not every loop
@@ -2244,7 +2249,10 @@ def backup_results(keep=7):
         return
     free = L.disk_free_gb()
     if free is not None and free < LOW_DISK_GB + 2:
-        log(f"results backup skipped: only {free} GB free"); return
+        if getattr(backup_results, "_skipped", None) != dst:
+            backup_results._skipped = dst
+            log(f"results backup skipped: only {free} GB free")
+        return
     try:
         os.makedirs(d, exist_ok=True)
         tmp = dst + ".tmp"
@@ -2403,8 +2411,9 @@ def main():
             models += mtp_variants(models) + sweep_variants(models) + rerun_variants(models)
             om = omlx_variants(models)
             models += om
+            runnable = {m["key"] for m in models}  # before holds and waits: a held row still has tests to run
             # the delete guard sees every listed model (also excluded or --only-filtered ones) and every row before holds
-            listed = models + [m for m in allm if m not in models]
+            listed = models + [m for m in allm if m["key"] not in runnable]
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
@@ -2436,7 +2445,7 @@ def main():
             models = [m for m in models if not sweep_waiting(m, models, done)]
             backup_results()  # once a day (the bench can run for days without a restart)
             try:
-                delete_when_done(models, done, listed)
+                delete_when_done(models, done, listed, runnable)
             except Exception as e:  # noqa
                 log(f"delete-after-testing error: {e}")
             phase, todo = 0, []
