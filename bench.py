@@ -2174,8 +2174,16 @@ def main():
             except Exception as e:  # noqa
                 log(f"delete-after-testing error: {e}")
             phase, todo = 0, []
+            # config defer_keywords: deferred models are left out of the phase choice too, so a deferred model with an
+            # early phase pending can't hold the bench while other models only have later phases left (Dec 2026)
+            dk0 = [x.lower() for x in CFG.get("defer_keywords") or []]
+            plan_models = models
+            if dk0 and not ARGS.smoke:
+                keep = [m for m in models if not any(x in m["key"].lower() for x in dk0)]
+                if any(pending(m, done, LAST_PHASE) for m in keep):
+                    plan_models = keep
             for ph in range(LAST_PHASE + 1):
-                todo = [m for m in models if pending(m, done, ph)]
+                todo = [m for m in plan_models if pending(m, done, ph)]
                 if todo:
                     phase = ph
                     break
