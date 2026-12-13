@@ -1866,7 +1866,7 @@ def run_summary_readers(models):
 
 ENV = {}
 JUDGED = [False]
-SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "config.json")]
+SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py", "config.json")]
 SRC_MTIME = {p: os.path.getmtime(p) for p in SRC if os.path.exists(p)}
 
 
@@ -2020,6 +2020,61 @@ def delete_when_done(models, done):
         json.dump(entries, open(p, "w"), indent=1, ensure_ascii=False)
 
 
+QA_SEEN = os.path.join(DATA, "qa_seen.json")
+
+
+def build_report():
+    """Build the report, then log pick-check errors and warnings that weren't there on the last build (qa.py)."""
+    report.build()
+    try:
+        found = json.load(open(os.path.join(DATA, "qa.json"))).get("findings") or []
+    except Exception:
+        return
+    try:
+        seen = set(json.load(open(QA_SEEN)))
+    except Exception:
+        seen = set()
+    cur = {f"{x['severity']}|{x['pick']}|{x['model']}|{x['check']}|{x['detail']}" for x in found if x.get("severity") in ("error", "warn")}
+    for k in sorted(cur - seen):
+        sev, pick, model, check, detail = k.split("|", 4)
+        log(f"PICK CHECK {sev.upper()}: {pick} ({model}) {check}: {detail}")
+    if cur != seen:
+        json.dump(sorted(cur), open(QA_SEEN, "w"), indent=1)
+
+
+CODE_FILES = ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")
+
+
+def code_sync_check():
+    """Compare this copy of the harness with the repository's main branch (git blob hashes over the public API) and log
+    the files that differ, so a stale deploy shows up in the log (Dec 2026: an old report.py brought back a wrong pick).
+    Results in data/code_sync.json. Offline or rate-limited: skipped quietly."""
+    import urllib.request
+    repo = CFG.get("code_sync_repo", "DesignwithHugo/LocalLlmBench")
+    if not repo:
+        return
+    out = {"ts": datetime.now().isoformat(timespec="seconds"), "differs": [], "checked": []}
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/contents/?ref=main", headers={"User-Agent": "LocalLlmBench"})
+        listing = json.load(urllib.request.urlopen(req, timeout=15))
+    except Exception as e:  # noqa
+        log(f"code sync check skipped: {e}")
+        return
+    remote = {x["name"]: x["sha"] for x in listing if isinstance(x, dict) and x.get("type") == "file"}
+    for f in CODE_FILES:
+        p = os.path.join(HERE, f)
+        if f not in remote or not os.path.exists(p):
+            continue
+        b = open(p, "rb").read()
+        local = hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()
+        out["checked"].append(f)
+        if local != remote[f]:
+            out["differs"].append(f)
+    json.dump(out, open(os.path.join(DATA, "code_sync.json"), "w"), indent=1)
+    if out["differs"]:
+        log(f"CODE SYNC: these files differ from {repo} main: {', '.join(out['differs'])}")
+
+
 def maybe_restart():
     """If the harness files were updated, restart with the same arguments (between models only)."""
     changed = [p for p in SRC if os.path.exists(p) and os.path.getmtime(p) != SRC_MTIME.get(p)]
@@ -2069,7 +2124,7 @@ def main():
     report.CFG = CFG
     report.OUT = os.path.join(DATA, "smoke_report") if ARGS.smoke else report.OUT
     if ARGS.report:
-        report.build(); return
+        build_report(); return
     if not ARGS.smoke:
         import fcntl
         global _LOCK
@@ -2086,6 +2141,7 @@ def main():
         if ARGS.now and CFG.get("heavy_use_pause"):
             threading.Thread(target=heavy_loop, daemon=True).start()
     log(f"start args={vars(ARGS)}")
+    code_sync_check()
     # model discovery works through the CLI even without a token; log it for diagnostics
     try:
         ms = alias_keys(expand_variants(L.list_models()))
@@ -2112,7 +2168,7 @@ def main():
             msg = "LM Studio's server isn't reachable. Open LM Studio; the benchmark retries every 10 minutes."
         log(msg)
         report.NOTE = msg
-        report.build()
+        build_report()
         if ARGS.smoke:
             return
         time.sleep(600)
@@ -2190,7 +2246,7 @@ def main():
             if todo and phase >= 1 and not JUDGED[0] and not ARGS.no_judge and not ARGS.smoke:
                 # score the new writing answers before the long agent phases
                 run_judges(models); run_summary_readers(models); JUDGED[0] = True
-                report.build()
+                build_report()
             if phase == 0:
                 todo.sort(key=lambda m: (m["type"].startswith("embed"), prio(m["key"]), m.get("size_bytes") or 0))
             else:  # smallest first, so the agent leaderboard fills in quickly
@@ -2233,7 +2289,7 @@ def main():
                     wait_slot(first); first = False
                     run_judges(models)
                     run_summary_readers(models)
-                report.build()
+                build_report()
                 if active_downloads():
                     log("all current models done; downloads still running, waiting 15 min")
                     time.sleep(900); continue
@@ -2255,11 +2311,11 @@ def main():
                 L.unload_all()
                 ensure_mlx_engine(False)
                 clear_omlx_cache(f"after {todo[0]['key']}")
-            report.build()
+            build_report()
         except Paused as p:
             log(f"paused: {p}. Unloading and waiting.")
             L.unload_all()
-            report.build()
+            build_report()
             wait_slot()
             maybe_restart()
         except KeyboardInterrupt:
@@ -2267,7 +2323,7 @@ def main():
         except Exception as e:  # noqa
             log(f"main loop error: {e}\n{traceback.format_exc()[-1500:]}")
             L.unload_all(); time.sleep(120)
-    report.build()
+    build_report()
 
 
 if __name__ == "__main__":

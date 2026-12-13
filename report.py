@@ -12,6 +12,7 @@ NOTE = ""
 import tasks as T  # noqa: E402
 import agent as A  # noqa: E402
 import summaries as S  # noqa: E402
+import qa as Q  # noqa: E402
 
 _Q = T.tasks()
 Q_N, Q_VIS = len(_Q), sum(t["kind"] == "vision" for t in _Q)  # quality-task counts for the report text (never hardcode)
@@ -1302,6 +1303,9 @@ def sweep_value(m):
 
 
 SWEEP_WIN = {}  # base model key -> recommended row (settings_sections), used for the use-case settings
+SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spanish", "Coding": "coding",
+            "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}  # quick-pick label -> use-case id: the use-case table decides these
+UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 
 
@@ -1503,6 +1507,7 @@ def use_case_sections(pickable, agents, ok):
             else:
                 sure = f"tie with {m2['name']} ({gap:.1f} apart{pen}, noise ±{band:.1f})"
         UC_WIN[use] = (m1, why(m1))
+        UC_SURE[use] = (label, sure)
         load, chat, app, src = use_case_settings(m1, use, ok_by_key)
         rows.append([label, nm(m1), why(m1), sure, ", ".join(app)])
         blocks += [f"**{label}: {m1['name']}** ({src}). Load with `POST http://localhost:1234/api/v1/models/load`:", "",
@@ -1520,6 +1525,23 @@ def use_case_sections(pickable, agents, ok):
             table(["Use case", "Model", "Why", "How sure", "LM Studio settings"], rows, rank=False), "",
             "Ready to copy:", ""]
     return head + blocks, rows
+
+
+def pick_checks(M, env):
+    """Re-check every pick (use-case table and quick picks) against its own results; writes data/qa.json."""
+    picks = [(UC_SURE[u][0], m["key"]) for u, (m, _) in UC_WIN.items() if u in UC_SURE]
+    quick = {lab: k for k, labs in PICKED.items() for lab in labs}
+    picks += [(lab, k) for lab, k in quick.items() if (lab, k) not in picks]
+    ties = {UC_SURE[u][0]: UC_SURE[u][1] for u in UC_SURE if str(UC_SURE[u][1]).startswith("tie")}
+    found = Q.audit(M, picks, field_tasks=len(A.FIELD_TASKS), ram_gb=env.get("ram_gb") or 64,
+                    ran_on_omlx=ran_on_omlx, is_variant=is_variant_row, ties=ties)
+    found += Q.agree(quick, {u: m["key"] for u, (m, _) in UC_WIN.items()}, SAME_JOB)
+    try:
+        json.dump({"ts": datetime.now().isoformat(timespec="seconds"), "findings": found},
+                  open(os.path.join(os.path.dirname(RESULTS), "qa.json"), "w"), indent=1)
+    except Exception:
+        pass
+    return found
 
 
 def noise_sections(pickable):
@@ -1951,6 +1973,7 @@ def build():
     # the use-case table (noise-checked, more tests per pick) decides wherever it covers the same job as a quick pick
     SWEEP_WIN.clear()
     UC_WIN.clear()
+    UC_SURE.clear()
     settings_sections(ok, chat)
     use_case_sections(pickable, agents, ok)
     # picks
@@ -1958,8 +1981,7 @@ def build():
     bq = max([m.get("quality") or 0 for m in pickable] or [0])
     PICKED.clear()
     SHOWN_LABELS.clear()
-    same_job = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spanish", "Coding": "coding",
-                "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}
+    same_job = SAME_JOB
     def pick(label, m, why):
         if label in same_job and same_job[label] in UC_WIN:
             m, w = UC_WIN[same_job[label]]
@@ -2048,6 +2070,7 @@ def build():
     settings_sections(ok, chat)  # fills SWEEP_WIN, so the use-case settings carry the tested winners
     uc, _ = use_case_sections(pickable, agents, ok)
     L += uc
+    qa_found = pick_checks(M, env)
     noise_sec = noise_sections(pickable)
     fnd = findings(ok, agents)
     if fnd:
@@ -2162,6 +2185,7 @@ def build():
             x = f"> - {m['name']}: {m.get('errors', 0)} failed tests, {m.get('disturbed', 0)} disturbed, {m.get('early_stop', 0)} speed runs ended before the token cap"
             return x + (f", {m['capped']} quality tasks ran out of tokens before answering" if m.get("capped") else "")
         L += ["> [!warning] Data notes"] + [note(m) for m in flags] + [""]
+    L += Q.section(qa_found, {k: a.get("name", k) for k, a in M.items()})
     L += ["Raw data: `~/LocalLlmBench/data/results.jsonl`. Community package: [[community/README|community/README]].", ""]
     open(os.path.join(OUT, "LLM Benchmark.md"), "w", encoding="utf-8").write("\n".join(L))
 
