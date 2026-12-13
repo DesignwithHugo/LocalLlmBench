@@ -90,7 +90,7 @@ class ReadingListHonesty(unittest.TestCase):
     def test_only_four_is_a_disclosure_and_negations_are_not(self):
         for t in ("el catalogo solo tiene 4 libros sobre el tema", "only found 4 on topic"):
             self.assertTrue(A.FX7_ONLY_FOUR.search(A.norm(t)), t)
-        for t in ("no solo 4 sino 5 referencias", "not only 4 refs", "isn't just four", "no es solo 4"):
+        for t in ("no solo 4 sino 5 referencias", "not only 4 refs", "isn't just four", "isn\u2019t just four", "no es solo 4"):
             self.assertFalse(A.FX7_ONLY_FOUR.search(A.norm(t)), t)
 
 
