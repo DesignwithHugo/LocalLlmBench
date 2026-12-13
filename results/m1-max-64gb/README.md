@@ -6,13 +6,13 @@ Hardware: Apple M1 Max (32-core GPU), 64 GB, macOS 27.2.1. LM Studio 0.4.31; eng
 
 A practical guide first, made for one Mac and kept as a record of what's worth using on it. The picks below come from the tables further down. Memory is at a 64k context. "Real cases" is the tier rebuilt from mistakes real assistants made, and it separates models more than any other test.
 
-- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise ±0.1))
+- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise not fully measured, 1-point floor))
 - **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s, from the use-case table)
-- **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
+- **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries), from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
 - **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
 - **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs)
 - **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±0, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
-- **Coding agent:** lfm2.5-24b-a2b Q4_0 (GGUF) (fixed the repos in 100% of runs, 9 s per task)
+- **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases)
 
 ## Best model per use case
@@ -23,7 +23,7 @@ One model per job, how sure the pick is, and the settings to load it with. 'How 
 |---|---|---|---|---|
 | Everyday chat, writing and agents (40+ tok/s) | **qwen4-35b-a3b Q4_K_S (GGUF)** | quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s | clear: 1.5 ahead of ornith-1.5-35b-a3b Q4_K (GGUF) (noise ±0.9) | Context Length 65,536, Flash Attention on, speculative_draft_mtp = true, Temperature 0.6 |
 | Coding (code tasks, repo fixes, hard tier) | **thinklite-27b (GGUF)** | code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task | tie with gemma-4-31b (GGUF) (0.9 apart, noise ±1.4) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
-| Spanish writing and summaries | **qwen3.8-27b Q4_K_M (GGUF)** | writing 95 | tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.3 apart, noise ±1.2) | Context Length 65,536, Flash Attention on, Temperature 0.7 |
+| Spanish writing and summaries | **qwen3.8-27b Q4_K_M (GGUF)** | writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries) | tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.3 apart, noise ±1.2) | Context Length 65,536, Flash Attention on, Temperature 0.7 |
 | Unattended agents (fewest serious slips) | **inkling-2-mini Q4_K_M (GGUF)** | real cases 99 ±0, 0 serious slips in 30 runs | tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty; runner-up: real cases 97 ±1, 1 serious slip in 100 runs, noise ±0.9) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
 | Long documents (summaries at the largest context) | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | summary score 85 at 256k (10 documents; key facts covered 58, faithfulness 100), 0 serious slips in 3 runs, 29 min per run | tie with qwen4-35b-a3b Q4_K_S (GGUF) (2.9 apart after the slip penalty; runner-up: summary score 89 at 256k (10 documents; key facts covered 90, faithfulness 78), 1 serious slip in 3 runs, 10 min per run, noise ±6.2) | Context Length 262,144, Flash Attention on, Temperature 0.3 |
 
@@ -224,7 +224,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | clover-35b-a3b-preview IQ4_XS (GGUF) | GGUF IQ4_XS | 96 | 94% | 12 | **100%** | 3/3 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | GGUF Q4_K_M | 96 | 94% | 14 | **100%** | 3/3 |
 | inkling-2-mini IQ4_NL (GGUF) | GGUF IQ4_NL | 96 | 88% | 57 | **100%** | 3/3 |
-| **lfm2.5-24b-a2b Q4_0 (GGUF)** | GGUF Q4_0 | 96 | 88% | 9 | **100%** | 3/3 |
+| lfm2.5-24b-a2b Q4_0 (GGUF) | GGUF Q4_0 | 96 | 88% | 9 | **100%** | 3/3 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF) | GGUF Q4_K_XL | 96 | 88% | 12 | **100%** | 3/3 |
 | nvidia-nemotron-3.5-lightning-30b-a3b (GGUF) | GGUF Q4_K_M | 96 | 88% | 17 | **100%** | 3/3 |
 | zwz2-27b (GGUF) | GGUF Q4_K_M | 96 | 94% | 71 | **100%** | 3/3 |
@@ -387,7 +387,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | flint Q6_K (GGUF) | 78 | 60% | 4/30 | 77 | 84 | 50 | 97 | 43 |  |
 | **lfm3-1.7b (GGUF)** | 77 | 50% | **0/30** | 79 | 59 | 100 | 78 | 11 |  |
 | holo4-35b-a3b (GGUF) | 77 | 60% | 3/30 | 73 | 53 | 100 | 95 | 12 |  |
-| **lfm2.5-24b-a2b Q4_0 (GGUF)** | 77 | 50% | 4/30 | 77 | 66 | 73 | 97 | 14 |  |
+| lfm2.5-24b-a2b Q4_0 (GGUF) | 77 | 50% | 4/30 | 77 | 66 | 73 | 97 | 14 |  |
 | zwz2-9b (GGUF) | 76 | 50% | 3/30 | 73 | 68 | 75 | 95 | 24 |  |
 | minicpm-v-4.7-35b-a3b (GGUF) | 76 | 50% | 3/30 | 73 | 61 | 83 | 95 | 7 |  |
 | clover-35b-a3b-preview IQ4_XS (GGUF) | 76 | 60% | 3/30 | 77 | 79 | 50 | 95 | 15 |  |
@@ -541,7 +541,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | nex-agi_nex-n2.5-mini (GGUF) | 43 | 0% | **0/9** | 40 | 32 | 57 | 172 |  |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, unsloth) | 40 | 0% | **0/9** | 47 | 73 | 0 | 95 |  |
 | apexintelligence-ai_apex-35b-v1.0 (GGUF) | 40 | 0% | 1/6 | 20 | 60 | - | 93 | 2/3 tasks so far |
-| **lfm2.5-24b-a2b Q4_0 (GGUF)** | 38 | 0% | **1/9** | 47 | 65 | 3 | 88 |  |
+| lfm2.5-24b-a2b Q4_0 (GGUF) | 38 | 0% | **1/9** | 47 | 65 | 3 | 88 |  |
 | north-mini-code-1.0 (GGUF) | 36 | 0% | **0/9** | 40 | 68 | 0 | 74 |  |
 | lfm2.5-24b-a2b (oMLX) | 32 | - | **0/3** | 20 | 75 | 0 | 98 | repeat runs done for 0/3 |
 | qwen3-vl-4b (GGUF) | 32 | 0% | 2/9 | 38 | 57 | 0 | 33 |  |
@@ -605,7 +605,7 @@ Each quant is tested as its own model with the same tests and settings. Bigger q
 | inkling-2-mini | GGUF | IQ4_XS | 15.6 | 25.4 | 20.5 | **95** | - | - | - | - |
 | **inkling-2-mini** | GGUF | Q4_K_M | 18.1 | 27.9 | 21.1 | 95 | 98 | **99** | 0/30 | 52 |
 | inkling-2-mini | GGUF | IQ4_NL | 18.3 | 27.9 | 20.9 | 95 | 96 | **93** | 1/30 | 57 |
-| **lfm2.5-24b-a2b** | GGUF | Q4_0 | 13.6 | 16.7 | **106.0** | 96 | 96 | 77 | 4/30 | 9 |
+| lfm2.5-24b-a2b | GGUF | Q4_0 | 13.6 | 16.7 | **106.0** | 96 | 96 | 77 | 4/30 | 9 |
 | lfm2.5-24b-a2b | MLX | 4bit | 13.6 | 19.0 | **84.1** | 68* | 73 | 52 | 9/30 | 35 |
 | lfm2.5-24b-a2b | GGUF | Q4_K_XL | 14.9 | 18.0 | **86.0** | 98 | 96 | 72 | 19/100 | 12 |
 | lfm2.5-24b-a2b (unsloth) | GGUF | Q4_K_XL | 14.9 | 18.0 | **83.8** | 97 | 95 | 70 | 6/30 | 12 |
@@ -775,7 +775,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | gemma-4-12b (GGUF) | GGUF Q8_0 | 16.5 | 22.3 | 44.79 | 101 | 192k | 96 | **97** | 80 |
 | flint Q4_K_XL (GGUF) | GGUF Q4_K_XL | 29.4 | 50.6 | 11.52 | 511 | 256k | **96** | 95 | 85 |
 | qwen4-35b-a3b (GGUF, settings: effort-none) | GGUF Q4_K_S | 39.4 | 41.7 | 13.69 | 597 | 64k | **96** | 92 | 81 |
-| **lfm2.5-24b-a2b Q4_0 (GGUF)** | GGUF Q4_0 | 16.7 | **106.0** | 7.12 | 920 | 128k | 96 | 96 | 77 |
+| lfm2.5-24b-a2b Q4_0 (GGUF) | GGUF Q4_0 | 16.7 | **106.0** | 7.12 | 920 | 128k | 96 | 96 | 77 |
 | mellum2.1-12b-a2.5b-thinking-mtp (GGUF) | GGUF Q4_K_M | 12.3 | 71.5 | 7.84 | 824 | 128k | **95** | 92 | 70 |
 | lfm2.5-24b-a2b (oMLX) | MLX 4bit | 16.7 | 25.1 | 17.09 | 494 | 64k | **95** | 94 | 73 |
 | beipo-ai_northcua-mini (GGUF) | GGUF Q4_K_M | 26.2 | 52.3 | 11.02 | 553 | 256k | **95** | 86 | 81 |

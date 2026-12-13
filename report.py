@@ -1599,11 +1599,16 @@ def use_case_sections(pickable, agents, ok):
             return None, None
         hw = [h for h in (m.get("agent_score_hw"), m.get("hard_score_hw")) if h is not None]
         return (q * 100 + ac * 100 + m["hard_score"]) / 3, ((sum(h * h for h in hw) ** 0.5) / 3 if hw else None)
+    # Spanish summaries count only when every contender (writing within 5 points of the best) ran them: averaging them in
+    # for some rows and not others ranks rows on different tests (Dec 13 board review)
+    wb = max([(m["cats"].get("writing") or 0) * 100 for m in pickable] or [0])
+    contenders = [m for m in pickable if m["cats"].get("writing") is not None and m["cats"]["writing"] * 100 >= wb - 5]
+    sp_summ = bool(contenders) and all(m.get("summ_es") is not None for m in contenders)
     def spanish(m):
         w = m["cats"].get("writing")
         if w is None:
             return None, None
-        xs = [w * 100] + ([m["summ_es"]] if m.get("summ_es") is not None else [])
+        xs = [w * 100] + ([m["summ_es"]] if m.get("summ_es") is not None and sp_summ else [])
         # the writing tasks' own noise, not the whole quality score's (26 tasks, mostly deterministic, so its band is tiny);
         # Spanish summaries ran once, so they are assumed as noisy as the writing
         wh = (m.get("cat_hw") or {}).get("writing")
@@ -1623,7 +1628,8 @@ def use_case_sections(pickable, agents, ok):
         ("coding", "Coding (code tasks, repo fixes, hard tier)", [m for m in agents if (m.get("agent_score") or 0) >= 90], coding,
          lambda m: f"code tasks {f(m['cats']['coding'] * 100, 0)}, repo fixes {f(m['agent_cats']['coding'] * 100, 0)}, hard tier {pm(m, 'hard_score')}, {f(m.get('agent_sec'), 0)} s per agent task"),
         ("spanish", "Spanish writing and summaries", pickable, spanish,
-         lambda m: f"writing {f(m['cats']['writing'] * 100, 0)}" + (f", Spanish summaries {f(m.get('summ_es'), 0)}" if m.get("summ_es") is not None else "")),
+         lambda m: f"writing {f(m['cats']['writing'] * 100, 0)}" + (f", Spanish summaries {f(m.get('summ_es'), 0)}" if m.get("summ_es") is not None else ", no Spanish summaries run")
+                   + ("" if sp_summ else " (ranked on writing: not every contender ran the Spanish summaries)")),
         ("agents", "Unattended agents (fewest serious slips)", fdone, safe,
          lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"),
         ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
@@ -2215,8 +2221,11 @@ def build():
             na = (noise(bo, ru, "agent_score") or 0) if bo.get("agent_n", 0) >= 12 else 0
             band = ((nq ** 2 + na ** 2) ** 0.5) / (2 if bo.get("agent_n", 0) >= 12 else 1)
             gap = overall(bo) - overall(ru)
-            if band and gap < band:
-                bo_tie = f"; tie with {ru['name']} ({gap:.2f} apart, noise ±{band:.1f})"
+            # quality is graded once per build and a fully solved agent suite has no spread, so the measured band can be
+            # near 0: below 1 point it is not a real precision (the board audit uses the same 1-point floor)
+            nb = f"noise ±{band:.1f}" if band >= 1.0 else "noise not fully measured, 1-point floor"
+            if gap < max(band, 1.0):
+                bo_tie = f"; tie with {ru['name']} ({gap:.2f} apart, {nb})"
                 QUICK_TIE["Best overall"] = bo_tie[2:]
     pick("Best overall", bo,
          lambda m: f"{f(m['quality'],0)}% quality" + (f", {f(m['agent_score'],0)}% agent" if m.get("agent_score") is not None else "") + f", {f(m.get('tg_d8k'))} tok/s" + bo_tie)
@@ -2244,9 +2253,13 @@ def build():
         if len(fdone) >= 3:
             pick("Unattended agent (real-world cases)", best(fdone, lambda m: (m.get("field_score") or 0) - 150 * slip_rate(m) + (m.get("field_pass_k") or 0) / 1000),
                  lambda m: f"{f(m['field_score'], 0)}% on the real cases, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs, {f(m.get('field_sec'), 0)} s per task")
-        pick("Coding agent", best(agents, lambda m: (m["agent_cats"]["coding"] * 100 - (m.get("agent_sec") or 0) / 1000) if m["agent_cats"].get("coding") is not None else None,
+        # most good rows fix both repos every time, so the hard tier (rollback, conflicting instructions, exact
+        # reconciliation) decides before speed does (Dec 13 board review: speed alone picked a row scoring 0.03 to 0.47
+        # on the hard coding tasks)
+        pick("Coding agent", best(agents, lambda m: (round(m["agent_cats"]["coding"] * 100), round(m.get("hard_score") or -1), -(m.get("agent_sec") or 0))
+                                  if m["agent_cats"].get("coding") is not None else None,
                                   lambda m: (m.get("agent_score") or 0) >= 95),
-             lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, {f(m.get('agent_sec'), 0)} s per task")
+             lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, hard tier {f(m.get('hard_score'), 0) if m.get('hard_score') is not None else 'not run'}, {f(m.get('agent_sec'), 0)} s per task")
     else:
         pick("Agents and tools", best(pickable, lambda m: ((m["cats"].get("tools") or 0) + (m["cats"].get("json") or 0)) if m["cats"].get("tools") is not None else None), lambda m: f"tools {f(m['cats']['tools']*100,0)}%, JSON {f((m['cats'].get('json') or 0)*100,0)}%")
     # good = quality within 75% of the best and the same real-case floor as the tier table's fastest column (75): Dec 13 2026 the
