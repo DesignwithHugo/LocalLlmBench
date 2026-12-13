@@ -214,6 +214,7 @@ class TwicePass(unittest.TestCase):
         self.assertEqual(m["judge_twice_flags"], ["write_email_es"])
         self.assertAlmostEqual(m["judge_twice_gap"], 6.0)
         self.assertGreater(m["judge_hw"], 0)
+        self.assertIsNone(m.get("quality_hw"), "a single-run row gets no band from grading alone")
 
 
 class ReportPanel(unittest.TestCase):

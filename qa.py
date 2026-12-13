@@ -9,6 +9,7 @@ info = worth knowing (a tie, a measurement from an older runtime)."""
 
 SCORE_KEYS = ("quality", "agent_score", "field_score", "hard_score", "smax_score", "summ_score")
 DRIFT_KEYS = ("quality", "agent_score", "field_score", "hard_score")
+TWICE_GAP = 3.0  # points out of 10 between the strongest judge's two passes that mark an answer as hard to grade
 
 
 def _f(x):
@@ -59,7 +60,7 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
             add(key, label, "judge panel", "warn", f"{m['judge_legacy_n']} writing answer(s) still carry grades from the older mixed "
                                                    f"judges, not panel {m['judge_tag']} (the bench re-grades picks first)")
         if m.get("judge_twice_flags"):
-            add(key, label, "judge consistency", "warn", f"the strongest judge's two passes disagree by 3+ points on "
+            add(key, label, "judge consistency", "warn", f"the strongest judge's two passes disagree by {TWICE_GAP:.0f}+ points on "
                                                          f"{', '.join(m['judge_twice_flags'])}: read those answers before trusting the writing score")
         fids = m.get("fids") or []
         if len(fids) > 1:

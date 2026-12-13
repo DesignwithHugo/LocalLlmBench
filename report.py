@@ -225,7 +225,7 @@ def judge_panel_grades(rows, min_full=20):
     return tag, grades, offsets
 
 
-TWICE_GAP = 3.0  # points out of 10 between the strongest judge's two passes that mark an answer as hard to grade
+TWICE_GAP = Q.TWICE_GAP
 
 
 def judge_sentence(ok):
@@ -368,7 +368,7 @@ def aggregate(rows):
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
         q_tried = q_err = q_out = v_tried = v_out = j_panel = j_legacy = 0
-        j_gaps, j_flag = [], []  # strongest judge's two passes: gap per answer, tasks where they disagree by TWICE_GAP or more
+        j_gaps, j_flag, j_unc = [], [], []  # strongest judge's two passes: gap per answer, tasks where they disagree by TWICE_GAP or more
         q_notes = [str(v.get("note") or "") for (t, _), v in tests.items() if t.startswith("q:")]
         # a bare "HTTP Error 4xx" is an outage when the same row also shows "No models loaded" (the model died and every request
         # until the reload bounced, Dec 2026); older records lost the server's reason (lsclient now keeps it)
@@ -419,6 +419,7 @@ def aggregate(rows):
                         if j.endswith("#b") and j[:-2] in fixed:
                             gap = abs(fixed[j] - fixed[j[:-2]])
                             j_gaps.append(gap)
+                            j_unc.append(gap / 2 / len(votes))  # that vote's uncertainty, as it reaches the mean of the votes
                             if gap >= TWICE_GAP:
                                 j_flag.append(tid)
                     j_panel += 1
@@ -472,16 +473,19 @@ def aggregate(rows):
                     per_cat_hw.append(h)
                     a.setdefault("cat_hw", {})[cname] = h  # one category's own run-to-run noise (points), e.g. writing
             a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
-        if a["quality"] is not None and j_gaps:
-            # grading noise: the strongest judge's two passes show how far one grade can move; half their gap (out of 10)
-            # is that grade's uncertainty, which reaches the task score at the judge weight 0.7 (x 10 for points of a
-            # category), shrinks with the number of answers, and is shared by the categories that have judged tasks
-            jcats = {task_info[t]["cat"] for t in task_rows if task_info.get(t, {}).get("judge")} & set(text_cats_names)
-            jh = 0.7 * 10 * (sum(j_gaps) / len(j_gaps)) / 2 / len(j_gaps) ** 0.5
-            a["judge_hw"] = jh
-            if jcats:
-                extra = jh * len(jcats) / len(text_cats)
-                a["quality_hw"] = ((a.get("quality_hw") or 0) ** 2 + extra ** 2) ** 0.5
+        if a["quality"] is not None and j_unc:
+            # grading noise: the strongest judge's two passes show how far its grade can move (half their gap, out of 10,
+            # divided among the answer's votes). It reaches a task at the judge weight 0.7 (x 10 for points), a category
+            # by the share of its tasks that are judged, the quality score by the share of categories, and shrinks with
+            # the number of answers. Added to the quality band only where repeats already give one, so the band keeps
+            # meaning "measured run to run, plus grading" and single-run rows don't get a band from grading alone.
+            jcats = [c for c in text_cats_names if any(tr["cat"] == c and task_info.get(t, {}).get("judge") for t, tr in task_rows.items())]
+            share = (sum(sum(1 for t, tr in task_rows.items() if tr["cat"] == c and task_info.get(t, {}).get("judge")) / cat_n[c]
+                         for c in jcats if cat_n.get(c)) / len(text_cats)) if jcats else 0
+            jh = 7.0 * (sum(j_unc) / len(j_unc)) / len(j_unc) ** 0.5
+            a["judge_hw"] = jh * share  # points of the quality score
+            if a.get("quality_hw") is not None and a["judge_hw"]:
+                a["quality_hw"] = (a["quality_hw"] ** 2 + a["judge_hw"] ** 2) ** 0.5
         a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
         a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None and v_out * 2 <= v_tried else None
         a["sec_per_task"] = med([x for x, (tid, tr) in zip(times, task_rows.items()) if tr["cat"] != "vision"])
