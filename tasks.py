@@ -1,6 +1,6 @@
 """Quality task set. Auto-graded where possible; 'judge' items are scored by local judge models.
 Every grader returns (score 0..1, note)."""
-import json, os, re, subprocess, sys, tempfile, unicodedata
+import hashlib, json, os, re, subprocess, sys, tempfile, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "assets")
@@ -401,3 +401,9 @@ def parse_judge(text):
         return None
     v = float(m[-1])
     return v if 1 <= v <= 10 else None
+
+
+def answer_hash(text):
+    """Short id of an answer's text. A judge grade records the hash of the answer it read, so a re-run answer is graded
+    again instead of keeping the old answer's grade (bench.py judge panel, Dec 2026)."""
+    return hashlib.sha1((text or "").strip().encode("utf-8")).hexdigest()[:12]

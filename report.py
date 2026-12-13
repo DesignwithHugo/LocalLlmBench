@@ -200,6 +200,45 @@ def engine_str(eng, fmt, key="", live=False):
 
 # ---------------------------------------------------------------- aggregation
 
+def judge_panel_grades(rows, min_full=20):
+    """Writing grades from the fixed judge panel (bench.py judge_panel, Dec 2026). Returns (tag, grades, offsets):
+    tag is config judge_panel's tag, or the newest tag in the records; grades maps (model, task, rep) -> {judge: latest
+    record}; offsets maps judge -> how far its grades sit above the panel average, measured on answers every panel judge
+    graded (at least min_full of them, else no offsets). A judge never grades its own family, so the answers of a judge's
+    family get one grade fewer; removing each judge's offset keeps those comparable with everyone else's."""
+    tag = ((CFG.get("judge_panel") or {}).get("tag")) or None
+    if not tag:
+        tagged = [r for r in rows if r.get("type") == "judge" and r.get("panel")]
+        tag = max(tagged, key=lambda r: str(r.get("ts") or ""))["panel"] if tagged else None
+    if not tag:
+        return None, {}, {}
+    grades = {}
+    for r in rows:
+        if r.get("type") == "judge" and r.get("panel") == tag and r.get("score") is not None:
+            grades.setdefault((r["model"], r["task"], r.get("rep") or 0), {})[r["judge"]] = r
+    panel = sorted({j for g in grades.values() for j in g})
+    full = [g for g in grades.values() if len(g) == len(panel) and len({x.get("ah") for x in g.values()}) == 1]
+    offsets = {}
+    if len(panel) > 1 and len(full) >= min_full:
+        for j in panel:
+            offsets[j] = sum(g[j]["score"] - sum(x["score"] for x in g.values()) / len(g) for g in full) / len(full)
+    return tag, grades, offsets
+
+
+def judge_sentence(ok):
+    """How writing was judged, from the rows (fixed panel, older mixed panels, or both while the re-grade runs)."""
+    old = "Writing and summaries also get scores from two local judge models of a different family than the model being graded."
+    tag = next((m.get("judge_tag") for m in ok if m.get("judge_tag")), None)
+    if not tag:
+        return old
+    n_p, n_l = sum(m.get("judge_panel_n") or 0 for m in ok), sum(m.get("judge_legacy_n") or 0 for m in ok)
+    s = ("Writing and summaries also get scores from one fixed panel of local judges: every panel judge outside the model's "
+         "family grades each answer, and each judge's average strictness is evened out so every model is graded on the same scale.")
+    if n_l:
+        s += f" Re-grade in progress: {n_p} of {n_p + n_l} judged answers have panel grades so far; the rest keep their older grades from mixed judges."
+    return s
+
+
 def aggregate(rows):
     env = next((r["env"] for r in reversed(rows) if r.get("type") == "env"), {})
     meta = {}
@@ -212,9 +251,15 @@ def aggregate(rows):
             continue
         # keep latest record per (test, rep)
         by.setdefault(r["model"], {})[(r["test"], r.get("rep", 0))] = r
-    judges = {}
+    ptag, pgrades, poff = judge_panel_grades(rows)
+    pfail = {}  # (model, task, rep, judge, answer hash) -> unreadable panel grades; after 2 the bench stops asking that judge
     for r in rows:
-        if r.get("type") == "judge" and r.get("score") is not None:
+        if ptag and r.get("type") == "judge" and r.get("panel") == ptag and r.get("score") is None:
+            k = (r["model"], r["task"], r.get("rep") or 0, r["judge"], r.get("ah"))
+            pfail[k] = pfail.get(k, 0) + 1
+    judges = {}  # older grades: no panel, or an earlier panel tag (they stand in until the re-grade reaches the answer)
+    for r in rows:
+        if r.get("type") == "judge" and r.get("score") is not None and (not ptag or r.get("panel") != ptag):
             judges.setdefault((r["model"], r["task"], r.get("rep") or 0), []).append(r["score"])
     task_info = {t["id"]: t for t in T.tasks()}
     reads = {}  # summary tier: (model, task, rep) -> {reader: grade}, latest per reader
@@ -311,7 +356,7 @@ def aggregate(rows):
         # quality
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
-        q_tried = q_err = q_out = v_tried = v_out = 0
+        q_tried = q_err = q_out = v_tried = v_out = j_panel = j_legacy = 0
         q_notes = [str(v.get("note") or "") for (t, _), v in tests.items() if t.startswith("q:")]
         # a bare "HTTP Error 4xx" is an outage when the same row also shows "No models loaded" (the model died and every request
         # until the reload bounced, Dec 2026); older records lost the server's reason (lsclient now keeps it)
@@ -344,6 +389,17 @@ def aggregate(rows):
             except Exception:
                 pass
             js = judges.get((key, tid, qrep))
+            if ti.get("judge") and ptag:
+                # fixed panel: grades of this answer's text only, each judge's average offset removed (judge_panel_grades)
+                ah = T.answer_hash(v.get("answer"))
+                cur = {j: g for j, g in pgrades.get((key, tid, qrep), {}).items() if g.get("ah") == ah}
+                pg = {j: g["score"] for j, g in cur.items()}
+                needed = {j for j in (next(iter(cur.values())).get("need") or cur) if pfail.get((key, tid, qrep, j, ah), 0) < 2} if cur else set()
+                if pg and needed <= set(pg):  # only once every panel judge that may grade it has: no one-judge scores
+                    js = [min(10.0, max(0.0, sc - poff.get(j, 0.0))) for j, sc in pg.items()]
+                    j_panel += 1
+                elif js:
+                    j_legacy += 1
             score = auto
             jm = None
             if ti.get("judge") and js:
@@ -371,6 +427,7 @@ def aggregate(rows):
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
         a["q_errors"] = q_err  # failed text requests (pick checks warn)
+        a["judge_tag"], a["judge_panel_n"], a["judge_legacy_n"] = ptag, j_panel, j_legacy  # writing grades: fixed panel vs older mixed panels
         # most requests hit an outage: the few that ran are no measure of the model
         a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_out * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
@@ -2221,7 +2278,7 @@ def build():
     # quality detail
     hdr = ["Model"] + [CAT_LABEL[c] for c in CATS] + ["Vision"]
     rws = [[m["name"]] + [f(m["cats"].get(c) * 100, 0) if m["cats"].get(c) is not None else "-" for c in CATS + ["vision"]] for m in ok]
-    L += ["## Quality by category", "", "Percent of points. Most tasks are graded automatically (rules, JSON checks, unit tests, exact answers). Writing and summaries also get scores from two local judge models of a different family than the model being graded.", "", table(hdr, rws), ""]
+    L += ["## Quality by category", "", "Percent of points. Most tasks are graded automatically (rules, JSON checks, unit tests, exact answers). " + judge_sentence(ok), "", table(hdr, rws), ""]
     # pros/cons
     L += ["## Pros, cons and recommended use", ""]
     for m in ok + [m for m in chat if m.get("load_failed")]:
