@@ -90,7 +90,8 @@ DEFAULTS = {
     "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
     # stall watchdog (Dec 2026): while the bench is working (not paused, idle or waiting), no new result for stall_alert_h
     # hours logs one STALL line; no result for stall_restart_h hours AND no main-loop log line for stall_quiet_h hours (a
-    # hung request) restarts the bench, at most stall_restarts_per_day times, then it only alerts. 0 turns a step off.
+    # hung request) restarts the bench, at most stall_restarts_per_day times, then it only alerts. 0 in any of the three
+    # restart keys turns restarts off; stall_alert_h 0 turns the watchdog off. A wake from sleep restarts the stall clock.
     # data/health.json is rewritten every health_tick_s seconds for the dashboard and other watchers.
     "stall_alert_h": 3, "stall_restart_h": 6, "stall_quiet_h": 2, "stall_restarts_per_day": 2, "health_tick_s": 300,
 }
@@ -196,6 +197,7 @@ def write_json(path, obj, **kw):
 HEALTH = os.path.join(DATA, "health.json")
 STATE = {"kind": "starting", "detail": "", "since": time.time()}  # working / waiting / paused / idle / starting
 _HEALTH_ALERTED = [None]
+_HEALTH_LAST_TICK = [None]  # a gap much longer than the tick means the Mac slept: no verdict on that tick
 
 
 def set_state(kind, detail=""):
@@ -229,8 +231,9 @@ def health_eval(now, kind, since, last_result, last_progress, restarts, cfg):
     if not alert_h or stalled < alert_h:
         return out
     out.update(status="stalled", action="alert")
-    if restart_h and stalled >= restart_h and quiet >= (cfg.get("stall_quiet_h") or 0):
-        if len([t for t in restarts if now - t < 86400]) < (cfg.get("stall_restarts_per_day") or 0):
+    quiet_h, per_day = cfg.get("stall_quiet_h") or 0, cfg.get("stall_restarts_per_day") or 0
+    if restart_h and quiet_h and per_day and stalled >= restart_h and quiet >= quiet_h:
+        if len([t for t in restarts if now - t < 86400]) < per_day:
             out["action"] = "restart"
         else:
             out["status"] = "stuck"
@@ -251,6 +254,10 @@ def health_tick(now=None):
     restarts = [t for t in restarts if now - t < 7 * 86400]
     kind, detail, since = STATE["kind"], STATE["detail"], STATE["since"]
     ev = health_eval(now, kind, since, last_result, PROGRESS[0], restarts, CFG)
+    gap, _HEALTH_LAST_TICK[0] = (now - _HEALTH_LAST_TICK[0] if _HEALTH_LAST_TICK[0] else 0), now
+    if gap > 3 * (CFG.get("health_tick_s") or 300):  # woke from sleep: start the stall clock again rather than restart
+        STATE["since"] = since = now
+        ev = health_eval(now, kind, since, last_result, PROGRESS[0], restarts, CFG)
     iso = lambda t: datetime.fromtimestamp(t).isoformat(timespec="seconds") if t else None  # noqa: E731
     out = {"ts": iso(now), "pid": os.getpid(), "status": ev["status"], "state": kind, "detail": detail, "since": iso(since),
            "last_result": iso(last_result), "last_main_log": iso(PROGRESS[0]), "stalled_h": ev["stalled_h"],
@@ -267,7 +274,9 @@ def health_tick(now=None):
             pass
         os.execv(sys.executable, [sys.executable] + sys.argv)
     write_json(HEALTH, out, indent=1)
-    if ev["action"] and _HEALTH_ALERTED[0] != episode:
+    if not ev["action"]:
+        _HEALTH_ALERTED[0] = None  # a later stall in the same state is a new episode
+    elif _HEALTH_ALERTED[0] != episode:
         _HEALTH_ALERTED[0] = episode
         if ev["status"] == "stuck":
             log(f"STALL: still no new result after {ev['stalled_h']} h on {detail}; restart limit reached, needs a look")
@@ -278,14 +287,19 @@ def health_tick(now=None):
 
 
 def health_loop():
+    err = None
     while True:
         try:
             health_tick()
+            err = None
         except Exception as e:  # noqa  the watchdog must never take the bench down
-            if _HEALTH_ALERTED[0] != "error":
-                _HEALTH_ALERTED[0] = "error"
+            if err != str(e):
+                err = str(e)
                 log(f"health check error: {e}")
-        time.sleep(CFG.get("health_tick_s") or 300)
+        try:
+            time.sleep(max(30, float(CFG.get("health_tick_s") or 300)))
+        except Exception:
+            time.sleep(300)
 
 
 def _retryable(r):
@@ -2591,15 +2605,18 @@ def note_pick_changes(new):
     except Exception:
         old = None
     ch = pick_diff(old, new) if old is not None else []
+    # a lead inside the noise can flip between two tied models from build to build: not news
+    ch = [c for c in ch if not (str(c["sure"]).startswith("tie") and str(next((p.get("sure", "") for p in old or []
+                                                                               if p["label"] == c["label"]), "")).startswith("tie"))]
     ts = datetime.now().isoformat(timespec="seconds")
+    if new and (old is None or new != old):  # baseline first: a failed append below can't repeat the alert next build
+        write_json(PICKS_LAST, new, indent=1)
     if ch:
         with open(PICK_CHANGES, "a", encoding="utf-8") as f:
             for c in ch:
                 f.write(json.dumps({"ts": ts, **c}, ensure_ascii=False) + "\n")
         for c in ch:
             log(f"PICK CHANGE: {c['label']}: {c['old'] or 'none'} -> {c['new'] or 'none'}" + (f" ({c['sure']})" if c["sure"] else ""))
-    if new and (old is None or ch):
-        write_json(PICKS_LAST, new, indent=1)
     return ch
 
 
@@ -2773,8 +2790,8 @@ def main():
     except Exception as e:  # noqa
         log(f"lms ls failed: {e}")
     while True:
-        st = L.ensure_server(log)
         set_state("waiting", "LM Studio server")
+        st = L.ensure_server(log)
         if st == "ok":
             break
         if st == "auth":
@@ -2790,6 +2807,7 @@ def main():
         time.sleep(600)
         maybe_restart()
     report.NOTE = ""
+    set_state("working", "planning")
     global GUARD
     GUARD = L.Guard(swap_gb=SWAP_ABORT_GB, disk_gb=DISK_ABORT_GB, extra=in_blackout)
     try:  # a crash during an oMLX row leaves LM Studio on oMLX: switch back first, so the start record and the runtime

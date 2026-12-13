@@ -50,7 +50,9 @@ class HealthEval(unittest.TestCase):
         self.assertEqual(ev(since_h=1, result_h=40, quiet_h=1)["status"], "ok")
 
     def test_switches_turn_steps_off(self):
-        self.assertEqual(ev(result_h=7, quiet_h=3, cfg={**CFG, "stall_restart_h": 0})["action"], "alert")
+        for k in ("stall_restart_h", "stall_quiet_h", "stall_restarts_per_day"):
+            r = ev(result_h=7, quiet_h=3, cfg={**CFG, k: 0})
+            self.assertEqual((r["status"], r["action"]), ("stalled", "alert"), k)
         self.assertIsNone(ev(result_h=70, quiet_h=70, cfg={**CFG, "stall_alert_h": 0})["action"])
 
     def test_defaults_are_on(self):
@@ -70,7 +72,7 @@ class HealthTick(unittest.TestCase):
         self.patches = [mock.patch.object(B, "RESULTS", self.results), mock.patch.object(B, "HEALTH", os.path.join(d, "h.json")),
                         mock.patch.object(B, "CFG", {**B.CFG, **CFG}), mock.patch.object(B, "log", self.logs.append),
                         mock.patch.object(B.L, "disk_free_gb", lambda: 50.0), mock.patch.object(B, "PROGRESS", [time.time()]),
-                        mock.patch.object(B, "_HEALTH_ALERTED", [None]),
+                        mock.patch.object(B, "_HEALTH_ALERTED", [None]), mock.patch.object(B, "_HEALTH_LAST_TICK", [None]),
                         mock.patch.object(B, "STATE", {"kind": "working", "detail": "m1", "since": time.time() - 5 * H})]
         for p in self.patches:
             p.start()
@@ -99,11 +101,62 @@ class HealthTick(unittest.TestCase):
         un.assert_called_once()
         self.assertEqual(len(json.load(open(B.HEALTH))["restarts"]), 1)
 
+    def test_persisted_restart_limit_holds_after_exec(self):
+        json.dump({"restarts": [time.time() - H, time.time() - 2 * H]}, open(B.HEALTH, "w"))
+        B.PROGRESS[0] = time.time() - 3 * H
+        B.STATE["since"] = time.time() - 8 * H
+        old = time.time() - 7 * H
+        os.utime(self.results, (old, old))
+        with mock.patch.object(B.os, "execv") as ex:
+            out = B.health_tick()
+        ex.assert_not_called()
+        self.assertEqual(out["status"], "stuck")
+        self.assertTrue(any("restart limit" in x for x in self.logs))
+
+    def test_wake_from_sleep_is_not_a_hang(self):
+        B.PROGRESS[0] = time.time() - 3 * H
+        B.STATE["since"] = time.time() - 8 * H
+        old = time.time() - 7 * H
+        os.utime(self.results, (old, old))
+        B._HEALTH_LAST_TICK[0] = time.time() - 7 * H  # the last tick was before the sleep
+        with mock.patch.object(B.os, "execv") as ex:
+            out = B.health_tick()
+        ex.assert_not_called()
+        self.assertEqual(out["status"], "ok")
+
+    def test_second_stall_in_the_same_state_alerts_again(self):
+        B.health_tick()
+        now = time.time()
+        os.utime(self.results, (now, now))  # a row arrives: episode over
+        B.health_tick()
+        old = now - 4 * H
+        os.utime(self.results, (old, old))  # and it stalls again
+        B.health_tick()
+        self.assertEqual(len([x for x in self.logs if x.startswith("STALL")]), 2)
+
     def test_waits_inside_work_do_not_stall(self):
         with B.waiting("disk space"):
             self.assertEqual(B.health_tick()["status"], "waiting")
         self.assertEqual(B.STATE["kind"], "working")
         self.assertEqual(B.health_tick()["status"], "ok")  # the clock restarts after the wait
+
+
+class States(unittest.TestCase):
+    def test_only_the_main_thread_counts_as_progress(self):
+        import threading
+        with mock.patch.object(B, "PROGRESS", [0.0]), mock.patch.object(B, "LOG", os.devnull), mock.patch("builtins.print"):
+            t = threading.Thread(target=B.log, args=("download 50%",))
+            t.start(); t.join()
+            self.assertEqual(B.PROGRESS[0], 0.0)
+            B.log("main loop line")
+            self.assertGreater(B.PROGRESS[0], 0.0)
+
+    def test_download_wait_is_a_wait(self):
+        seen = []
+        with mock.patch.object(B, "STATE", {"kind": "working", "detail": "m", "since": 0.0}), \
+                mock.patch.object(B, "active_downloads", lambda: seen.append(B.STATE["kind"]) or []):
+            B.wait_downloads()
+        self.assertEqual(seen, ["waiting"])
 
 
 class PickChanges(unittest.TestCase):
@@ -143,6 +196,11 @@ class PickChanges(unittest.TestCase):
         self.assertEqual(len(open(B.PICK_CHANGES).read().splitlines()), 3)
         self.assertIn("PICK CHANGE: Coding: a -> b (tie with a)", self.logs)
         self.assertEqual(B.note_pick_changes(new), [])  # the new picks are the baseline now
+
+    def test_tie_flip_is_not_news(self):
+        B.note_pick_changes([{"label": "Coding", "key": "a", "sure": "tie with b"}])
+        self.assertEqual(B.note_pick_changes([{"label": "Coding", "key": "b", "sure": "tie with a"}]), [])
+        self.assertEqual(json.load(open(B.PICKS_LAST))[0]["key"], "b")
 
     def test_empty_build_is_not_a_verdict(self):
         B.note_pick_changes(self.P1)
