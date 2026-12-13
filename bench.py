@@ -35,6 +35,9 @@ DEFAULTS = {
     "priority": ["qwen3.8-27b", "qwen3.6-35b", "holo4", "lfm2.5-24b", "muse-glimmer", "nemotron", "mimo",
                  "minicpm-v-4.7-35b", "bonsai", "qwen3-vl-4b", "minicpm-v-4.7-1b", "minicpm5", "d1-3b"],
     "judges": ["qwen3.8-27b", "muse-glimmer", "lfm2.5-24b", "nemotron-3.5-bolt", "qwen3.6-35b"],
+    # fixed judge panel (Dec 13 2026), replaces "judges" when set: {"tag": "2026-12-13", "judges": [exact model keys from
+    # three families]}. A new tag re-grades every writing answer, judge_rejudge_per_pass older grades between models.
+    "judge_panel": None, "judge_rejudge_per_pass": 60,
     "families": {"holo": "qwen", "underdog": "qwen", "sage": "qwen", "qwen": "qwen", "bonsai": "qwen", "mimo": "xiaomi", "lfm": "liquid", "d1-": "liquid",
                  "glimmer": "meta", "muse": "meta", "nemotron": "nvidia", "minicpm": "openbmb",
                  "gemma": "google", "gpt-oss": "openai", "mistral": "mistral", "granite": "ibm"},
@@ -1815,8 +1818,48 @@ def run_embedding(m, c, todo):
 
 # ---------------------------------------------------------------- judging
 
-def run_judges(models):
+def judge_panel():
+    """config judge_panel {"tag": ..., "judges": [exact model keys]}: one fixed panel grades every writing answer, each
+    answer by every panel judge outside its family. Dec 13 2026 audit: the keyword judge list had graded answers with
+    panels of 1 to 8 judges as files were renamed and re-downloaded, so writing scores weren't comparable across models.
+    Grades carry the tag and the hash of the answer they read; report.py uses the newest tag's grades and falls back to
+    the older mixed grades until the re-grade reaches an answer."""
+    p = CFG.get("judge_panel") or {}
+    return p if p.get("tag") and p.get("judges") else None
+
+
+def panel_work(answers, res, panel):
+    """judge -> answers the panel still has to grade. Every panel judge outside the answer's family grades it once per
+    answer text (a re-run answer is graded again); a judge whose reply can't be parsed gets 2 tries per answer text."""
+    tag = panel["tag"]
+    got = {}
+    for r in res:
+        if r.get("type") == "judge" and r.get("panel") == tag:
+            g = got.setdefault((r["model"], r["task"], r.get("rep") or 0, r["judge"]), {"ok": set(), "tries": {}})
+            g["tries"][r.get("ah")] = g["tries"].get(r.get("ah"), 0) + 1
+            if r.get("score") is not None:
+                g["ok"].add(r.get("ah"))
+    work = {}
+    for a in answers:
+        tid, rp, ah = a["test"][2:], a.get("rep") or 0, T.answer_hash(a["answer"])
+        for j in panel["judges"]:
+            if j == base_key(a["model"]) or family(j) == family(a["model"]):
+                continue
+            g = got.get((a["model"], tid, rp, j))
+            if g and (ah in g["ok"] or g["tries"].get(ah, 0) >= 2):
+                continue
+            work.setdefault(j, []).append(a)
+    return work
+
+
+def run_judges(models, rejudge=None):
+    """Grade writing answers. With a judge panel (config judge_panel), answers no judge has graded yet are always done;
+    answers that only have grades from the older mixed panels are re-graded at most `rejudge` at a time (None: all),
+    picks first, so the re-grade fits between models without holding the test queue."""
     res = load_results()
+    panel = judge_panel()
+    if panel:
+        return run_panel_judges(models, res, panel, rejudge)
     judged_tasks = {t["id"]: t for t in T.tasks() if t.get("judge")}
     answers = [r for r in res if r.get("final") and str(r.get("test", "")).startswith("q:") and r["test"][2:] in judged_tasks and r.get("answer")]
     have = {}
@@ -1859,6 +1902,55 @@ def run_judges(models):
             rp = a.get("rep") or 0
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score,
                     "note": (ans or err or "")[:300], "final": True, "test": f"judge:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
+        L.unload_all()
+
+
+def run_panel_judges(models, res, panel, rejudge=None):
+    judged_tasks = {t["id"]: t for t in T.tasks() if t.get("judge")}
+    answers = {}
+    for r in res:  # latest final answer per (model, task, rep), as report.py reads them
+        if r.get("final") and str(r.get("test", "")).startswith("q:") and r["test"][2:] in judged_tasks and r.get("answer"):
+            answers[(r["model"], r["test"], r.get("rep") or 0)] = r
+    keys = {m["key"] for m in models}
+    missing = [j for j in panel["judges"] if j not in keys]
+    if missing:
+        if getattr(run_panel_judges, "_missing", None) != missing:
+            log(f"judge panel {panel['tag']} paused: {', '.join(missing)} not installed (writing answers wait for their grades)")
+            run_panel_judges._missing = missing
+        return
+    legacy = {(r["model"], r["task"], r.get("rep") or 0) for r in res if r.get("type") == "judge" and r.get("panel") != panel["tag"]}
+    work = panel_work(list(answers.values()), res, panel)
+    finals = set(CFG.get("final_models") or [])
+    fresh, old = {}, {}
+    for j, items in work.items():
+        fresh[j] = [a for a in items if (a["model"], a["test"][2:], a.get("rep") or 0) not in legacy]
+        old[j] = sorted((a for a in items if (a["model"], a["test"][2:], a.get("rep") or 0) in legacy),
+                        key=lambda a: (base_key(a["model"]) not in finals, a["model"], a["test"], a.get("rep") or 0))
+    if rejudge is not None and old:
+        # a slice of the re-grade per pass, one judge load: the judge with the most older grades left
+        jmax = max(old, key=lambda x: len(old[x]))
+        old = {j: (v[:rejudge] if j == jmax else []) for j, v in old.items()}
+    work = {j: fresh[j] + old[j] for j in work if fresh[j] or old[j]}
+    for j, items in work.items():
+        check_pause()
+        left = sum(len(v) for v in panel_work(list(answers.values()), res, panel).values())
+        log(f"== judging with {j} (panel {panel['tag']}): {len(items)} answers, {left} panel grades still to do")
+        c = Ctx({"key": j, "format": next((m.get("format") for m in models if m["key"] == j), ""), "path": ""})
+        if not c.ensure(32768):
+            log(f"  judge {j} failed to load"); continue
+        for a in items:
+            check_pause()
+            t = judged_tasks[a["test"][2:]]
+            prompt = T.judge_prompt(t, a["answer"])
+            ans, stats, err = L.chat_v1(c.ident, prompt, system=T.JUDGE_SYSTEM, max_tokens=400, reasoning="off")
+            if err or not ans or T.parse_judge(ans) is None:
+                r2 = L.chat_stream(c.ident, [{"role": "system", "content": T.JUDGE_SYSTEM}, {"role": "user", "content": prompt}], max_tokens=3000)
+                ans, err = r2.get("answer"), r2.get("error")
+            score = T.parse_judge(ans or "")
+            rp = a.get("rep") or 0
+            record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score, "panel": panel["tag"],
+                    "ah": T.answer_hash(a["answer"]), "note": (ans or err or "")[:300], "final": True,
+                    "test": f"judge@{panel['tag']}:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
         L.unload_all()
 
 
@@ -2186,6 +2278,7 @@ def protected_key(key):
     """Picks, judges, summary readers and protected models: their files are only deleted by an entry with "pick_ok": true."""
     k = base_key(key)
     exact = set(CFG.get("final_models") or []) | set(CFG.get("rerun_on_update") or []) | set(CFG.get("protect_models") or [])
+    exact |= set((judge_panel() or {}).get("judges") or [])
     frags = [x.lower() for x in (CFG.get("judges") or []) + (CFG.get("summary_readers") or []) + (CFG.get("summary_reader_backup") or [])]
     return k in exact or any(x in k.lower() for x in frags)
 
@@ -2562,7 +2655,7 @@ def main():
                     break
             if todo and phase >= 1 and not JUDGED[0] and not ARGS.no_judge and not ARGS.smoke:
                 # score the new writing answers before the long agent phases
-                run_judges(models); run_summary_readers(models); JUDGED[0] = True
+                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 60)); run_summary_readers(models); JUDGED[0] = True
                 build_report()
             if phase == 0:
                 todo.sort(key=lambda m: (m["type"].startswith("embed"), prio(m["key"]), m.get("size_bytes") or 0))
@@ -2623,6 +2716,9 @@ def main():
             wait_downloads()
             wait_slot(first); first = False
             maybe_restart()
+            if judge_panel() and not ARGS.no_judge and not ARGS.smoke and CFG.get("judge_rejudge_per_pass", 60):
+                # re-grade a slice of the older writing grades with the fixed panel between models (one judge load)
+                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 60))
             run_model(todo[0], phase, phases)
             if todo[0].get("engine") == "omlx":
                 L.unload_all()
