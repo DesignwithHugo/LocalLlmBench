@@ -12,13 +12,29 @@ import report as R  # noqa: E402
 
 class SpeedBand(unittest.TestCase):
     def test_floor_and_measured(self):
-        a, b = {"tg_d8k": 100.0, "tg_short_spread": None}, {"tg_d8k": 98.0, "tg_short_spread": None}
+        a, b = {"tg_d8k": 100.0, "tg_short_rspread": None}, {"tg_d8k": 98.0, "tg_short_rspread": None}
         self.assertAlmostEqual(R.speed_band(a, b), R.SPEED_FLOOR * 100)
-        a["tg_short_spread"], b["tg_short_spread"] = 5.0, 5.0  # 5% of ~100 each, in quadrature: about 7 tok/s
+        a["tg_short_rspread"], b["tg_short_rspread"] = 5.0, 5.0  # 5% of ~100 each, in quadrature: about 7 tok/s
         self.assertAlmostEqual(R.speed_band(a, b), ((5.0) ** 2 + (4.9) ** 2) ** 0.5, places=3)
-        b["tg_short_spread"] = None  # a row without repeats borrows the other's spread
+        b["tg_short_rspread"] = None  # a row without repeats borrows the other's spread
         self.assertGreater(R.speed_band(a, b), 6.9)
         self.assertGreaterEqual(R.speed_band({"tg_d8k": 3.0}, {"tg_d8k": 2.0}), 0.5)
+
+
+class NoiseFallbacks(unittest.TestCase):
+    def test_robust_spread_ignores_one_slow_run(self):
+        xs = [58.0, 57.5, 58.4, 44.0, 46.8, 58.1, 57.9]
+        self.assertLess(R.rspread(xs), R.spread(xs) / 2)
+
+    def test_rows_without_repeats_get_the_typical_band(self):
+        saved = dict(R.TYPICAL_HW)
+        try:
+            R.set_typical_hw([{"quality": 90, "quality_hw": 1.0, "quality_reps": 4}] * 3)
+            self.assertAlmostEqual(R.TYPICAL_HW["quality"], 2.0)
+            a, b = {"quality": 90}, {"quality": 89}
+            self.assertAlmostEqual(R.noise(a, b, "quality"), (2 * 2.0 ** 2) ** 0.5)
+        finally:
+            R.TYPICAL_HW.clear(); R.TYPICAL_HW.update(saved)
 
 
 class RegradedLine(unittest.TestCase):
