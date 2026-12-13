@@ -36,8 +36,9 @@ DEFAULTS = {
                  "minicpm-v-4.7-35b", "bonsai", "qwen3-vl-4b", "minicpm-v-4.7-1b", "minicpm5", "d1-3b"],
     "judges": ["qwen3.8-27b", "muse-glimmer", "lfm2.5-24b", "nemotron-3.5-bolt", "qwen3.6-35b"],
     # fixed judge panel (Dec 13 2026), replaces "judges" when set: {"tag": "2026-12-13", "judges": [exact model keys from
-    # three families]}. A new tag re-grades every writing answer, judge_rejudge_per_pass older grades between models.
-    "judge_panel": None, "judge_rejudge_per_pass": 60,
+    # three families]}. A new tag re-grades every writing answer, judge_rejudge_per_pass older answers between models
+    # (each with all its panel grades); new answers are always graded right away.
+    "judge_panel": None, "judge_rejudge_per_pass": 25,
     "families": {"holo": "qwen", "underdog": "qwen", "sage": "qwen", "qwen": "qwen", "bonsai": "qwen", "mimo": "xiaomi", "lfm": "liquid", "d1-": "liquid",
                  "glimmer": "meta", "muse": "meta", "nemotron": "nvidia", "minicpm": "openbmb",
                  "gemma": "google", "gpt-oss": "openai", "mistral": "mistral", "granite": "ibm"},
@@ -1854,8 +1855,8 @@ def panel_work(answers, res, panel):
 
 def run_judges(models, rejudge=None):
     """Grade writing answers. With a judge panel (config judge_panel), answers no judge has graded yet are always done;
-    answers that only have grades from the older mixed panels are re-graded at most `rejudge` at a time (None: all),
-    picks first, so the re-grade fits between models without holding the test queue."""
+    answers that only have grades from the older mixed panels are re-graded at most `rejudge` answers at a time (None:
+    all), picks first, so the re-grade fits between models without holding the test queue."""
     res = load_results()
     panel = judge_panel()
     if panel:
@@ -1905,39 +1906,58 @@ def run_judges(models, rejudge=None):
         L.unload_all()
 
 
+LISTED = [[]]  # every model LM Studio lists, set by main() each pass (judges may sit outside --only or a hold)
+JUDGE_LOAD_FAILED = {}  # judge key -> time its load failed; skipped for 6 hours so the rest of the re-grade moves on
+
+
 def run_panel_judges(models, res, panel, rejudge=None):
     judged_tasks = {t["id"]: t for t in T.tasks() if t.get("judge")}
     answers = {}
-    for r in res:  # latest final answer per (model, task, rep), as report.py reads them
-        if r.get("final") and str(r.get("test", "")).startswith("q:") and r["test"][2:] in judged_tasks and r.get("answer"):
-            answers[(r["model"], r["test"], r.get("rep") or 0)] = r
-    keys = {m["key"] for m in models}
-    missing = [j for j in panel["judges"] if j not in keys]
+    for r in res:  # latest final answer per (model, task, rep), as report.py reads them (it drops @mtp rows)
+        if r.get("final") and str(r.get("test", "")).startswith("q:") and r["test"][2:] in judged_tasks and r.get("answer") \
+                and not str(r.get("model", "")).endswith("@mtp"):
+            answers[(r["model"], r["test"][2:], r.get("rep") or 0)] = r
+    pool = {m["key"]: m for m in list(LISTED[0]) + list(models)}
+    missing = [j for j in panel["judges"] if j not in pool]
     if missing:
         if getattr(run_panel_judges, "_missing", None) != missing:
             log(f"judge panel {panel['tag']} paused: {', '.join(missing)} not installed (writing answers wait for their grades)")
             run_panel_judges._missing = missing
         return
-    legacy = {(r["model"], r["task"], r.get("rep") or 0) for r in res if r.get("type") == "judge" and r.get("panel") != panel["tag"]}
+    run_panel_judges._missing = None
+    now = time.time()
+    down = {j for j, t in JUDGE_LOAD_FAILED.items() if now - t < 6 * 3600}
+    # answers graded only by the older mixed panels (and not re-run since) are the re-grade; everything else is new
+    legacy_ts = {}
+    for r in res:
+        if r.get("type") == "judge" and r.get("panel") != panel["tag"]:
+            k = (r["model"], r["task"], r.get("rep") or 0)
+            legacy_ts[k] = max(legacy_ts.get(k, ""), str(r.get("ts") or ""))
+    is_old = lambda k: k in legacy_ts and str(answers[k].get("ts") or "") <= legacy_ts[k]  # noqa: E731
     work = panel_work(list(answers.values()), res, panel)
+    need = {}  # answer key -> judges still to grade it
+    for j, items in work.items():
+        if j in down:
+            continue
+        for a in items:
+            need.setdefault((a["model"], a["test"][2:], a.get("rep") or 0), []).append(j)
     finals = set(CFG.get("final_models") or [])
-    fresh, old = {}, {}
-    for j, items in work.items():
-        fresh[j] = [a for a in items if (a["model"], a["test"][2:], a.get("rep") or 0) not in legacy]
-        old[j] = sorted((a for a in items if (a["model"], a["test"][2:], a.get("rep") or 0) in legacy),
-                        key=lambda a: (base_key(a["model"]) not in finals, a["model"], a["test"], a.get("rep") or 0))
-    if rejudge is not None and old:
-        # a slice of the re-grade per pass, one judge load: the judge with the most older grades left
-        jmax = max(old, key=lambda x: len(old[x]))
-        old = {j: (v[:rejudge] if j == jmax else []) for j, v in old.items()}
-    work = {j: fresh[j] + old[j] for j in work if fresh[j] or old[j]}
-    for j, items in work.items():
+    old = sorted((k for k in need if is_old(k)), key=lambda k: (base_key(k[0]) not in finals, k))
+    take = {k for k in need if not is_old(k)} | set(old if rejudge is None else old[:rejudge])
+    # a slice is whole answers: each one gets every panel grade in the same pass, so report.py can switch it over at once
+    todo = {}
+    for k in sorted(take):
+        for j in need[k]:
+            todo.setdefault(j, []).append(answers[k])
+    left = sum(len(v) for v in need.values())
+    for j, items in todo.items():
         check_pause()
-        left = sum(len(v) for v in panel_work(list(answers.values()), res, panel).values())
         log(f"== judging with {j} (panel {panel['tag']}): {len(items)} answers, {left} panel grades still to do")
-        c = Ctx({"key": j, "format": next((m.get("format") for m in models if m["key"] == j), ""), "path": ""})
+        c = Ctx({"key": j, "format": (pool[j].get("format") or ""), "path": ""})
         if not c.ensure(32768):
-            log(f"  judge {j} failed to load"); continue
+            JUDGE_LOAD_FAILED[j] = time.time()
+            log(f"  judge {j} failed to load; its grades wait 6 h, the rest of the panel goes on"); continue
+        eligible_j = lambda a: [x for x in panel["judges"] if x != base_key(a["model"]) and family(x) != family(a["model"])]  # noqa: E731
         for a in items:
             check_pause()
             t = judged_tasks[a["test"][2:]]
@@ -1948,8 +1968,9 @@ def run_panel_judges(models, res, panel, rejudge=None):
                 ans, err = r2.get("answer"), r2.get("error")
             score = T.parse_judge(ans or "")
             rp = a.get("rep") or 0
+            left -= 1
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score, "panel": panel["tag"],
-                    "ah": T.answer_hash(a["answer"]), "note": (ans or err or "")[:300], "final": True,
+                    "ah": T.answer_hash(a["answer"]), "need": eligible_j(a), "note": (ans or err or "")[:300], "final": True,
                     "test": f"judge@{panel['tag']}:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
         L.unload_all()
 
@@ -2605,6 +2626,7 @@ def main():
             runnable = {m["key"] for m in models}  # before holds and waits: a held row still has tests to run
             # the delete guard sees every listed model (also excluded or --only-filtered ones) and every row before holds
             listed = models + [m for m in allm if not any(m is x for x in models)]
+            LISTED[0] = listed
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
@@ -2655,7 +2677,7 @@ def main():
                     break
             if todo and phase >= 1 and not JUDGED[0] and not ARGS.no_judge and not ARGS.smoke:
                 # score the new writing answers before the long agent phases
-                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 60)); run_summary_readers(models); JUDGED[0] = True
+                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 25)); run_summary_readers(models); JUDGED[0] = True
                 build_report()
             if phase == 0:
                 todo.sort(key=lambda m: (m["type"].startswith("embed"), prio(m["key"]), m.get("size_bytes") or 0))
@@ -2716,9 +2738,9 @@ def main():
             wait_downloads()
             wait_slot(first); first = False
             maybe_restart()
-            if judge_panel() and not ARGS.no_judge and not ARGS.smoke and CFG.get("judge_rejudge_per_pass", 60):
-                # re-grade a slice of the older writing grades with the fixed panel between models (one judge load)
-                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 60))
+            if judge_panel() and not ARGS.no_judge and not ARGS.smoke and CFG.get("judge_rejudge_per_pass", 25):
+                # re-grade a slice of the older writing answers with the fixed panel between models
+                run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 25))
             run_model(todo[0], phase, phases)
             if todo[0].get("engine") == "omlx":
                 L.unload_all()

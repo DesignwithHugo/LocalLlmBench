@@ -251,11 +251,16 @@ def aggregate(rows):
             continue
         # keep latest record per (test, rep)
         by.setdefault(r["model"], {})[(r["test"], r.get("rep", 0))] = r
-    judges = {}
-    for r in rows:
-        if r.get("type") == "judge" and r.get("score") is not None and not r.get("panel"):
-            judges.setdefault((r["model"], r["task"], r.get("rep") or 0), []).append(r["score"])
     ptag, pgrades, poff = judge_panel_grades(rows)
+    pfail = {}  # (model, task, rep, judge, answer hash) -> unreadable panel grades; after 2 the bench stops asking that judge
+    for r in rows:
+        if ptag and r.get("type") == "judge" and r.get("panel") == ptag and r.get("score") is None:
+            k = (r["model"], r["task"], r.get("rep") or 0, r["judge"], r.get("ah"))
+            pfail[k] = pfail.get(k, 0) + 1
+    judges = {}  # older grades: no panel, or an earlier panel tag (they stand in until the re-grade reaches the answer)
+    for r in rows:
+        if r.get("type") == "judge" and r.get("score") is not None and (not ptag or r.get("panel") != ptag):
+            judges.setdefault((r["model"], r["task"], r.get("rep") or 0), []).append(r["score"])
     task_info = {t["id"]: t for t in T.tasks()}
     reads = {}  # summary tier: (model, task, rep) -> {reader: grade}, latest per reader
     for r in rows:
@@ -387,8 +392,10 @@ def aggregate(rows):
             if ti.get("judge") and ptag:
                 # fixed panel: grades of this answer's text only, each judge's average offset removed (judge_panel_grades)
                 ah = T.answer_hash(v.get("answer"))
-                pg = {j: g["score"] for j, g in pgrades.get((key, tid, qrep), {}).items() if g.get("ah") == ah}
-                if pg:
+                cur = {j: g for j, g in pgrades.get((key, tid, qrep), {}).items() if g.get("ah") == ah}
+                pg = {j: g["score"] for j, g in cur.items()}
+                needed = {j for j in (next(iter(cur.values())).get("need") or cur) if pfail.get((key, tid, qrep, j, ah), 0) < 2} if cur else set()
+                if pg and needed <= set(pg):  # only once every panel judge that may grade it has: no one-judge scores
                     js = [min(10.0, max(0.0, sc - poff.get(j, 0.0))) for j, sc in pg.items()]
                     j_panel += 1
                 elif js:

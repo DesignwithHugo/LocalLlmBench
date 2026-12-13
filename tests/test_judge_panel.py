@@ -97,10 +97,46 @@ class RunPanel(unittest.TestCase):
         new = ans("n/new")
         recs, _, loads = self.run_with(old + legacy + [new], PANEL["judges"], rejudge=4, finals=["pick/model"])
         regraded = [r for r in recs if r["model"] != "n/new"]
-        self.assertEqual(len(regraded), 4)
-        self.assertEqual(len({r["judge"] for r in regraded}), 1)
+        self.assertEqual(len({r["model"] for r in regraded}), 4, "a slice is 4 whole answers")
+        self.assertEqual(len(regraded), 12, "each with every panel grade")
         self.assertIn("pick/model", {r["model"] for r in regraded})
+        self.assertEqual(len(loads), 3)
         self.assertEqual(len([r for r in recs if r["model"] == "n/new"]), 3, "new answers are always graded by the whole panel")
+
+    def test_rerun_answer_after_old_grades_counts_as_new(self):
+        a = dict(ans("m/x"), ts="2026-12-14T10:00:00")
+        legacy = [{"type": "judge", "model": "m/x", "task": "write_email_es", "judge": "old", "score": 9, "rep": 0, "ts": "2026-12-01T00:00:00"}]
+        recs, _, _ = self.run_with([a] + legacy, PANEL["judges"], rejudge=0)
+        self.assertEqual(len(recs), 3)
+
+    def test_judge_that_fails_to_load_does_not_stall_the_rest(self):
+        B.JUDGE_LOAD_FAILED.clear()
+        bad = PANEL["judges"][0]
+        recs, logs, loads = [], [], []
+
+        class Ctx:
+            def __init__(self, m):
+                self.ident = m["key"]; self.key = m["key"]; loads.append(m["key"])
+
+            def ensure(self, ctx):
+                return self.key != bad
+        res = [ans("g/gemma")]
+        with mock.patch.dict(B.CFG, {"judge_panel": PANEL, "final_models": []}), mock.patch.object(B, "load_results", return_value=res), \
+                mock.patch.object(B, "Ctx", Ctx), mock.patch.object(B, "record", recs.append), mock.patch.object(B, "log", logs.append), \
+                mock.patch.object(B, "check_pause", lambda: None), mock.patch.object(B.L, "chat_v1", return_value=("SCORE: 7", {}, None)), \
+                mock.patch.object(B.L, "unload_all", lambda: None):
+            B.run_judges([{"key": k, "type": "llm"} for k in PANEL["judges"]])
+            self.assertEqual({r["judge"] for r in recs}, set(PANEL["judges"][1:]))
+            loads.clear()
+            B.run_judges([{"key": k, "type": "llm"} for k in PANEL["judges"]])
+            self.assertNotIn(bad, loads, "a judge that just failed to load is skipped for a while")
+        B.JUDGE_LOAD_FAILED.clear()
+
+    def test_judges_outside_the_filtered_list_still_count(self):
+        B.run_panel_judges.__dict__.pop("_missing", None)
+        with mock.patch.object(B, "LISTED", [[{"key": PANEL["judges"][2], "type": "llm"}]]):
+            recs, logs, _ = self.run_with([ans("g/gemma")], PANEL["judges"][:2])
+        self.assertEqual(len(recs), 3)
 
     def test_panel_judges_are_protected_from_deletes(self):
         with mock.patch.dict(B.CFG, {"judge_panel": PANEL, "judges": [], "summary_readers": [], "summary_reader_backup": []}):
@@ -132,6 +168,14 @@ class ReportPanel(unittest.TestCase):
         raw = lambda k: sum(x["score"] for x in g[k].values()) / len(g[k])  # noqa: E731
         self.assertAlmostEqual(raw(("m0", "write_email_es", 0)) - raw(("a/sibling", "write_email_es", 0)), 1.0)
 
+    def test_grades_from_an_earlier_tag_stand_in_as_older_grades(self):
+        text = "Estimado alumno: acepto tu entrega."
+        base = {"model": "g/gemma", "test": "q:write_email_es", "rep": 0, "answer": text, "final": True, "score": 1.0, "note": ""}
+        with mock.patch.dict(report.CFG, {"judge_panel": {"tag": "p2"}}):
+            _, M = report.aggregate([base, grade("g/gemma", "a/j", 6, text=text, tag="p1")])
+        self.assertEqual(M["g/gemma"]["judge_legacy_n"], 1)
+        self.assertAlmostEqual(M["g/gemma"]["tasks"]["write_email_es"]["judge"], 6.0)
+
     def test_tag_from_records_when_config_has_none(self):
         rows = [dict(grade("m", "a", 5, tag="p0"), ts="2026-12-01"), dict(grade("m", "a", 5, tag="p1"), ts="2026-12-14")]
         with mock.patch.dict(report.CFG, {}, clear=True):
@@ -148,6 +192,14 @@ class ReportPanel(unittest.TestCase):
             m = M["g/gemma"]
             self.assertEqual((m["judge_panel_n"], m["judge_legacy_n"]), (1, 0))
             self.assertAlmostEqual(m["tasks"]["write_email_es"]["judge"], 4.0)
+            # one panel judge of two so far: not enough, the older grade stands in
+            half = [dict(panel[0], need=["a/j", "b/j"])]
+            _, M = report.aggregate([base] + legacy + half)
+            self.assertEqual((M["g/gemma"]["judge_panel_n"], M["g/gemma"]["judge_legacy_n"]), (0, 1))
+            # a judge that gave up (2 unreadable replies) no longer holds the answer back
+            gave_up = [dict(grade("g/gemma", "b/j", None, text=text))] * 2
+            _, M = report.aggregate([base] + legacy + half + gave_up)
+            self.assertEqual(M["g/gemma"]["judge_panel_n"], 1)
             # the answer was re-run: the panel grades were for the old text, so the older grade stands in and is counted
             _, M = report.aggregate([dict(base, answer=text + " Nuevo.")] + legacy + panel)
             self.assertEqual((M["g/gemma"]["judge_panel_n"], M["g/gemma"]["judge_legacy_n"]), (0, 1))
