@@ -2,7 +2,7 @@
 
 An unattended benchmark for every model in your LM Studio library on an Apple Silicon Mac. It loads one model at a time, measures speed, memory and context, runs a small quality set, then puts each model to work as an **agent** in a simulated workspace and grades what actually happened. Python standard library only. Nothing leaves your Mac; the only network use is the optional download queue, which asks LM Studio to fetch models.
 
-**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 126 rows (101 distinct models plus quant, engine and MTP variants), 117 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the picks (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
+**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 157 rows (105 distinct models plus quant, engine and MTP variants), 120 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
 ![Quality against generation speed at 8k context, one dot per model; rose dots are the best trade-offs, amber rings the current picks](results/m1-max-64gb/charts/speed_vs_quality.svg)
 
@@ -26,7 +26,7 @@ Without `--now` it waits until the Mac has been idle for 15 minutes and stays in
 
 ## What it measures
 
-- **Load:** first and repeat load at a 64k context (65,536), memory needed (LM Studio's estimate).
+- **Load:** first and repeat load at a 64k context (65,536), memory needed (the larger of LM Studio's estimate and the GPU memory measured after the load).
 - **Speed:** time to first token, prompt reading speed (prefill) and generation speed with a short prompt and at 8k, 32k and 60k tokens. Medians of repeated runs.
 - **Context:** the largest context each model loads, found by stepping **up** from 64k (98k, 131k, 196k, 262k) and measuring memory after every load, never above 262k by default. See [Lessons learned](#lessons-learned). Then one fill up to 128k with a hidden code the model has to find.
 - **Quality:** 26 small tasks (21 text, 5 vision): instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, OCR, charts, UI reading. Auto-graded; writing is also scored by two local judge models from a different family.
