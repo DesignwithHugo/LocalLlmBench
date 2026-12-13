@@ -114,6 +114,12 @@ class InUseMemory(unittest.TestCase):
         self.assertEqual(M["m"]["mem_gb"], 11.0)
         self.assertEqual(M["m"]["inuse_engine"], "2.86.1")
 
+    def test_six_runs_must_survive_the_step(self):
+        # round 13: kat-coder's 24.8 rested on 1 of 12 runs, the other 11 left out as the step
+        M = self.fix(row("m", 7.0, [("d60k", 8.7)] + [16.0] * 11))
+        self.assertEqual(M["m"]["mem_gb"], 8.0)
+        self.assertEqual(M["m"]["mem_src"], "estimate")
+
     def test_too_few_runs_keep_the_estimate(self):
         M = self.fix(row("m", 7.0, [8.7] * (report.INUSE_MIN_RUNS - 1)))
         self.assertEqual(M["m"]["mem_gb"], 8.0)

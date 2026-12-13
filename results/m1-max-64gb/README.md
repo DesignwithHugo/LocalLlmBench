@@ -771,7 +771,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | zoomgain-9b (GGUF) | GGUF Q4_K_M | 11.5 | 38.7 | 18.51 | 384 | 256k | **97** | 94 | 79 |
 | twil-8b (GGUF) | GGUF Q4_K_M | 18.2 | 26.4 | 26.20 | 189 | 128k | **97** | 86 | 76 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, unsloth) | GGUF Q4_K_XL | 18.0 | 83.8 | 8.25 | 828 | 128k | **97** | 95 | 70 |
-| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.8 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
+| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.3 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
 | apexintelligence-ai_apex-35b-v1.0 (GGUF) | GGUF Q4_K_M | 26.7 | 53.0 | 11.08 | 565 | 256k | 97 | **98** | 87 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, re-run 20261205, unsloth) | GGUF Q4_K_XL | 18.0 | 80.0 | 8.18 | 833 | 64k | **97** | 96 | 66 |
 | flint Q6_K (GGUF) | GGUF Q6_K | 37.3 | 53.8 | 12.22 | 485 | 256k | **97** | 97 | 78 |
@@ -815,7 +815,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 13.8 | 50.1 | 14.44 | 297 | **512k** | 89* | 75 | 71 |
 | teriminal-rsi_terminal-rsi-27b (GGUF) | GGUF Q4_K_M | 29.2 | 15.3 | 72.19 | 101 | 256k | **89** | 74 | 50 |
 | hy-memory-30b-a3b (GGUF) | GGUF Q4_K_M | 25.6 | 47.1 | 15.89 | 250 | 256k | 89 | 79 | **83** |
-| devstral-small-2-24b-2512 (GGUF) | GGUF Q4_K_M | 29.2 | 12.9 | 75.79 | 85 | **384k** | 89 | 84 | 72 |
+| devstral-small-2-24b-2512 (GGUF) | GGUF Q4_K_M | 28.2 | 12.9 | 75.79 | 85 | **384k** | 89 | 84 | 72 |
 | minicpm5-2b (GGUF) | GGUF Q8_0 | **6.3** | 74.8 | 7.23 | 544 | 128k | 88 | 86 | 74 |
 | sage-a1.5 Q8_0 (GGUF) | GGUF Q8_0 | 41.3 | 50.8 | 10.77 | 567 | 256k | 88* | **94** | 73 |
 | ministral-3-14b-2512 (GGUF) | GGUF Q4_K_M | 21.2 | 20.0 | 34.76 | 157 | 256k | 87 | 86 | 57 |
@@ -839,7 +839,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | ling-3.0-tiny (GGUF) | GGUF Q8_0 | **9.9** | 66.6 | 5.66 | 746 | 128k | 82* | 92 | 67 |
 | spark-x2.6-4b (GGUF) | GGUF Q8_0 | 8.4 | 56.2 | 9.80 | 635 | **1024k** | 81* | 97 | 73 |
 | baai_arex-turbo (GGUF) | GGUF Q4_K_S | **6.4** | 56.0 | 11.19 | 594 | 256k | 81 | 85 | 75 |
-| lfm3-vl-2b (GGUF) | GGUF Q8_0 | 4.0 | 107.6 | 3.81 | **1,760** | 125k | 79* | 73 | 49 |
+| lfm3-vl-2b (GGUF) | GGUF Q8_0 | **4.0** | 107.6 | 3.81 | 1,760 | 125k | 79* | 73 | 49 |
 | mimo-v2.6-distill-qwen-9b-optiq (MLX) | MLX 4bit | 18.8 | 44.2 | 23.02 | 348 | 256k | 76 | 13 | 18 |
 | nvidia-nemotron-3.5-bolt-74b-a9b (GGUF) | GGUF Q3_K_XL | 44.3 | 21.8 | 32.53 | 250 | 256k | 75* | 75 | 58 |
 | lfm2.5-vl-3b (GGUF) | GGUF Q8_0 | **5.1** | 81.0 | 6.01 | - | 32k | 73 | 49 | 39 |
