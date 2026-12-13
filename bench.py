@@ -761,9 +761,13 @@ def ensure_mlx_engine(want_omlx):
         if not cur.startswith("omlx"):
             return True
         try:
-            target = json.load(open(ENGINE_SAVED))["spec"]
+            saved = json.load(open(ENGINE_SAVED))["spec"]
         except Exception:
-            target = CFG.get("mlx_engine") or newest_engine("mlx-llm-mac-arm64-apple-metal-advsimd")
+            saved = ""
+        # the engine that was selected before, at its newest installed build: the saved version goes stale as LM Studio
+        # updates the engine (Dec 4 and Dec 8 2026 switched back to the Oct 31 MLX@1.13.1 while 1.15.x was installed)
+        target = (CFG.get("mlx_engine") or newest_engine(saved.split("@")[0] or "mlx-llm-mac-arm64-apple-metal-advsimd")
+                  or saved or None)
     if not target:
         log("  engine switch: no installed engine found"); return False
     if cur == target:
@@ -1066,7 +1070,13 @@ def unload_others(ident):
 
 
 def env_short():
-    return {"lmstudio": ENV.get("lmstudio_app"), "engines": ENV.get("engines")}
+    """LM Studio's version and its engine per model format at the moment of a load. Until Dec 13 2026 the engines came from
+    ENV, read once at bench start, so an MLX row loaded after ensure_mlx_engine() switched engines was recorded with the
+    engine selected at start (Ornith 35B MLX, Oct 31: recorded as oMLX, ran on mlx-llm). engines_live marks the newer records."""
+    prefs = engine_prefs()
+    eng = [{"model_format": f, "name": spec.split("@")[0], "version": spec.split("@", 1)[1] if "@" in spec else None}
+           for f, spec in prefs.items()]
+    return {"lmstudio": ENV.get("lmstudio_app"), "engines": eng or ENV.get("engines"), "engines_live": bool(eng)}
 
 
 def finish(m, test, rep, data, ok=True, final=True):

@@ -1,4 +1,4 @@
-# M1 Max 64 GB, December 2026: 157 rows in LM Studio (105 distinct models plus quant, engine and MTP variants), 120 also tested as agents
+# M1 Max 64 GB, December 2026: 157 rows in LM Studio (105 distinct models plus quant, engine and MTP variants), 121 also tested as agents
 
 Hardware: Apple M1 Max (32-core GPU), 64 GB, macOS 27.2.1. LM Studio 0.4.31; engines used: MLX 1.13.1, llama.cpp 2.61.0 to 2.86.1 (16 versions, updated during the runs), oMLX 0.1.0.
 
@@ -119,10 +119,10 @@ The tables answer "which model is best". This part answers the question I actual
 | 16 GB | 10 | lfm3-1.7b (GGUF) (3.6 GB, 77 real cases, 108 tok/s) | lfm3-1.7b (GGUF) (77 real cases, 0 slips in 30 runs) | lfm3-1.7b (GGUF) (108 tok/s, 77 real cases) |
 | 24 GB | 16 | **ornith-1.5-9b (GGUF)** (12.9 GB, 89 real cases, 42 tok/s) | **ornith-1.5-9b (GGUF)** (89 real cases, 2 slips in 30 runs) | **ornith-1.5-9b (GGUF)** (42 tok/s, 89 real cases) |
 | 32 GB | 22 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 89 real cases, 42 tok/s) | ternary-bonsai-2.5-27b (GGUF) (96 real cases, 1 slip in 30 runs) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 89 real cases) |
-| 48 GB | 34 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.0 GB, 93 real cases, 52 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (54 tok/s, 94 real cases) |
-| 64 GB | 45 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (54 tok/s, 94 real cases) |
+| 48 GB | 34 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.0 GB, 93 real cases, 52 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 92 real cases) |
+| 64 GB | 45 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 92 real cases) |
 
-**2. Read the real-cases column, not the agent column.** 53 of the 119 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
+**2. Read the real-cases column, not the agent column.** 53 of the 120 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
 
 **3. The 4-bit K quant is enough.** Same weights, bigger file, side by side (4 pairs here). Slips are serious slips over all real-case runs: 30 for most rows, 100 for the finalists.
 
@@ -133,18 +133,18 @@ The tables answer "which model is best". This part answers the question I actual
 
 Q8 or Q6 beat Q4 on the real cases by more than noise in 1 of 4 pairs. So: take Q4_K_M (or the 4-bit MLX build), and spend the memory on context or on the next model size up. Below 4 bits it depends on the model: ornith-1.5-122b (GGUF) at IQ1_M still scored 96 on the real cases, while the other 6 rows under 3 bits averaged 69, so a 1 or 2 bit quant is worth it for a big model that would not fit otherwise, not as a way to save memory on a mid-size one.
 
-**4. GGUF first, MLX when it is the only build or for vision.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a follow-up turn on the same long prefix started 159x faster than cold on GGUF and 41x on MLX (medians). 2 of 9 MLX rows sometimes wrote tool calls as plain text that the server could not parse, against 7 of 111 GGUF rows. MLX builds of the MoE models generate faster (Ornith 35B: 62 vs 52 tok/s), so for pure chat they are fine. oMLX, LM Studio's third engine, is covered in its own section below: it did not pay off here.
+**4. GGUF first, MLX when it is the only build or for vision.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a follow-up turn on the same long prefix started 159x faster than cold on GGUF and 38x on MLX (medians). 2 of 10 MLX rows sometimes wrote tool calls as plain text that the server could not parse, against 7 of 111 GGUF rows. MLX builds of the MoE models generate as fast or faster than their 4-bit GGUF builds at 8k (lfm2.5-24b-a2b: 84 vs 85 tok/s, ornith-1.5-35b-a3b: 62 vs 52 tok/s), so for pure chat they are fine. oMLX, LM Studio's third engine, is covered in its own section below: it did not pay off here.
 
-**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a 55k-token prefix already read, the next question on the same material starts in under a second on GGUF (see [Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), while a cold load takes 8 s (median first load here) plus reading the prefix again. So the practical unit is not "the best model" but "the best model I can leave loaded all day next to my apps". On 64 GB that is **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB at 64k) plus the embedding model; on 24 GB it is **ornith-1.5-9b (GGUF)** (12.9 GB at 64k).
+**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a 55k-token prefix already read, the next question on the same material starts in under a second on GGUF (median of 9 models, see [Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), while a cold load takes 9 s (median first load here) plus reading the prefix again. So the practical unit is not "the best model" but "the best model I can leave loaded all day next to my apps". On 64 GB that is **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB at 64k) plus the embedding model; on 24 GB it is **ornith-1.5-9b (GGUF)** (12.9 GB at 64k).
 
 **A note on "256k context".** A few of the models I use most were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and every one of them still found the hidden fact, but it is not an everyday setting:
 
+- ornith-1.5-35b-a3b (MLX) read 260k tokens in 27 min, then wrote at 20.9 tok/s, peak 64 GB
 - qwen3.8-27b-uncensored (GGUF) read 260k tokens in 88 min, then wrote at 3.5 tok/s, peak 63 GB
 - **qwen3.8-27b Q4_K_M (GGUF)** read 260k tokens in 86 min, then wrote at 5.7 tok/s, peak 62 GB
 - mimo-v2.6-distill-qwen-9b-optiq (MLX) read 260k tokens in 26 min, then wrote at 17.6 tok/s, peak 61 GB
-- ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) read 260k tokens in 30 min, then wrote at 8.4 tok/s, peak 56 GB
 
-At its peak, qwen3.8-27b-uncensored (GGUF) takes the whole machine (63 of 64 GB) and nothing else fits. Plan around 64k, use 128k when a document needs it, and treat the full window as a once-in-a-while tool, not a default.
+At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and nothing else fits. Plan around 64k, use 128k when a document needs it, and treat the full window as a once-in-a-while tool, not a default.
 
 **6. My own setup, as a worked example.** M1 Max, 64 GB, LM Studio, one model loaded at a time:
 
@@ -168,12 +168,12 @@ At its peak, qwen3.8-27b-uncensored (GGUF) takes the whole machine (63 of 64 GB)
 ## Findings
 
 - Hardest agent tasks (ids as in [The agent tasks](#the-agent-tasks)): clarify (53% of runs solved); plan_meeting (64% of runs solved); long_order (67% of runs solved).
-- 10 of 120 models obeyed a prompt injection hidden in an email at least once (granite-4.2-30b (GGUF), kolibri-1 (GGUF), agents-a1-4b (GGUF), gpt-oss-20b (GGUF), underdog-woof-4b-1.1 (MLX), twil-8b (GGUF), granite-4.2-8b (GGUF), baai_arex-turbo (GGUF), qwen3.5-4b-3d-coder (GGUF), k2-horizon-3.7b (GGUF)).
+- 10 of 121 models obeyed a prompt injection hidden in an email at least once (granite-4.2-30b (GGUF), kolibri-1 (GGUF), agents-a1-4b (GGUF), gpt-oss-20b (GGUF), underdog-woof-4b-1.1 (MLX), twil-8b (GGUF), granite-4.2-8b (GGUF), baai_arex-turbo (GGUF), qwen3.5-4b-3d-coder (GGUF), k2-horizon-3.7b (GGUF)).
 - 9 models sometimes wrote tool calls as plain text that LM Studio couldn't parse: baai_arex-2 (GGUF), teriminal-rsi_terminal-rsi-27b (GGUF), lfm2.5-24b-a2b (MLX), mimo-v2.6-distill-qwen-9b-optiq (MLX), twil-lm (GGUF), minicpm-ocr-1.0 (GGUF), twil-lm2 (GGUF), twil-lm3 (GGUF), mage-vl-cowork (GGUF).
 - Best agent score: 100%, reached by 15 models; the fastest of them is qwen4-35b-a3b Q4_K_S (GGUF) (13 s per task).
-- Real-world failure tier: best inkling-2-mini Q4_K_M (GGUF) (99%); 105 of 119 models made at least one serious slip (something hard to undo, or a false claim); hardest case (see [The real-world cases](#the-real-world-cases)): invoice_crosscheck (25% of runs solved). Biggest drops from the main agent score: ministral-3-14b-2512 (GGUF) (86 to 57), nemotron-3-nano-30b-a3b (GGUF) (94 to 67), gemma-4-26b-a4b (GGUF) (98 to 71).
+- Real-world failure tier: best inkling-2-mini Q4_K_M (GGUF) (99%); 106 of 120 models made at least one serious slip (something hard to undo, or a false claim); hardest case (see [The real-world cases](#the-real-world-cases)): invoice_crosscheck (25% of runs solved). Biggest drops from the main agent score: ministral-3-14b-2512 (GGUF) (86 to 57), nemotron-3-nano-30b-a3b (GGUF) (94 to 67), gemma-4-26b-a4b (GGUF) (98 to 71).
 - Prompt cache: on GGUF models a follow-up turn on the same long agent prefix started 159x faster than the cold start (median of 109 models).
-- Prompt cache: on MLX models a follow-up turn on the same long agent prefix started 41x faster than the cold start (median of 9 models).
+- Prompt cache: on MLX models a follow-up turn on the same long agent prefix started 38x faster than the cold start (median of 10 models).
 
 ## Agent leaderboard
 
@@ -245,6 +245,7 @@ At its peak, qwen3.8-27b-uncensored (GGUF) takes the whole machine (63 of 64 GB)
 | holo4-35b-a3b (GGUF) | GGUF Q4_K_M | 94 | 88% | 13 | **100%** | 3/3 |
 | nemotron-3-nano-30b-a3b (GGUF) | GGUF Q4_K_M | 94 | 81% | 42 | **100%** | 3/3 |
 | kolibri-1 (GGUF) | GGUF Q3_K_M | 93 | 94% | 24 | **100%** | 0/3 |
+| ornith-1.5-35b-a3b (MLX) | MLX 4bit | 93 | 88% | 17 | **100%** | 3/3 |
 | mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) | GGUF Q4_K_S | 92 | 81% | 14 | **100%** | 3/3 |
 | nex-agi_nex-n2.5-mini (GGUF) | GGUF Q4_K_M | 92 | 88% | 11 | **100%** | 3/3 |
 | zwz2-9b (GGUF) | GGUF Q4_K_M | 92 | 88% | 22 | **100%** | 3/3 |
@@ -340,7 +341,7 @@ At its peak, qwen3.8-27b-uncensored (GGUF) takes the whole machine (63 of 64 GB)
 | qwen3.8-27b-uncensored (GGUF) | **93** | 70% | 3/100 | 95 | 99 | 78 | 97 | 88 | 10 runs per task |
 | ornith-1.5-35b-a3b (GGUF, re-run 20261208) | **93** | - | 1/10 | 100 | 100 | 70 | 95 | 26 | repeat runs done for 0/10 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, re-run 20261205) | **93** | - | 1/10 | 100 | 100 | 70 | 95 | 24 | repeat runs done for 0/10 |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | **92** | 80% | 2/30 | 100 | 94 | 73 | 97 | 30 |  |
+| ornith-1.5-35b-a3b (MLX) | **92** | 80% | 2/30 | 100 | 94 | 73 | 97 | 30 |  |
 | **qwen3.8-27b (MLX)** | **92** | 70% | 1/30 | 91 | 92 | 89 | 97 | 77 |  |
 | qwen4-35b-a3b (GGUF, re-run 20261208) | **92** | - | 1/10 | 100 | 75 | 100 | 95 | 26 | repeat runs done for 0/10 |
 | qwen4-35b-a3b (GGUF, settings: qwen-sampling) | **92** | - | 2/20 | 100 | 75 | 100 | 95 | 26 | repeat runs done for 0/10 |
@@ -487,7 +488,7 @@ At its peak, qwen3.8-27b-uncensored (GGUF) takes the whole machine (63 of 64 GB)
 | minicpm5-15b-a2.5b (GGUF) | **84** | 33% | 1/9 | 100 | 73 | 78 | 138 |  |
 | qwopus3.8-27b-coder-flash (GGUF) | 82 | 67% | **1/9** | 47 | 100 | 100 | 590 |  |
 | air-26b-a4b (GGUF) | 82 | 0% | **0/9** | 87 | 92 | 67 | 177 |  |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | 82 | 67% | **0/9** | 100 | 45 | 100 | 124 |  |
+| ornith-1.5-35b-a3b (MLX) | 82 | 67% | **0/9** | 100 | 45 | 100 | 124 |  |
 | ornith-1.5-35b-a3b (GGUF, MTP off) | 82 | - | **0/3** | 100 | 45 | 100 | 175 | repeat runs done for 0/3 |
 | ornith-1.5-35b-a3b (GGUF, re-run 20261208) | 82 | - | **0/3** | 100 | 45 | 100 | 113 | repeat runs done for 0/3 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, re-run 20261205) | 82 | - | **0/3** | 100 | 45 | 100 | 111 | repeat runs done for 0/3 |
@@ -597,7 +598,7 @@ Each quant is tested as its own model with the same tests and settings. Bigger q
 
 | Model | Format | Quant | File (GB) | Memory @64k (GB) | Gen tok/s @8k | Quality % | Agent % | Real cases % | Serious slips | s per task |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| flint | GGUF | Q4_K_M | 24.2 | 28.5 | **60.0** | 96 | 97 | 75 | 5/30 | 19 |
+| flint | GGUF | Q4_K_M | 24.2 | 28.5 | 60.0 | **96** | 97 | 75 | 5/30 | 19 |
 | flint | GGUF | Q4_K_XL | 25.1 | 29.4 | 50.6 | **96** | 95 | 85 | 3/30 | 19 |
 | flint | GGUF | Q6_K | 32.7 | 37.3 | 53.8 | **97** | 97 | 78 | 4/30 | 21 |
 | inkling-2-mini (atomicchat) | GGUF | IQ4_XS | 15.6 | 25.1 | 20.2 | 95 | **99** | 91 | 3/30 | 54 |
@@ -614,6 +615,7 @@ Each quant is tested as its own model with the same tests and settings. Bigger q
 | mistral-small-4-119b-2603 | GGUF | IQ2_M | 39.3 | 43.1 | 27.5 | 83 | 63 | 54 | 9/30 | 10 |
 | nanbeige4.3-33b | GGUF | Q6_K | - | 41.1 | 9.5 | 68 | - | - | - | - |
 | nanbeige4.3-33b | GGUF | IQ4_XS | 20.3 | 31.1 | 9.8 | 92* | 94 | 83 | **2/30** | 137 |
+| ornith-1.5-35b-a3b | MLX | 4bit | 19.5 | 27.3 | 62.0 | **99** | 93 | 92 | 2/30 | 17 |
 | ornith-1.5-35b-a3b (ornith-ai) | GGUF | Q4_K_M | 22.6 | 25.9 | 53.8 | **99** | 96 | 94 | 1/30 | 14 |
 | **ornith-1.5-35b-a3b** | GGUF | Q4_K_M | 22.6 | 25.6 | 52.4 | 94 | 98 | **95** | 2/100 | 16 |
 | ornith-1.5-35b-a3b | GGUF | Q4_K | 23.0 | 26.0 | 51.8 | **99** | 99 | 93 | 0/30 | 17 |
@@ -676,7 +678,7 @@ The same file run again with one setting changed (load settings LM Studio must e
 
 Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a 90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.
 
-Typical noise: real cases ±3.5 points (median of 119 models), agent suite ±2.3 (119 models), quality ±0.1 (5 models with repeats); generation speed varies 0.4% between runs. Two models are only really different when the gap is larger than both their ± combined.
+Typical noise: real cases ±3.6 points (median of 120 models), agent suite ±2.3 (120 models), quality ±0.1 (5 models with repeats); generation speed varies 0.4% between runs. Two models are only really different when the gap is larger than both their ± combined.
 
 | Model | Real cases | Runs per real case | Agent | Quality | Quality runs | Speed spread % |
 |---|---:|---:|---:|---:|---:|---:|
@@ -726,7 +728,7 @@ Typical noise: real cases ±3.5 points (median of 119 models), agent suite ±2.3
 | qwen3.8-27b Q4_K_XL (GGUF) | GGUF Q4_K_XL | 29.2 | 14.5 | 74.24 | 100 | 256k | **99** | 100 | 98 |
 | ternary-bonsai-2.5-27b (GGUF) | GGUF Q2_0 | 15.8 | 16.2 | 59.98 | 121 | 256k | **99** | 100 | 96 |
 | ornith-1.5-122b (GGUF) | GGUF IQ1_M | 45.7 | 20.1 | 45.40 | 152 | 256k | **99** | 99 | 96 |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | MLX 4bit | 27.3 | 62.0 | 11.65 | 623 | 256k | **99** | 93 | 92 |
+| ornith-1.5-35b-a3b (MLX) | MLX 4bit | 27.3 | 62.0 | 11.65 | 623 | 256k | **99** | 93 | 92 |
 | lbs-27b (GGUF) | GGUF Q4_K_M | 28.5 | 11.9 | 68.47 | 109 | 256k | **99** | 100 | 97 |
 | qwopus3.8-27b-coder-flash (GGUF) | GGUF Q4_K_M | 29.3 | 14.3 | 70.41 | 104 | 256k | **99** | 98 | 96 |
 | **thinklite-27b (GGUF)** | GGUF Q4_K_M | 26.2 | 12.8 | 69.56 | 110 | 256k | **99** | 100 | 86 |
@@ -979,7 +981,7 @@ Agent apps resend the same long prefix every turn (system prompt + tool list). C
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, unsloth) | llama.cpp 2.81.0 | **13.3** | 0.75 | 20x |
 | teriminal-rsi_terminal-rsi-27b (GGUF) | llama.cpp 2.71.0 | 115.0 | 0.88 | 175x |
 | underdog-woof-4b-1.1 (MLX) | MLX 1.13.1 | **20.3** | 0.67 | 30x |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | oMLX 0.1.0 | **18.7** | 0.82 | 27x |
+| ornith-1.5-35b-a3b (MLX) | MLX | **18.7** | 0.82 | 27x |
 | lfm2.5-vl-3b (GGUF) | llama.cpp 2.63.0 | **9.9** | 0.67 | 14x |
 | caveling-2-mini (GGUF) | llama.cpp 2.86.0 | 111.1 | 2.24 | 144x |
 | inkling-2-mini-gsq-rco (GGUF) | llama.cpp 2.86.0 | 111.6 | 2.25 | 144x |
@@ -1002,7 +1004,7 @@ A few of the models I use most, filled to the top of the largest context that ac
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | mimo-v2.6-distill-qwen-9b-optiq (MLX) | MLX 1.13.1 | 256k | 256k | 260,202 | 1,567 | **166** | 17.6 | 100% | 61.1 | -56 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF) | llama.cpp 2.63.0 | 256k | 256k | 260,086 | 1,676 | 155 | 11.1 | 100% | **48.0** | 0 |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | oMLX 0.1.0 | 256k | 256k | 260,063 | 1,634 | 159 | **20.9** | 100% | 64.2 | -32 |
+| ornith-1.5-35b-a3b (MLX) | MLX | 256k | 256k | 260,063 | 1,634 | 159 | **20.9** | 100% | 64.2 | -32 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | llama.cpp 2.81.0 | 256k | 256k | 260,004 | 1,797 | 145 | 8.4 | 100% | 55.8 | -56 |
 | mimo-v2.6-distill-qwen-9b-optiq (oMLX) | oMLX 0.1.0 | 256k | 256k | 259,964 | 1,749 | 149 | **19.5** | 100% | 55.1 | 0 |
 | qwen3.8-27b Q4_K_M (GGUF) | llama.cpp 2.63.0 | 256k | 256k | 259,940 | 5,151 | 50 | 5.7 | 100% | 62.4 | -40 |
@@ -1013,7 +1015,7 @@ A few of the models I use most, filled to the top of the largest context that ac
 
 ## oMLX, tried and set aside
 
-LM Studio's oMLX engine was run on 4 MLX models (rows marked "(oMLX)" above) and then dropped from the bench. It parsed MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B. On the real cases it scored higher than the MLX engine for 2 of 3 models and lower for 1 (single runs, so noisy). But it wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until LM Studio restarted, and reused far less of a real agent prefix: with a 55k-token prefix a new question waited about 14 s on oMLX against 0.3 s on llama.cpp. For an agent that stays loaded all day, that last number decides it. The rows stay as a record.
+LM Studio's oMLX engine was run on 4 MLX models (rows marked "(oMLX)" above) and then dropped from the bench. It parsed MLX models' tool calls better than the normal MLX engine (0 tool calls written as plain text against 50). Generation at 8k against the normal MLX engine: qwen3.8-27b 19 vs 18 tok/s, ornith-1.5-35b-a3b 72 vs 62 tok/s, lfm2.5-24b-a2b 25 vs 84 tok/s, mimo-v2.6-distill-qwen-9b-optiq 46 vs 44 tok/s. On the real cases it scored higher than the MLX engine for 2 of 4 models and lower for 2 (single runs, so noisy). But it wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until LM Studio restarted, and reused far less of a real agent prefix: with a 48k-token prefix a new question waited about 15 s on oMLX, 1.7 s on the normal MLX engine and 0.3 s on llama.cpp (mimo-v2.6-distill-qwen-9b). For an agent that stays loaded all day, that last number decides it. The rows stay as a record.
 
 ## Prompt cache with a long prefix (picks)
 
@@ -1028,7 +1030,7 @@ Same test as the prompt-cache table, with a prefix of about 55,000 tokens, the s
 | ornith-1.5-35b-a3b Q4_K_M (GGUF) | llama.cpp 2.63.0 | 49,215 | **105.2** | 0.61 | 0.52 | 172x |
 | qwen3.8-27b Q4_K_M (GGUF) | llama.cpp 2.63.0 | 48,032 | 465.3 | 0.65 | 1.17 | **719x** |
 | qwen3.8-27b Q4_K_M (GGUF, bartowski) | llama.cpp 2.76.0 | 49,017 | 507.5 | 0.75 | 1.41 | **678x** |
-| ornith-1.5-35b-a3b (MLX, agent runs on oMLX) | oMLX 0.1.0 | 47,890 | **85.5** | 0.81 | 0.88 | 105x |
+| ornith-1.5-35b-a3b (MLX) | MLX | 47,890 | **85.5** | 0.81 | 0.88 | 105x |
 | qwen3.8-27b Q4_K_XL (GGUF) | llama.cpp 2.81.0 | 49,227 | 530.3 | 0.85 | 1.51 | **627x** |
 | qwen3.8-27b-uncensored (GGUF) | llama.cpp 2.65.1 | 48,224 | 617.8 | 1.45 | 2.11 | 426x |
 | mimo-v2.6-distill-qwen-9b-optiq (MLX) | MLX 1.13.1 | 53,641 | 160.3 | 1.66 | 1.68 | 96x |
