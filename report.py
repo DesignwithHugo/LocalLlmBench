@@ -224,9 +224,15 @@ def snapshot_lines(path, limit=None):
                 continue
 
 
+LOAD_BASES = []  # (ts, GPU memory before the load) for every load record read, the dropped @mtp rows included
+LOADED = [None]  # the rows list load() returned, so aggregate() uses LOAD_BASES only with those rows
+BASE_IDLE_GB = 2  # a load that started with more than this on the GPU had another model there: its baseline is not the machine's
+
+
 def load():
     """All result rows, minus the ones listed in data/invalidate.json (tests that were redone). Reads a fixed snapshot."""
     rows = []
+    LOAD_BASES.clear()
     bad = invalidated()
     inv = bad is not None
     SNAPSHOT[0] = None
@@ -237,10 +243,13 @@ def load():
                 r = json.loads(line)
             except Exception:
                 continue
+            if r.get("ts") and str(r.get("test", "")).startswith("load") and r.get("gpu_base_gb") is not None:
+                LOAD_BASES.append((r["ts"], r["gpu_base_gb"]))  # every load's GPU baseline is a reading of the machine, kept
             if str(r.get("model", "")).endswith("@mtp"):
                 continue  # Nov 24-25 rows that duplicated the plain row (LM Studio already had MTP on); see @nomtp rows
             if not (inv and bad(r)):
                 rows.append(r)
+    LOADED[0] = rows
     return rows
 
 
@@ -346,8 +355,10 @@ def aggregate(rows):
     eng_tl = sorted((r["ts"], (r.get("env") or {}).get("engines"), bool((r.get("env") or {}).get("engines_live")))
                     for r in rows if r.get("ts") and (r.get("env") or {}).get("engines"))
     eng_ts = [t for t, _, _ in eng_tl]
-    base_tl = sorted((r["ts"], r["gpu_base_gb"]) for r in rows if r.get("ts") and str(r.get("test", "")).startswith("load")
-                     and r.get("gpu_base_gb") is not None and r.get("ok", True))  # GPU memory before each load, of any model
+    # GPU memory before each load, of any model, from every load record read (load() keeps the @mtp ones it drops: round 12),
+    # leaving out loads that started with another model on the GPU (kat-coder 8.5 GB, flint 19.6 GB)
+    base_tl = sorted(x for x in ((LOAD_BASES if rows is LOADED[0] else None) or [(r["ts"], r["gpu_base_gb"]) for r in rows if r.get("ts") and r.get("gpu_base_gb") is not None
+                                                 and str(r.get("test", "")).startswith("load")]) if x[1] <= BASE_IDLE_GB)
     base_ts = [t for t, _ in base_tl]
     M = {}
     for key, tests in by.items():
@@ -400,12 +411,15 @@ def aggregate(rows):
             # standard context: about 1 GB above the after-load reading (Dec 13 board review: 16.2 vs 15.0 GB). fix_memory
             # leaves out runs where something else held the GPU, against the file's after-load reading.
             gb = l0.get("gpu_base_gb")
-            # each run subtracts the GPU baseline read at the latest load before it, of any model: the bench loads one model at a
-            # time, so a run after another model's load ran in a later session whose own load record was superseded (round 11:
-            # 9 runs of 25 Nov used the row's 23 Nov 0.51 GB baseline; the load right before them read 0.06)
-            def base_at(ts):
-                i = bisect.bisect_right(base_ts, ts or "") - 1
-                return base_tl[i][1] if i >= 0 and ts else gb
+            # each run subtracts the machine's idle GPU baseline read at the load nearest in time, of any model: a run can come from
+            # a later session whose own load record was superseded (round 11: 9 runs of 25 Nov used the row's 23 Nov 0.51 GB
+            # baseline; the loads around them read 0.06 and 0.20)
+            def base_at(ts):  # the idle baseline read nearest in time, before or after (round 12: a load 7 min after the runs
+                if not ts or not base_tl:  # read 0.06 GB; the latest one before them was 6 h earlier)
+                    return gb
+                i = bisect.bisect_right(base_ts, ts)
+                near = [j for j in (i - 1, i) if 0 <= j < len(base_tl)]
+                return base_tl[min(near, key=lambda j: abs(datetime.fromisoformat(base_ts[j][:19]) - datetime.fromisoformat(ts[:19])))][1]
             if gb is not None:
                 def eng_at(ts):
                     i = bisect.bisect_right(eng_ts, ts or "") - 1
