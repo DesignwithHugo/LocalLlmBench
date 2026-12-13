@@ -104,9 +104,21 @@ class DeleteGuard(DeleteWhenDone):
     def test_one_quant_of_a_multi_quant_model_can_go(self):
         # every quant row inherits the group's listed path (the first quant); its own files decide
         q4 = dict(self.m1, key="pub/x", files=["pub/shared/a.gguf"])
-        q8 = dict(self.m1, key="pub/x@q8_0", files=["pub/shared/b.gguf"])
+        q8 = dict(self.m1, key="pub/x@q8_0", files=["pub/shared/b.gguf"], quant_row=True)
         self.assertEqual(self.reasons({"after": ["pub/x"], "paths": ["pub/shared/a.gguf"]}, [q4, q8], runnable=set()), "")
         self.assertIn("pub/x@q8_0", self.reasons({"after": ["pub/x"], "paths": ["pub/shared"]}, [q4, q8], runnable=set()))
+
+    def test_quant_files_are_found_in_the_groups_own_folder_first(self):
+        for rel in ("a-pub/qwen3-30b-other/Qwen3-30B-Q8_0.gguf", "z-pub/qwen3-30b/Qwen3-30B-Q8_0.gguf", "z-pub/qwen3-30b/Qwen3-30B-Q4_K_M.gguf"):
+            os.makedirs(os.path.dirname(os.path.join(self.models, rel)), exist_ok=True)
+            with open(os.path.join(self.models, rel), "w") as fh:
+                fh.write("q")
+        m = {"key": "qwen3-30b", "display": "Qwen3 30B", "path": "z-pub/qwen3-30b/Qwen3-30B-Q4_K_M.gguf"}
+        self.assertEqual(B.variant_files(m, "Q8_0")[1], ["z-pub/qwen3-30b/Qwen3-30B-Q8_0.gguf"])
+
+    def test_the_row_keeping_the_group_key_also_claims_its_listed_path(self):
+        plain = dict(self.m1, key="pub/x", files=["pub/shared/b.gguf"])  # files found by a loose match
+        self.assertIn("pub/x", self.reasons({"after": ["other"], "paths": ["pub/shared/a.gguf"]}, [plain], runnable=set()))
 
     def test_finder_files_do_not_change_the_file_id(self):
         d = os.path.join(self.models, "pub", "mlx")
@@ -209,7 +221,7 @@ class RuntimeSignature(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "last_env.json")
             with open(p, "w") as f:
-                json.dump({"sig": "broken"}, f)
+                json.dump({"sig": {"engines": [], "macos": "27.2.1"}}, f)  # a dict, but not a real record
             env = self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2"))
             with mock.patch.object(B, "LAST_ENV", p), mock.patch.object(B, "load_results", lambda: []), \
                     mock.patch.object(B, "log", lambda *a, **k: None):

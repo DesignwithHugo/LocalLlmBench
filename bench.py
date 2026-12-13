@@ -381,8 +381,19 @@ def variant_files(m, tag):
     root = os.path.expanduser("~/.lmstudio/models")
     stem = _alnum(m.get("display") or m["key"].split("/")[-1].split("@")[0])
     t = _alnum(tag)
+    # the group's own repo folder first (a loose name match elsewhere can be another model's folder), then the whole root
+    own = os.path.join(root, m.get("path") or "") if m.get("path") else ""
+    repo = os.path.dirname(own if (own.lower().endswith(".gguf") or os.path.isfile(own)) else own.rstrip("/")) if own else ""
+    for top in ([repo] if repo and os.path.isdir(repo) and os.path.realpath(repo) != os.path.realpath(root) else []) + [root]:
+        total, paths = _variant_files_in(top, root, stem, t)
+        if paths:
+            return total, paths
+    return 0, []
+
+
+def _variant_files_in(top, root, stem, t):
     total, paths = 0, []
-    for dp, ds, fs in os.walk(root):
+    for dp, ds, fs in os.walk(top):
         if t in _alnum(os.path.basename(dp)) and stem in _alnum(os.path.basename(dp)) and any(f.endswith(".safetensors") for f in fs):
             return sum(os.path.getsize(os.path.join(dp, f)) for f in fs), [os.path.relpath(dp, root)]
         for f in sorted(fs):
@@ -446,7 +457,8 @@ def expand_variants(models):
             if tag.lower().replace("-", "_") == base:
                 entries.append(dict(m, load_key=alts[0], alt_keys=alts[1:], **({"files": paths} if paths else {}))); matched = True
             elif size:  # skip variants that are listed but not fully on disk
-                entries.append(dict(m, key=v, load_key=alts[0], alt_keys=alts[1:], quant=tag.upper(), size_bytes=size, files=paths))
+                entries.append(dict(m, key=v, load_key=alts[0], alt_keys=alts[1:], quant=tag.upper(), size_bytes=size, files=paths,
+                                   quant_row=True))
         if not matched:  # the tested quant goes by another name: keep the plain key on the selected variant
             entries = [dict(m, load_key=m["key"])] + [e for e in entries if e["load_key"] != sel]
         out += entries
@@ -963,7 +975,7 @@ def check_runtime_change(env):
         old = json.load(open(LAST_ENV)).get("sig")
     except Exception:
         old = None
-    if not isinstance(old, dict) or not isinstance(old.get("engines") or {}, dict):
+    if not isinstance(old, dict) or not isinstance(old.get("engines"), dict) or not old["engines"] or not old.get("lmstudio_app"):
         old = None  # unreadable or odd record: seed again below rather than fail on every start
     if old is None:  # first start with this feature: seed from the last env row written before this one
         envs = [r for r in load_results() if r.get("type") == "env" and r.get("env")]
@@ -2058,7 +2070,10 @@ def model_files(m, every=False):
     root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
     full = lambda c: os.path.realpath(c if os.path.isabs(c) else os.path.join(root, c))
     if m.get("files"):  # a quant of a multi-quant model: its own files, found by variant_files
-        return sorted({f for c in m["files"] for f in _files_at(full(c))})
+        fs = {f for c in m["files"] for f in _files_at(full(c))}
+        if every and not m.get("quant_row") and m.get("path"):
+            fs |= set(_files_at(full(m["path"])))  # the row keeping the group's key: its listed path may be its real file
+        return sorted(fs)
     ids = {str(m.get("key") or "").lower(), str(m.get("load_key") or "").lower()}
     cands = [x for x in m.get("alt_keys") or [] if "/" in str(x) and "@" not in str(x) and str(x).lower() not in ids]
     out = []
@@ -2413,7 +2428,7 @@ def main():
             models += om
             runnable = {m["key"] for m in models}  # before holds and waits: a held row still has tests to run
             # the delete guard sees every listed model (also excluded or --only-filtered ones) and every row before holds
-            listed = models + [m for m in allm if m["key"] not in runnable]
+            listed = models + [m for m in allm if not any(m is x for x in models)]
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
