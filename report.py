@@ -1802,6 +1802,8 @@ def slip_rate(m):
 
 
 SLIP_PENALTY = 150  # unattended ranking: real cases minus this times the smoothed slip rate
+LONG_SLIP_PENALTY = 20  # long documents: summary score minus this times serious slips per run
+LONG_RULE = f"Long documents rank the summary score at the largest context minus {LONG_SLIP_PENALTY} times the serious slips per run."
 SLIP_RULE = (f"Unattended picks rank real cases minus {SLIP_PENALTY} times the slip rate, counted as (slips + 1) / (runs + 2) so a "
              "model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score.")
 
@@ -1893,7 +1895,7 @@ def use_case_sections(pickable, agents, ok):
         return v, m.get("field_score_hw")
     def longdocs(m):
         if m.get("smax_score") is not None:
-            return m["smax_score"] - 20 * (m.get("smax_slips") or 0) / max(1, m.get("smax_n") or 1), m.get("smax_score_hw")
+            return m["smax_score"] - LONG_SLIP_PENALTY * (m.get("smax_slips") or 0) / max(1, m.get("smax_n") or 1), m.get("smax_score_hw")
         return None, None
     long_pool = [m for m in pickable if m.get("smax_score") is not None]
     uses = [
@@ -1961,6 +1963,7 @@ def use_case_sections(pickable, agents, ok):
             "and the settings-sweep winner when one beat LM Studio's defaults. Temperature is the one the bench used for that "
             "kind of task.", "",
             table(["Use case", "Model", "Why", "How sure", "LM Studio settings"], rows, rank=False), "",
+            SLIP_RULE.replace("Unattended picks", "Unattended agents") + " " + LONG_RULE, "",
             "Ready to copy:", ""]
     return head + blocks, rows
 
@@ -2242,8 +2245,8 @@ def guide_sections(ok, pickable, agents, env, K):
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
-            f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them, "
-            "else of all its runs; "
+            f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} "
+            "of them kept after the step below, else of all its kept runs, however few; "
             "for MLX, whose cache grows as it fills, at least the median at the longest prompt" + step_sentence() + "), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
