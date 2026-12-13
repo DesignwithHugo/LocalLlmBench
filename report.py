@@ -1534,7 +1534,7 @@ def pick_checks(M, env):
     picks += [(lab, k) for lab, k in quick.items() if (lab, k) not in picks]
     ties = {UC_SURE[u][0]: UC_SURE[u][1] for u in UC_SURE if str(UC_SURE[u][1]).startswith("tie")}
     found = Q.audit(M, picks, field_tasks=len(A.FIELD_TASKS), ram_gb=env.get("ram_gb") or 64,
-                    ran_on_omlx=ran_on_omlx, is_variant=is_variant_row, ties=ties)
+                    ran_on_omlx=ran_on_omlx, is_variant=is_variant_row, ties=ties, noise=noise)
     found += Q.agree(quick, {u: m["key"] for u, (m, _) in UC_WIN.items()}, SAME_JOB)
     try:
         json.dump({"ts": datetime.now().isoformat(timespec="seconds"), "findings": found},

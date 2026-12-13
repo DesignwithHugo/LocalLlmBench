@@ -52,6 +52,19 @@ class Audit(unittest.TestCase):
         M = {"a": clean(), "a@rt-20261212": clean(quality=77)}
         self.assertEqual(qa.audit(M, [("Coding", "a")], runtime="r2"), [])
 
+    def test_single_rerun_judged_by_scaled_noise(self):
+        def noise(m1, m2, k):  # a single re-run is sqrt(10) times noisier than a 10-rep mean
+            a = m1.get(k + "_hw") or 0
+            return (a * a + (a * 10 ** 0.5) ** 2) ** 0.5
+        M = {"a": clean(quality_hw=1.5), "a@rt-1": clean(quality=74)}
+        self.assertEqual(qa.audit(M, [("Coding", "a")], runtime="r2", noise=noise), [])
+        M["a@rt-2"] = clean(quality=60)
+        self.assertIn(("rerun drift", "warn"), checks(qa.audit(M, [("Coding", "a")], noise=noise)))
+
+    def test_only_latest_rerun_counts(self):
+        M = {"a": clean(), "a@rt-1": clean(quality=60), "a@rt-2": clean(quality=60)}
+        self.assertEqual(len([x for x in qa.audit(M, [("Coding", "a")]) if x["check"] == "rerun drift"]), 1)
+
     def test_old_runtime_info(self):
         self.assertIn(("runtime", "info"), checks(qa.audit({"a": clean()}, [("Coding", "a")], runtime="r3")))
 

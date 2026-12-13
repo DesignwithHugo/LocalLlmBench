@@ -18,9 +18,10 @@ def _f(x):
         return None
 
 
-def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, is_variant=None, ties=None):
+def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, is_variant=None, ties=None, noise=None):
     """M: model key -> aggregated row (report.aggregate). picks: [(label, key)]. ties: {label: text} for picks whose lead
-    is inside the noise. Returns a list of {"model", "pick", "check", "severity", "detail"}."""
+    is inside the noise. noise(m1, m2, key) gives the combined noise band for a difference (report.noise, which scales a
+    single re-run's band up from the base row's repeats). Returns a list of {"model", "pick", "check", "severity", "detail"}."""
     out = []
     ran_on_omlx = ran_on_omlx or (lambda m: False)
     is_variant = is_variant or (lambda m: False)
@@ -53,16 +54,19 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
             add(key, label, "memory", "error", f"memory {mem} GB is more than this Mac's {ram_gb} GB")
         if (m.get("agent_n") or 0) and (m.get("field_n") or 0) < field_tasks:
             add(key, label, "incomplete", "warn", f"real cases {m.get('field_n') or 0}/{field_tasks} tasks done")
-        # re-runs on a newer runtime: the same file should score about the same
-        for rk, r in sorted(M.items()):
-            if not rk.startswith(key + "@rt-"):
-                continue
+        # latest re-run on a newer runtime: the same file should score about the same. Only the latest round counts, and the
+        # allowance is twice the combined noise band (a single re-run is much noisier than the base row's repeated runs).
+        reruns = sorted(rk for rk in M if rk.startswith(key + "@rt-"))
+        reruns = [rk for rk in reruns if any(_f(M[rk].get(k)) is not None for k in DRIFT_KEYS)]
+        if reruns:
+            rk = reruns[-1]
+            r = M[rk]
             for k in DRIFT_KEYS:
                 a, b = _f(m.get(k)), _f(r.get(k))
                 if a is None or b is None:
                     continue
-                hw = max(_f(m.get(k + "_hw")) or 0, _f(r.get(k + "_hw")) or 0)
-                lim = max(2 * hw, 5.0)
+                band = noise(m, r, k) if noise else max(_f(m.get(k + "_hw")) or 0, _f(r.get(k + "_hw")) or 0)
+                lim = max(2 * (band or 0), 5.0)
                 if abs(a - b) > lim:
                     add(key, label, "rerun drift", "warn",
                         f"{k} {a:.1f} -> {b:.1f} on re-run {rk.split('@rt-')[1]} ({r.get('engine') or '?'}), more than the {lim:.1f} allowed")
