@@ -2054,12 +2054,18 @@ def code_sync_check():
     if not repo:
         return
     out = {"ts": datetime.now().isoformat(timespec="seconds"), "differs": [], "checked": []}
+    url = f"https://api.github.com/repos/{repo}/contents/?ref=main"
     try:
-        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/contents/?ref=main", headers={"User-Agent": "LocalLlmBench"})
+        req = urllib.request.Request(url, headers={"User-Agent": "LocalLlmBench"})
         listing = json.load(urllib.request.urlopen(req, timeout=15))
     except Exception as e:  # noqa
-        log(f"code sync check skipped: {e}")
-        return
+        # python.org builds on macOS ship without root certificates; the system curl uses the keychain
+        try:
+            listing = json.loads(subprocess.run(["curl", "-sfL", "--max-time", "15", "-H", "User-Agent: LocalLlmBench", url],
+                                                capture_output=True, text=True, timeout=20).stdout)
+        except Exception as e2:  # noqa
+            log(f"code sync check skipped: {e}; curl: {e2}")
+            return
     remote = {x["name"]: x["sha"] for x in listing if isinstance(x, dict) and x.get("type") == "file"}
     for f in CODE_FILES:
         p = os.path.join(HERE, f)
