@@ -1528,6 +1528,14 @@ SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spa
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
+TIER_SMALL, TIER_BIG, TIER_SPLIT = 0.65, 0.70, 24  # share of the RAM a model may use: small Macs keep more for macOS and apps
+NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
+
+
+def tier_share(ram):
+    return TIER_SMALL if ram <= TIER_SPLIT else TIER_BIG
+
+
 TIE_POINTS = 3  # agent-suite gaps this small are ties: one pass to the next moves a score about this much (README agent section)
 SPEED_FLOOR = 0.02  # generation speed moves a few percent between sessions and runtimes: never call a smaller lead clear
 QUICK_TIE = {}  # quick-pick label -> "tie with ..." for quick picks the use-case table doesn't decide (pick checks list them)
@@ -1843,22 +1851,35 @@ def guide_sections(ok, pickable, agents, env, K):
         return (m.get("field_score") or 0) - 150 * slip_rate(m)
     # 1. memory tiers
     tiers, tier_ev, tier_ms = [], {}, []
+    roles = {"ev": lambda xs: best(xs, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(xs, everyday),
+             "sf": lambda xs: best(xs, safe),
+             "fast": lambda xs: (best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 85)
+                                 or best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 75))}
+    near_n = 0
     for ram in (16, 24, 32, 48, 64):
-        budget = ram * (0.65 if ram <= 24 else 0.7)
+        budget = ram * tier_share(ram)
         fits = [m for m in fdone if need_gb(m) <= budget]
         if not fits:
             continue
-        ev = best(fits, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(fits, everyday)
+        # a model just over the budget that would take the cell is named next to the pick: a rounding of the memory
+        # estimate should not hide it (Dec 13 board review: ternary-bonsai-2.5 needs 15.8 GB against a 15.6 GB budget)
+        close = [m for m in fdone if need_gb(m) <= budget + NEAR_GB]
+        got = {r: fn(fits) for r, fn in roles.items()}
+        def near(r):
+            alt = roles[r](close)
+            if not alt or alt is got[r] or need_gb(alt) <= budget:
+                return ""
+            return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB and would lead"
+        ev, sf, fast = got["ev"], got["sf"], got["fast"]
         tier_ev[ram] = ev
-        sf = best(fits, safe)
-        fast = (best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 85)
-                or best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 75))
         cell = lambda m, extra: f"{nm(m)} ({extra})" if m else "-"
         tier_ms += [ev, sf, fast]
-        tiers.append([f"{ram} GB", f"{budget:.0f}",
-                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s"),
-                      cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs"),
-                      cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases")])
+        nears = {r: near(r) for r in roles}
+        near_n += sum(1 for v in nears.values() if v)
+        tiers.append([f"{ram} GB", f"{budget:.1f}",
+                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
+                      cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs" + nears["sf"]),
+                      cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (fewest slips)", "Fastest that is still careful"], tiers, rank=False)
     tier_note = regrade_note(tier_ms, "These picks")
     if tier_note:
@@ -1909,8 +1930,11 @@ def guide_sections(ok, pickable, agents, env, K):
            "The tables answer \"which model is best\". This part answers the question I actually had: which one do I load today. "
            "It is written from the numbers in this file, for Macs like this one.", "",
            "**1. Start from memory, not from the leaderboard.** The number that matters is what the model needs at the context you really use "
-           "(the tables use 64k; agent apps with big system prompts need that much). Leave room for macOS and your apps: about a third of the RAM "
-           "on a 16 or 24 GB Mac, 30% on 32 GB and up. Everything in the table below fits that budget. \"Everyday\" is the best combined quality, "
+           "(the tables use 64k; agent apps with big system prompts need that much). Leave room for macOS and your apps: the model gets "
+           f"{TIER_SMALL:.0%} of the RAM on a Mac with {TIER_SPLIT} GB or less and {TIER_BIG:.0%} above that (the budget column, in GB). "
+           "Everything in the table below fits that budget"
+           + (f"; a model that needs at most {NEAR_GB} GB more and would take a cell is named beside the pick" if near_n else "")
+           + ". \"Everyday\" is the best combined quality, "
            "agent and real-cases score at 40 tok/s or more. Speed on a smaller Mac scales with its memory "
            "bandwidth: an M2 Air runs these at roughly a third of the tok/s shown here, and much less once it starts swapping (on the Air, 4B models "
            "fell from 30 to 7 tok/s under 17 GB of swap).", "", t_tiers, "",
