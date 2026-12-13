@@ -352,7 +352,18 @@ def chat_stream(model, messages, max_tokens=256, temperature=0.0, timeout=1800, 
                             elif not in_think and first_ans is None and c.strip():
                                 first_ans = now
     except Exception as e:  # noqa
-        return {"error": f"{type(e).__name__}: {e}"[:500], "t_total": time.time() - t0}
+        detail = ""
+        if isinstance(e, urllib.error.HTTPError):  # keep the server's reason ("No models loaded" behind a bare HTTP 400)
+            try:
+                detail = " " + e.read(2048).decode("utf-8", "replace")[:300]
+            except Exception:  # noqa
+                pass
+            finally:
+                try:
+                    e.close()
+                except Exception:  # noqa
+                    pass
+        return {"error": f"{type(e).__name__}: {e}{detail}"[:500], "t_total": time.time() - t0}
     t_end = time.time()
     text = "".join(content)
     r2, answer = split_think(text)

@@ -311,10 +311,27 @@ def aggregate(rows):
         # quality
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
+        q_tried = q_err = q_out = v_tried = v_out = 0
+        q_notes = [str(v.get("note") or "") for (t, _), v in tests.items() if t.startswith("q:")]
+        # a bare "HTTP Error 4xx" is an outage when the same row also shows "No models loaded" (the model died and every request
+        # until the reload bounced, Dec 2026); older records lost the server's reason (lsclient now keeps it)
+        outage_row = any(OUTAGE.search(n) for n in q_notes)
         for (t, qrep), v in sorted(tests.items()):
             if not t.startswith("q:"):
                 continue
             tid = t[2:]
+            text_task = tid in task_info and task_info[tid]["kind"] != "vision"
+            q_tried += text_task
+            v_tried += tid in task_info and not text_task
+            if str(v.get("note") or "").startswith("error:") and not (v.get("answer") or v.get("tool_calls")):
+                q_err += text_task
+                # the server had no model to answer with: nothing to score. Other failures (timeouts, engine errors on a
+                # prompt) are the model's own and still count as 0. Dec 13 2026: a re-run whose 30 requests all failed showed
+                # quality 6; with most text requests failed the row shows no quality at all (below).
+                if OUTAGE.search(str(v.get("note"))) or (outage_row and BARE_4XX.search(str(v.get("note")))):
+                    q_out += text_task
+                    v_out += tid in task_info and not text_task
+                    continue
             ti = task_info.get(tid)
             if not ti:
                 continue
@@ -353,7 +370,9 @@ def aggregate(rows):
                           and not v.get("tool_calls"))
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
-        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows else None
+        a["q_errors"] = q_err  # failed text requests (pick checks warn)
+        # most requests hit an outage: the few that ran are no measure of the model
+        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_out * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
         # run-to-run noise of the quality score: categories are averaged, so weight each task by 1/(tasks in its category)
         cat_n = {}
@@ -370,7 +389,7 @@ def aggregate(rows):
                     a.setdefault("cat_hw", {})[cname] = h  # one category's own run-to-run noise (points), e.g. writing
             a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
         a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
-        a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None else None
+        a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None and v_out * 2 <= v_tried else None
         a["sec_per_task"] = med([x for x, (tid, tr) in zip(times, task_rows.items()) if tr["cat"] != "vision"])
         a["reason_tokens"] = mean(rtoks)
         a["ttfa"] = med(ttfas)
@@ -473,6 +492,8 @@ def dedupe_names(M):
 
 
 _REGRADED = {}
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed", re.I)
+BARE_4XX = re.compile(r"HTTP Error 4\d\d: [A-Za-z ]+$")
 
 
 def collect_trials(a, tests, prefix):
@@ -1317,6 +1338,7 @@ SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spa
             "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}  # quick-pick label -> use-case id: the use-case table decides these
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
+UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 
 
 def sweep_noise(m1, m2):
@@ -1509,12 +1531,14 @@ def use_case_sections(pickable, agents, ok):
             pen = {"agents": f" after the slip penalty; runner-up: {why(m2)}",
                    "longdocs": f" after the slip penalty; runner-up: {why(m2)}"}.get(use, "")
             if gap < 0.05:
-                sure = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "") + " (same score; the faster one is listed)"
+                UC_TIE[use] = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "")
+                sure = UC_TIE[use] + " (same score; the faster one is listed)"
             elif band is None:
                 sure = f"leads {m2['name']} by {gap:.1f} (noise not measured yet)"
             elif gap > band:
                 sure = f"clear: {gap:.1f} ahead of {m2['name']}{pen} (noise ±{band:.1f})"
             else:
+                UC_TIE[use] = f"tie with {m2['name']}"
                 sure = f"tie with {m2['name']} ({gap:.1f} apart{pen}, noise ±{band:.1f})"
         UC_WIN[use] = (m1, why(m1))
         UC_SURE[use] = (label, sure)
@@ -2027,6 +2051,7 @@ def build():
     SWEEP_WIN.clear()
     UC_WIN.clear()
     UC_SURE.clear()
+    UC_TIE.clear()
     settings_sections(ok, chat)
     use_case_sections(pickable, agents, ok)
     # picks
@@ -2038,7 +2063,9 @@ def build():
     def pick(label, m, why):
         if label in same_job and same_job[label] in UC_WIN:
             m, w = UC_WIN[same_job[label]]
-            why = lambda _m, w=w: w + ", from the use-case table"
+            # a lead inside the noise is a tie: say so here too, not only in the use-case table (Dec 13 board audit)
+            tie = f"; {UC_TIE[same_job[label]]}" if same_job[label] in UC_TIE else ""
+            why = lambda _m, w=w, tie=tie: w + ", from the use-case table" + tie
         if m:
             PICKED.setdefault(m["key"], []).append(label)
         if m:
@@ -2079,7 +2106,12 @@ def build():
              lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, {f(m.get('agent_sec'), 0)} s per task")
     else:
         pick("Agents and tools", best(pickable, lambda m: ((m["cats"].get("tools") or 0) + (m["cats"].get("json") or 0)) if m["cats"].get("tools") is not None else None), lambda m: f"tools {f(m['cats']['tools']*100,0)}%, JSON {f((m['cats'].get('json') or 0)*100,0)}%")
-    pick("Fastest that's still good", best(pickable, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 0.75 * bq), lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality")
+    # good = quality within 75% of the best and the same real-case floor as the tier table's fastest column (75): Dec 13 2026 the
+    # quality-only rule picked a model with real cases 48 and 6 slips in 30 runs
+    pick("Fastest that's still good", best(pickable, lambda m: m.get("tg_d8k"),
+                                           lambda m: (m.get("quality") or 0) >= 0.75 * bq and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)
+                                           and (m.get("field_score") or 0) >= 75),
+         lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality, {f(m.get('field_score'),0)}% real cases")
     def _recall(m):
         xs = [m.get(k) for k in ("needle_d8k", "needle_d32k", "needle_d60k", "dmax_needle")]
         xs = [x for x in xs if x is not None]

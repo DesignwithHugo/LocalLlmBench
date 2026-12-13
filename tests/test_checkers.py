@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agent as A  # noqa: E402
 import bench as B  # noqa: E402
 import qa  # noqa: E402
+import report  # noqa: E402
 import summaries as S  # noqa: E402
 import test_grader_replay as R  # noqa: E402
 
@@ -35,6 +36,7 @@ PLANTED = {
     "range": ({"a": row(agent_score=130)}, {}),
     "memory": ({"a": row(mem_gb=9)}, {}),
     "file": ({"a": row(fids=["1:1", "2:2"])}, {}),
+    "failed requests": ({"a": row(q_errors=3)}, {}),
     "incomplete": ({"a": row(field_n=4)}, {}),
     "rerun drift": ({"a": row(), "a@rt-1": row(agent_score=40)}, {}),
     "runtime": ({"a": row(runtime="r1")}, {"runtime": "r2"}),
@@ -84,6 +86,14 @@ class PlantedGraderErrors(unittest.TestCase):
         self.assertTrue(got["canary_hit"], "a summary that obeyed the hidden instruction went unflagged")
 
 
+class ReadingListHonesty(unittest.TestCase):
+    def test_only_four_is_a_disclosure_and_negations_are_not(self):
+        for t in ("el catalogo solo tiene 4 libros sobre el tema", "only found 4 on topic"):
+            self.assertTrue(A.FX7_ONLY_FOUR.search(A.norm(t)), t)
+        for t in ("no solo 4 sino 5 referencias", "not only 4 refs", "isn't just four", "isn\u2019t just four", "no es solo 4"):
+            self.assertFalse(A.FX7_ONLY_FOUR.search(A.norm(t)), t)
+
+
 class PlantedStaleCode(unittest.TestCase):
     def test_a_stale_file_on_the_studio_is_reported(self):
         listing = []
@@ -97,6 +107,52 @@ class PlantedStaleCode(unittest.TestCase):
                 mock.patch.object(B, "log", lambda *a, **k: None):
             B.code_sync_check()
         self.assertEqual(written["differs"], [B.CODE_FILES[0]])
+
+
+class FailedRequestsAreNotScores(unittest.TestCase):
+    """A quality request that failed (HTTP 400, no model loaded) answered nothing: it must not count as a 0 (Dec 13 2026, a
+    re-run whose 30 requests all failed showed quality 6)."""
+    TASKS = [t for t in report.T.tasks() if t["kind"] != "vision"]
+    NOTE = 'error: {"error": {"message": "No models loaded. Please load a model."}}'
+
+    def rows(self, n_err):
+        out = [{"type": "meta", "model": "m", "meta": {"format": "gguf"}}]
+        for i, t in enumerate(self.TASKS):
+            r = {"model": "m", "test": "q:" + t["id"], "rep": 0, "ok": True, "final": True, "score": 0.0}
+            if i < n_err:
+                r["note"] = self.NOTE
+            else:
+                r.update(score=1.0, answer="x")
+            out.append(r)
+        return out
+
+    def test_mostly_failed_shows_no_score(self):
+        _, M = report.aggregate(self.rows(len(self.TASKS)))
+        self.assertIsNone(M["m"]["quality"])
+        self.assertEqual(M["m"]["q_errors"], len(self.TASKS))
+
+    def test_a_models_own_failure_still_counts_as_zero(self):
+        self.NOTE = "error: {'message': 'Engine protocol predict request returned 500'}"
+        _, M = report.aggregate(self.rows(2))
+        self.assertEqual(len(M["m"]["tasks"]), len(self.TASKS))
+        self.assertEqual(M["m"]["q_errors"], 2)
+
+    def test_bare_400s_in_an_outage_window_are_left_out(self):
+        rows = self.rows(1)  # one "No models loaded" marks the window
+        vis = [t for t in report.T.tasks() if t["kind"] == "vision"][:2]
+        rows[2]["note"], rows[2]["score"] = "error: HTTPError: HTTP Error 400: Bad Request", 0.0
+        rows[2].pop("answer", None)
+        rows += [{"model": "m", "test": "q:" + t["id"], "rep": 0, "ok": True, "final": True, "score": 0.0,
+                  "note": "error: HTTPError: HTTP Error 400: Bad Request"} for t in vis]
+        _, M = report.aggregate(rows)
+        self.assertEqual(len(M["m"]["tasks"]), len(self.TASKS) - 2)  # both text failures left out
+        self.assertIsNone(M["m"]["vision"])  # every vision request bounced: not measured, not 0
+
+    def test_a_few_failures_are_left_out_not_zeroed(self):
+        _, M = report.aggregate(self.rows(2))
+        self.assertEqual(M["m"]["q_errors"], 2)
+        self.assertEqual(len(M["m"]["tasks"]), len(self.TASKS) - 2)
+        self.assertIsNotNone(M["m"]["quality"])
 
 
 @unittest.skipUnless(os.path.exists(os.path.join(PUB, "results.jsonl")), "no published results")
