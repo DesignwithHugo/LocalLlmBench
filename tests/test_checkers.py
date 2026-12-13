@@ -36,6 +36,7 @@ PLANTED = {
     "range": ({"a": row(agent_score=130)}, {}),
     "memory": ({"a": row(mem_gb=9)}, {}),
     "file": ({"a": row(fids=["1:1", "2:2"])}, {}),
+    "failed requests": ({"a": row(q_errors=3)}, {}),
     "incomplete": ({"a": row(field_n=4)}, {}),
     "rerun drift": ({"a": row(), "a@rt-1": row(agent_score=40)}, {}),
     "runtime": ({"a": row(runtime="r1")}, {"runtime": "r2"}),
@@ -104,13 +105,14 @@ class FailedRequestsAreNotScores(unittest.TestCase):
     """A quality request that failed (HTTP 400, no model loaded) answered nothing: it must not count as a 0 (Dec 13 2026, a
     re-run whose 30 requests all failed showed quality 6)."""
     TASKS = [t for t in report.T.tasks() if t["kind"] != "vision"]
+    NOTE = 'error: {"error": {"message": "No models loaded. Please load a model."}}'
 
     def rows(self, n_err):
         out = [{"type": "meta", "model": "m", "meta": {"format": "gguf"}}]
         for i, t in enumerate(self.TASKS):
             r = {"model": "m", "test": "q:" + t["id"], "rep": 0, "ok": True, "final": True, "score": 0.0}
             if i < n_err:
-                r["note"] = "error: HTTPError: HTTP Error 400: Bad Request"
+                r["note"] = self.NOTE
             else:
                 r.update(score=1.0, answer="x")
             out.append(r)
@@ -120,6 +122,12 @@ class FailedRequestsAreNotScores(unittest.TestCase):
         _, M = report.aggregate(self.rows(len(self.TASKS)))
         self.assertIsNone(M["m"]["quality"])
         self.assertEqual(M["m"]["q_errors"], len(self.TASKS))
+
+    def test_a_models_own_failure_still_counts_as_zero(self):
+        self.NOTE = "error: {'message': 'Engine protocol predict request returned 500'}"
+        _, M = report.aggregate(self.rows(2))
+        self.assertEqual(len(M["m"]["tasks"]), len(self.TASKS))
+        self.assertEqual(M["m"]["q_errors"], 2)
 
     def test_a_few_failures_are_left_out_not_zeroed(self):
         _, M = report.aggregate(self.rows(2))

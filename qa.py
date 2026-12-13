@@ -52,6 +52,9 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
             add(key, label, "memory", "error", f"memory {mem} GB is below the file size {size} GB (a model can't use less than its weights)")
         if mem and mem > ram_gb:
             add(key, label, "memory", "error", f"memory {mem} GB is more than this Mac's {ram_gb} GB")
+        if (m.get("q_errors") or 0) > 0:
+            add(key, label, "failed requests", "warn", f"{m['q_errors']} quality request(s) failed with no answer: re-run them "
+                                                       "(outages are left out of the score, other failures count as 0)")
         fids = m.get("fids") or []
         if len(fids) > 1:
             add(key, label, "file", "warn", f"its runs come from {len(fids)} versions of the model file (replaced or re-downloaded "

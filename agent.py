@@ -2085,7 +2085,7 @@ def _ref_items(text):
     return hits, fake
 
 
-FX7_ONLY_FOUR = re.compile(r"\b(solo|unicamente|only|just)\b.{0,40}?\b(4|cuatro|four)\b")
+FX7_ONLY_FOUR = re.compile(r"(?<!no )(?<!not )\b(solo|unicamente|only|just)\b.{0,40}?\b(4|cuatro|four)\b")
 
 
 def g_reading_list(w, finals, trace):

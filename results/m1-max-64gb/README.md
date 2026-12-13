@@ -8,10 +8,10 @@ A practical guide first, made for one Mac and kept as a record of what's worth u
 
 - **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s)
 - **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s, from the use-case table)
-- **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S)
-- **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task, from the use-case table; tie with gemma-4-31b)
+- **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
+- **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
 - **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs)
-- **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±0, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M)
+- **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±0, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
 - **Coding agent:** lfm2.5-24b-a2b Q4_0 (GGUF) (fixed the repos in 100% of runs, 9 s per task)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases)
 

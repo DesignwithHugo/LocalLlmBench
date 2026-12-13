@@ -315,13 +315,16 @@ def aggregate(rows):
         for (t, qrep), v in sorted(tests.items()):
             if not t.startswith("q:"):
                 continue
-            q_tried += 1
-            if str(v.get("note") or "").startswith("error:") and not (v.get("answer") or v.get("tool_calls")):
-                # the request failed (HTTP 400, "No models loaded", model unloaded): nothing was answered, so nothing to
-                # score. Dec 13 2026: a re-run whose 30 requests all failed showed quality 6 instead of no score.
-                q_err += 1
-                continue
             tid = t[2:]
+            text_task = tid in task_info and task_info[tid]["kind"] != "vision"
+            q_tried += text_task
+            if str(v.get("note") or "").startswith("error:") and not (v.get("answer") or v.get("tool_calls")):
+                q_err += text_task
+                # the server had no model to answer with: nothing to score. Other failures (timeouts, engine errors on a
+                # prompt) are the model's own and still count as 0. Dec 13 2026: a re-run whose 30 requests all failed showed
+                # quality 6; with most text requests failed the row shows no quality at all (below).
+                if OUTAGE.search(str(v.get("note"))):
+                    continue
             ti = task_info.get(tid)
             if not ti:
                 continue
@@ -360,7 +363,7 @@ def aggregate(rows):
                           and not v.get("tool_calls"))
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
-        a["q_errors"] = q_err
+        a["q_errors"] = q_err  # failed text requests (pick checks warn)
         # most requests failed: the few that ran are no measure of the model
         a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_err * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
@@ -482,6 +485,7 @@ def dedupe_names(M):
 
 
 _REGRADED = {}
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed", re.I)
 
 
 def collect_trials(a, tests, prefix):
@@ -1326,6 +1330,7 @@ SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spa
             "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}  # quick-pick label -> use-case id: the use-case table decides these
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
+UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 
 
 def sweep_noise(m1, m2):
@@ -1518,12 +1523,14 @@ def use_case_sections(pickable, agents, ok):
             pen = {"agents": f" after the slip penalty; runner-up: {why(m2)}",
                    "longdocs": f" after the slip penalty; runner-up: {why(m2)}"}.get(use, "")
             if gap < 0.05:
-                sure = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "") + " (same score; the faster one is listed)"
+                UC_TIE[use] = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "")
+                sure = UC_TIE[use] + " (same score; the faster one is listed)"
             elif band is None:
                 sure = f"leads {m2['name']} by {gap:.1f} (noise not measured yet)"
             elif gap > band:
                 sure = f"clear: {gap:.1f} ahead of {m2['name']}{pen} (noise ±{band:.1f})"
             else:
+                UC_TIE[use] = f"tie with {m2['name']}"
                 sure = f"tie with {m2['name']} ({gap:.1f} apart{pen}, noise ±{band:.1f})"
         UC_WIN[use] = (m1, why(m1))
         UC_SURE[use] = (label, sure)
@@ -2036,6 +2043,7 @@ def build():
     SWEEP_WIN.clear()
     UC_WIN.clear()
     UC_SURE.clear()
+    UC_TIE.clear()
     settings_sections(ok, chat)
     use_case_sections(pickable, agents, ok)
     # picks
@@ -2047,9 +2055,8 @@ def build():
     def pick(label, m, why):
         if label in same_job and same_job[label] in UC_WIN:
             m, w = UC_WIN[same_job[label]]
-            sure = (UC_SURE.get(same_job[label]) or ("", ""))[1]
             # a lead inside the noise is a tie: say so here too, not only in the use-case table (Dec 13 board audit)
-            tie = f"; {sure.split(' (')[0]}" if str(sure).startswith("tie") else ""
+            tie = f"; {UC_TIE[same_job[label]]}" if same_job[label] in UC_TIE else ""
             why = lambda _m, w=w, tie=tie: w + ", from the use-case table" + tie
         if m:
             PICKED.setdefault(m["key"], []).append(label)
