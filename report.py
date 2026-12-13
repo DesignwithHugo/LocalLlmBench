@@ -401,9 +401,9 @@ def aggregate(rows):
                 def eng_at(ts):
                     i = bisect.bisect_right(eng_ts, ts or "") - 1
                     return engine_str(eng_tl[i][1], fmt, key, live=eng_tl[i][2]) if i >= 0 else None
-                xs = [(t, round(v["gpu_peak_gb"] - gb, 2), eng_at(v.get("ts"))) for t in INUSE_DEPTHS for v in recs(t)
+                xs = [(t, round(v["gpu_peak_gb"] - gb, 2), eng_at(v.get("ts")), v.get("ts")) for t in INUSE_DEPTHS for v in recs(t)
                       if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx")) and v["gpu_peak_gb"] - gb > 0]
-                a["gpu_inuse"] = [x for _, x, _ in xs]
+                a["gpu_inuse"] = [r[1] for r in xs]
                 a["gpu_inuse_runs"] = xs
             env0 = l0.get("env") or {}
             a["engine"] = engine_str(env0.get("engines"), fmt, key, live=bool(env0.get("engines_live")))
@@ -615,8 +615,17 @@ def engine_ver(engine):
     return tuple(int(x) for x in m.group(1).split(".")) if m else ()
 
 
+def step_split(runs, grows):
+    """(kept, left out): a run more than STEP_GB over the lowest at its prompt length (llama.cpp: over the lowest at any)."""
+    group = (lambda t: t) if grows else (lambda t: "all")
+    low = {}
+    for r in runs:
+        low[group(r[0])] = min(low.get(group(r[0]), r[1]), r[1])
+    return [r for r in runs if r[1] <= low[group(r[0])] + STEP_GB], [r for r in runs if r[1] > low[group(r[0])] + STEP_GB]
+
+
 def inuse_figure(by_ver, grows=False):
-    """GPU memory a file holds while it works, from its speed runs [(test, GB)] grouped by the engine version they ran on.
+    """GPU memory a file holds while it works, from its speed runs [(test, GB, ts)] grouped by the engine version they ran on.
     - Newest engine build with at least INUSE_MIN_RUNS runs (engines change memory); with none that large, every build pooled.
     - A run more than STEP_GB over the lowest run at the same prompt length is left out: from Nov 8 to 25 (llama.cpp 2.71
       to 2.82) the GPU often held about 9 GB more for a while and then dropped back, inside one session, at the same speed
@@ -629,17 +638,31 @@ def inuse_figure(by_ver, grows=False):
     runs = by_ver[v] if v is not None else [r for x in vers for r in by_ver[x]]
     if len(runs) < INUSE_MIN_RUNS:
         return None
-    group = (lambda t: t) if grows else (lambda t: "all")
-    low = {}
-    for t, x in runs:
-        low[group(t)] = min(low.get(group(t), x), x)
-    kept = [(t, x) for t, x in runs if x <= low[group(t)] + STEP_GB]
-    depth = max((t for t, _ in kept), key=INUSE_DEPTHS.index)
-    gb = med([x for _, x in kept])
+    kept, dropped = step_split(runs, grows)
+    depth = max((r[0] for r in kept), key=INUSE_DEPTHS.index)
+    gb = med([r[1] for r in kept])
     if grows:
-        gb = max(gb, med([x for t, x in kept if t == depth]))
+        gb = max(gb, med([r[1] for r in kept if r[0] == depth]))
     older = sum(len(by_ver[x]) for x in vers if v is not None and x < v)
     return round(gb, 2), len(kept), ".".join(map(str, v)) if v else None, depth, older, len(runs) - len(kept)
+
+
+def step_sentence():
+    """The README's account of the runs fix_memory left out, from what it measured (Dec 13 board review round 10)."""
+    s = STEP_SEEN
+    if not s:
+        return ""
+    day = lambda d: datetime.fromisoformat(d).strftime("%b %-d")  # noqa: E731
+    ds = s["days"]
+    span = (f"from {day(ds[0])} to {day(ds[-1])}" if ds[0] != ds[-1] else f"on {day(ds[0])}") if ds else "in some sessions"
+    lo, hi = (ds[len(ds) // 10], ds[(9 * len(ds)) // 10]) if ds else (None, None)
+    if ds and (lo, hi) != (ds[0], ds[-1]):
+        span += f" (mostly {day(lo)} to {day(hi)})"
+    eng = s.get("llama")
+    ver = (", with llama.cpp " + ".".join(map(str, eng[0][:2])) + (" to " + ".".join(map(str, eng[1][:2])) if eng[1][:2] != eng[0][:2] else "")) if eng else ""
+    return (f"; {span}{ver}, the GPU often held about {s['gb']:.1f} GB more for a while and then dropped "
+            f"back inside one session at the same speed, so a run more than {STEP_GB} GB over the file's lowest run (for MLX, its lowest at "
+            f"the same prompt length) is left out as that, not the model: {s['n']} runs, sized against each file's kept runs")
 
 
 def fix_memory(M):
@@ -655,16 +678,31 @@ def fix_memory(M):
     usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
     same, off, sysl, inuse, grows = {}, {}, {}, {}, set()
     # one file loaded by LM Studio and by oMLX uses memory differently: keep their measurements apart (Dec 13 board review)
-    mk = lambda a: (file_key(a["key"]), "@omlx" in str(a["key"]).lower(), a["ctx_std"])  # noqa: E731
+    # MTP on and off load different graphs (the draft head holds memory): keep @nomtp apart too (Dec 13 board review round 10)
+    mk = lambda a: (file_key(a["key"]), "@omlx" in str(a["key"]).lower(), "@nomtp" in str(a["key"]).lower(), a["ctx_std"])  # noqa: E731
     for a in rows:
         if usable(a) and (a.get("mem_measured_gb") or 0) > 0:
             sysl.setdefault(mk(a), []).append(a["mem_measured_gb"])
         if usable(a) and a.get("gpu_inuse_runs"):
             # no size bound: a small model's cache can hold several times its weights at 60k (qwen3-vl-4b MLX 34 GB)
-            for t, x, eng in a["gpu_inuse_runs"]:
-                inuse.setdefault(mk(a), {}).setdefault(engine_ver(eng or a.get("engine")), []).append((t, x))
+            for r in a["gpu_inuse_runs"]:  # (test, GB, engine at run time, ts)
+                inuse.setdefault(mk(a), {}).setdefault(engine_ver(r[2] or a.get("engine")), []).append((r[0], r[1], (r[3:] or [None])[0]))
             grows.add(mk(a)) if "MLX" in (a.get("format") or "") else None
     pick = {k: inuse_figure(v, k in grows) for k, v in inuse.items()}
+    # what the left-out runs looked like, for the README's sentence (Dec 13 board review round 10: say the measured size)
+    steps = []
+    for k, by_ver in inuse.items():
+        for v, runs in by_ver.items():
+            kept, dropped = step_split(runs, k in grows)
+            for t, x, ts in dropped:
+                base = med([y for u, y, _ in kept if k not in grows or u == t])
+                steps.append((x - base, ts, v, k in grows))
+    gg = [s_ for s_ in steps if not s_[3] and s_[2]]
+    STEP_SEEN.clear()
+    if steps:
+        STEP_SEEN.update({"gb": med([s_[0] for s_ in steps]), "n": len(steps),
+                          "days": sorted(s_[1][:10] for s_ in steps if s_[1]),
+                          "llama": (min(s_[2] for s_ in gg), max(s_[2] for s_ in gg)) if gg else None})
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -1637,6 +1675,7 @@ MEM_SRC_WORDS = {"measured in use (GPU)": "GPU memory in use while it runs",
 INUSE_MIN_RUNS = 6  # speed runs needed before the in-use GPU footprint counts
 INUSE_DEPTHS = ("short", "d8k", "d32k", "d60k")  # speed tests by prompt length, shortest first
 STEP_GB = 4  # a run this far over the lowest run at its prompt length had the November ~9 GB allocation beside the model
+STEP_SEEN = {}  # what fix_memory left out as that step: median size over the file's kept runs, dates, llama.cpp versions
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
@@ -1724,6 +1763,11 @@ def slip_rate(m):
     return ((m.get("field_slips") or 0) + 1) / ((m.get("field_runs") or 0) + 2)
 
 
+SLIP_PENALTY = 150  # unattended ranking: real cases minus this times the smoothed slip rate
+SLIP_RULE = (f"Unattended picks rank real cases minus {SLIP_PENALTY} times the slip rate, counted as (slips + 1) / (runs + 2) so a "
+             "model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score.")
+
+
 def need_gb(m):
     """Memory a model really needs at the standard context: LM Studio's estimate, or the file size plus a little when the estimate is lower than the file."""
     est, size = m.get("mem_gb") or 0, m.get("size_gb") or 0
@@ -1800,7 +1844,7 @@ def use_case_sections(pickable, agents, ok):
         wh = (m.get("cat_hw") or {}).get("writing")
         return sum(xs) / len(xs), (None if wh is None else wh if len(xs) == 1 else (2 * wh * wh) ** 0.5 / 2)
     def safe(m):
-        v = (m.get("field_score") or 0) - 150 * slip_rate(m)
+        v = (m.get("field_score") or 0) - SLIP_PENALTY * slip_rate(m)
         return v, m.get("field_score_hw")
     def longdocs(m):
         if m.get("smax_score") is not None:
@@ -1816,7 +1860,7 @@ def use_case_sections(pickable, agents, ok):
         ("spanish", "Spanish writing and summaries", pickable, spanish,
          lambda m: f"writing {f(m['cats']['writing'] * 100, 0)}" + (f", Spanish summaries {f(m.get('summ_es'), 0)}" if m.get("summ_es") is not None else ", no Spanish summaries run")
                    + ("" if sp_summ else " (ranked on writing: not every contender ran the Spanish summaries)")),
-        ("agents", "Unattended agents (fewest serious slips)", fdone, safe,
+        ("agents", "Unattended agents (real cases after the slip penalty)", fdone, safe,
          lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"),
         ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
          lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents; key facts covered "
@@ -1957,7 +2001,7 @@ def guide_sections(ok, pickable, agents, env, K):
         xs = [x for x in xs if x is not None]
         return sum(xs) / len(xs) if xs else None
     def safe(m):  # for unattended work: real cases minus the slip rate (smoothed, so 0 in 30 runs is not read as safer than 1 in 100)
-        return (m.get("field_score") or 0) - 150 * slip_rate(m)
+        return (m.get("field_score") or 0) - SLIP_PENALTY * slip_rate(m)
     # 1. memory tiers
     tiers, tier_ev, tier_ms = [], {}, []
     roles = {"ev": lambda xs: best(xs, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(xs, everyday),
@@ -2023,7 +2067,8 @@ def guide_sections(ok, pickable, agents, env, K):
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
                       cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs" + nears["sf"]),
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases" + nears["fast"])])
-    t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (fewest slips)", "Fastest that is still careful"], tiers, rank=False)
+    t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
+    t_tiers += "\n\n" + SLIP_RULE
     tier_note = regrade_note(tier_ms, "These picks")
     if tier_note:
         t_tiers += "\n\n" + tier_note
@@ -2153,9 +2198,7 @@ def guide_sections(ok, pickable, agents, env, K):
             "second opinion, not ground truth.",
             "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
             f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them; "
-            "for MLX, whose cache grows as it fills, at least the median at the longest prompt; from Nov 8 to 25, on llama.cpp 2.71 to 2.82, "
-            f"the GPU often held about 9 GB more for a while and then dropped back inside one session at the same speed, so a run more than {STEP_GB} GB "
-            "over the file's lowest run (for MLX, its lowest at the same prompt length) is left out as that, not the model), "
+            "for MLX, whose cache grows as it fills, at least the median at the longest prompt" + step_sentence() + "), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
             "names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other "
@@ -2508,7 +2551,7 @@ def build():
             pick("Snappy agent (30 s or less per task)", snappy, agent_why)
         fdone = [m for m in agents if (m.get("field_n") or 0) >= len(A.FIELD_TASKS)]
         if len(fdone) >= 3:
-            pick("Unattended agent (real-world cases)", best(fdone, lambda m: (m.get("field_score") or 0) - 150 * slip_rate(m) + (m.get("field_pass_k") or 0) / 1000),
+            pick("Unattended agent (real-world cases)", best(fdone, lambda m: (m.get("field_score") or 0) - SLIP_PENALTY * slip_rate(m) + (m.get("field_pass_k") or 0) / 1000),
                  lambda m: f"{f(m['field_score'], 0)}% on the real cases, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs, {f(m.get('field_sec'), 0)} s per task")
         # most good rows fix both repos every time, so the hard tier (rollback, conflicting instructions, exact
         # reconciliation) decides before speed does (Dec 13 board review: speed alone picked a row scoring 0.03 to 0.47

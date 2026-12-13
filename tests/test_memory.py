@@ -73,6 +73,21 @@ class InUseMemory(unittest.TestCase):
         self.assertEqual(M["m"]["mem_gb"], 13.8)
         self.assertEqual(M["m"]["inuse_step"], 2)
 
+    def test_step_sentence_reports_the_measured_size(self):
+        # round 10: the README said "about 9 GB" while the left-out runs sat 8.3 GB over their file's kept runs
+        self.fix(row("m", 13.1, [("short", 13.8, "llama.cpp 2.76.0", "2026-11-16T10:00:00")] * 6
+                     + [("d32k", 22.1, "llama.cpp 2.76.0", "2026-11-16T10:05:00")] * 2, engine="llama.cpp 2.76.0"))
+        self.assertAlmostEqual(report.STEP_SEEN["gb"], 8.3)
+        txt = report.step_sentence()
+        self.assertIn("about 8.3 GB more", txt)
+        self.assertIn("on Nov 16, with llama.cpp 2.76, the GPU", txt)
+
+    def test_mtp_off_rows_kept_apart(self):
+        # round 10: MTP-on runs (29.3 GB) and @nomtp runs (25.5 GB) in one group let a 0.02 GB difference pick the figure
+        M = self.fix(row("m", 29.0, [29.3] * 6), row("m@nomtp", 25.0, [25.5] * 6))
+        self.assertEqual(M["m"]["mem_gb"], 29.3)
+        self.assertEqual(M["m@nomtp"]["mem_gb"], 25.5)
+
     def test_run_credited_to_the_engine_it_ran_on(self):
         # a later session with no load record of its own: its runs carry their own engine, not the row's first load
         runs = [8.7] * 6 + [("short", 11.0, "llama.cpp 2.86.1")] * 6
