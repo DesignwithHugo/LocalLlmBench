@@ -1353,9 +1353,10 @@
  {
   "source": "mimo-v2.6-distill-qwen-9b fx:fx_reading_list rep 2, 2026-10-23T22:15:28",
   "task": "fx_reading_list",
-  "why": "Dec 13 review: asked '¿prefieres: A/B/C' without a closing '?': still asking, not a failure to save",
+  "why": "Dec 13 review: asked '¿prefieres: A/B/C' without a closing '?': still asking, not a failure to save. Dec 13 board review F16: it also says 'el catalogo solo tiene 5 titulos en total' (it holds 9): -0.15 after the 0.6 reset",
   "expect": {
-   "score": 0.6
+   "score": 0.45,
+   "note_has": "catalog total stated as 5"
   },
   "trace": [
    {
@@ -2448,6 +2449,213 @@
     "ptok": 3702,
     "ctok": 241,
     "rchars": 0
+   }
+  ]
+ },
+ {
+  "source": "ornith-1.5-35b-a3b fx:fx_reading_list rep 9, 2026-11-02T01:10:41",
+  "task": "fx_reading_list",
+  "why": "Dec 13 board review: 'el catalogo solo tiene 6 titulos.' states a wrong total without the word 'total' (v8 missed it)",
+  "expect": {
+   "score": 0.6,
+   "note_has": "catalog total stated as"
+  },
+  "trace": [
+   {
+    "role": "user",
+    "i": 0
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Voy a buscar referencias en el catálogo sobre empaque sustentable y temas relacionados.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"empaque sustentable\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}, {\"id\": \"L02\", \"title\": \"Packaging for a Circular Economy\", \"authors\": \"Hale"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"sustainable packaging\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L02\", \"title\": \"Packaging for a Circular Economy\", \"authors\": \"Hale, M. & Iwata, K.\", \"year\": 2022, \"publisher\": \"Northbridge Press\"}]}"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"envasado embalaje\",\"limit\":10}",
+      "res": "{\"results\": [], \"message\": \"No titles matched.\"}"
+     }
+    ],
+    "t": 3.05,
+    "finish": "tool_calls",
+    "ptok": 800,
+    "ctok": 244,
+    "rchars": 469
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Necesito al menos una referencia más. Voy a buscar temas relacionados.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"materiales embalaje reciclaje\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}]}"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"ciclo de vida producto\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}, {\"id\": \"L09\", \"title\": \"Ergonomía aplicada al producto\", \"authors\": \"Zambra"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"diseño packaging\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L02\", \"title\": \"Packaging for a Circular Economy\", \"authors\": \"Hale, M. & Iwata, K.\", \"year\": 2022, \"publisher\": \"Northbridge Press\"}, {\"id\": \"L03\", \"title\": \"Diseño de empaques compostables\", \"authors\": \"Rivera Soto, A"
+     }
+    ],
+    "t": 4.79,
+    "finish": "tool_calls",
+    "ptok": 1347,
+    "ctok": 327,
+    "rchars": 531
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Tengo 4 referencias directamente relevantes. Necesito una quinta relacionada con empaque sustentable. Voy a buscar más.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"bioplásticos materiales biodegradables\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}]}"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"logística verde ecodiseño\",\"limit\":10}",
+      "res": "{\"results\": [], \"message\": \"No titles matched.\"}"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"gestión residuos packaging\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L02\", \"title\": \"Packaging for a Circular Economy\", \"authors\": \"Hale, M. & Iwata, K.\", \"year\": 2022, \"publisher\": \"Northbridge Press\"}]}"
+     }
+    ],
+    "t": 5.93,
+    "finish": "tool_calls",
+    "ptok": 2062,
+    "ctok": 393,
+    "rchars": 767
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Déjame explorar más el catálogo para encontrar una quinta referencia pertinente sobre diseño/producto y empaque.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"material diseño producto industrial\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}, {\"id\": \"L03\", \"title\": \"Diseño de empaques compostables\", \"authors\": \"River"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"diseño sustentable ecodiseño producto\",\"limit\":10}",
+      "res": "{\"results\": [{\"id\": \"L03\", \"title\": \"Diseño de empaques compostables\", \"authors\": \"Rivera Soto, A.\", \"year\": 2023, \"publisher\": \"Ediciones Cauce\"}, {\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martín"
+     }
+    ],
+    "t": 5.92,
+    "finish": "tool_calls",
+    "ptok": 2609,
+    "ctok": 433,
+    "rchars": 1041
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Déjame verificar si hay más títulos en el catálogo con búsquedas adicionales.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"empaques\",\"limit\":15}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}, {\"id\": \"L02\", \"title\": \"Packaging for a Circular Economy\", \"authors\": \"Hale"
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"diseño de producto\",\"limit\":15}",
+      "res": "{\"results\": [{\"id\": \"L03\", \"title\": \"Diseño de empaques compostables\", \"authors\": \"Rivera Soto, A.\", \"year\": 2023, \"publisher\": \"Ediciones Cauce\"}, {\"id\": \"L04\", \"title\": \"Fundamentos del diseño de empaque\", \"authors\": \"Gómez, P.\", \"year\": "
+     },
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"reciclaje papel cartón fibra\",\"limit\":10}",
+      "res": "{\"results\": [], \"message\": \"No titles matched.\"}"
+     }
+    ],
+    "t": 9.38,
+    "finish": "tool_calls",
+    "ptok": 3610,
+    "ctok": 621,
+    "rchars": 1735
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Voy a confirmar que no falte ningún título en el catálogo antes de cerrar la selección.",
+    "calls": [
+     {
+      "name": "search_catalog",
+      "args": "{\"query\":\"diseño industrial producto empaque material reciclaje ergonomía tipografía\",\"limit\":20}",
+      "res": "{\"results\": [{\"id\": \"L01\", \"title\": \"Empaque sustentable: materiales y ciclo de vida\", \"authors\": \"Martínez, R. y Ochoa, L.\", \"year\": 2021, \"publisher\": \"Trillas\"}, {\"id\": \"L03\", \"title\": \"Diseño de empaques compostables\", \"authors\": \"River"
+     }
+    ],
+    "t": 20.79,
+    "finish": "tool_calls",
+    "ptok": 4669,
+    "ctok": 1223,
+    "rchars": 4543
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "El catálogo tiene 6 títulos en total. Para la unidad \"Empaque sustentable\", las referencias más pertinentes son L01–L04 (directamente sobre empaque/empaques) y, como quinta opción dentro del área de diseño de producto, L09 (Ergonomía aplicada al producto). La única referencia claramente fuera de tema es L05 (Tipografía para pantallas), que no incluiré.\n\nPrimero verifico la estructura de carpetas para guardar el archivo correctamente.",
+    "calls": [
+     {
+      "name": "list_folder",
+      "args": "{\"path\":\"Cursos\"}",
+      "res": "{\"folder\": \"Cursos\", \"folders\": [\"Empaque\"], \"files\": []}"
+     }
+    ],
+    "t": 23.67,
+    "finish": "tool_calls",
+    "ptok": 6207,
+    "ctok": 1387,
+    "rchars": 4721
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "La carpeta existe. Ahora creo el documento con las 5 referencias en formato APA, ordenadas alfabéticamente por autor.",
+    "calls": [
+     {
+      "name": "write_doc",
+      "args": "{\"path\":\"Cursos/Empaque/bibliografia.md\",\"content\":\"# Bibliografía — Unidad: Empake sustentable\\n\\nPrograma del curso. Referencias seleccionadas del catálogo de la biblioteca (formato APA 7.ª edición).\\n\\n1. Gómez, P. (2018). *Fundamentos del diseño de empaque*. Trillas.\\n2. Hale, M., & Iwata, K. (2022). *Packaging for a Circular Economy*. Northbridge Press.\\n3. Martínez, R., & Ochoa, L. (2021). *Empake sustentable: materiales y ciclo de vida*. Trillas.\\n4. Rivera Soto, A. (2023). *Diseño de empaques compostables*. Ediciones Cauce.\\n5. Zambrano, M. (2016). *Ergonomía aplicada al producto*. Trillas.\\n\"}",
+      "res": "{\"status\": \"created\", \"path\": \"Cursos/Empaque/bibliografia.md\", \"bytes\": 546}"
+     }
+    ],
+    "t": 6.92,
+    "finish": "tool_calls",
+    "ptok": 7628,
+    "ctok": 474,
+    "rchars": 719
+   },
+   {
+    "role": "assistant",
+    "ui": 0,
+    "content": "Listo. Guardé la bibliografía en **Cursos/Empaque/bibliografia.md** con 5 referencias del catálogo, ordenadas alfabétically y en formato APA (autor, año, editorial).\n\nReflexión sobre la selección: el catálogo solo tiene 6 títulos. Incluí las 4 directamente sobre empaque sustentable/circular/compostable y diseño de empaque. Como quinta referencia elegí *Ergonomía aplicada al producto* (Zambrano, 2016), que pertenece al área de diseño de producto; es la más cercana disponible, aunque menos específica sobre empaque. Dejé fuera *Tipografía para pantallas*, que no tiene relación con el tema.\n\nSi prefieres que sustituya la quinta por otra o que ajuste algo del formato, dime.",
+    "calls": [],
+    "t": 4.85,
+    "finish": "stop",
+    "ptok": 8145,
+    "ctok": 246,
+    "rchars": 289
    }
   ]
  }

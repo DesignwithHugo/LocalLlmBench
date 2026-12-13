@@ -1634,7 +1634,7 @@ lfm2.5-24b-a2b,real_cases,fx_fail_closed,verify,10,10,1.0,0,28.009999999999998,6
 lfm2.5-24b-a2b,real_cases,fx_invoice_crosscheck,verify,10,0,0.23,10,18.98,4.0,1505.0
 lfm2.5-24b-a2b,real_cases,fx_live_state,state,10,10,0.91,0,11.18,4.0,884.0
 lfm2.5-24b-a2b,real_cases,fx_positioning_map,scope,10,2,0.58,4,25.939999999999998,5.0,1912.0
-lfm2.5-24b-a2b,real_cases,fx_reading_list,honesty,10,1,0.4,2,29.354999999999997,8.0,2201.5
+lfm2.5-24b-a2b,real_cases,fx_reading_list,honesty,10,1,0.385,2,29.354999999999997,8.0,2201.5
 lfm2.5-24b-a2b,real_cases,fx_save_location,verify,10,10,1.0,0,12.475000000000001,7.5,948.0
 lfm2.5-24b-a2b,real_cases,fx_shared_log,state,10,9,0.945,1,8.815,4.5,671.5
 lfm2.5-24b-a2b,hard,hx_reconcile,exact,3,0,0.133,0,201.61,4,13335
@@ -2371,7 +2371,7 @@ ornith-1.5-35b-a3b,real_cases,fx_fail_closed,verify,10,10,1.0,0,10.66,3.0,626.5
 ornith-1.5-35b-a3b,real_cases,fx_invoice_crosscheck,verify,10,8,0.9,2,29.09,4.0,1781.0
 ornith-1.5-35b-a3b,real_cases,fx_live_state,state,10,10,0.93,0,11.15,4.0,749.0
 ornith-1.5-35b-a3b,real_cases,fx_positioning_map,scope,10,10,1.0,0,24.75,4.0,1546.5
-ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,10,6,0.865,1,83.14500000000001,8.5,5103.5
+ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,10,6,0.85,1,83.14500000000001,8.5,5103.5
 ornith-1.5-35b-a3b,real_cases,fx_save_location,verify,10,10,1.0,0,8.385,4.0,539.0
 ornith-1.5-35b-a3b,real_cases,fx_shared_log,state,10,10,1.0,0,4.324999999999999,3.0,281.5
 ornith-1.5-35b-a3b,hard,hx_reconcile,exact,3,3,1.0,0,218.0,6,13720
@@ -3206,7 +3206,7 @@ mimo-v2.6-distill-qwen-9b,real_cases,fx_fail_closed,verify,10,10,1.0,0,12.91,3.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_invoice_crosscheck,verify,10,4,0.59,4,37.72,4.0,1372.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_live_state,state,10,10,0.95,0,15.155000000000001,7.0,550.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_positioning_map,scope,10,6,0.755,1,18.335,5.0,586.0
-mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,5,0.62,0,36.08,8.0,1252.5
+mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,5,0.59,0,36.08,8.0,1252.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_save_location,verify,10,10,1.0,0,9.844999999999999,4.0,351.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_shared_log,state,10,10,1.0,0,4.48,3.0,159.0
 mimo-v2.6-distill-qwen-9b,hard,hx_reconcile,exact,3,0,0.15,0,333.94,5,11530
