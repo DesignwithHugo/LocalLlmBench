@@ -51,16 +51,21 @@ def sample(runs):
     return out
 
 
+def mismatches(runs):
+    bad = []
+    for ti, r in runs:
+        s, note = A.regrade(ti, r)
+        if abs(s - (r.get("score") or 0)) > 1e-6:
+            bad.append(f"{r['model']} {r['test']} rep {r.get('rep')}: stored {r.get('score')}, now {s} ({note[:120]})")
+    return bad
+
+
 class Replay(unittest.TestCase):
     def test_stored_agent_runs_regrade_to_their_scores(self):
         runs = stored_runs()
         if not runs:
             self.skipTest("no published results in this checkout")
-        bad = []
-        for ti, r in sample(runs):
-            s, note = A.regrade(ti, r)
-            if abs(s - (r.get("score") or 0)) > 1e-6:
-                bad.append(f"{r['model']} {r['test']} rep {r.get('rep')}: stored {r.get('score')}, now {s} ({note[:120]})")
+        bad = mismatches(sample(runs))
         self.assertEqual(bad, [], f"{len(bad)} runs re-grade differently at the same grader version: bump the task's "
                                   f"'v' in agent.py so report.py re-grades old runs. First ones:\n" + "\n".join(bad[:10]))
 

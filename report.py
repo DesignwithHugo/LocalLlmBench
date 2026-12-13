@@ -232,6 +232,8 @@ def aggregate(rows):
              "size_gb": round((mt.get("size_bytes") or 0) / 1e9, 1) or None, "params": mt.get("params"),
              "arch": mt.get("arch"), "native_ctx": mt.get("max_ctx"), "family": mt.get("family"),
              "type": mt.get("type", "llm")}
+        # file ids stamped on each run (bench.py file_id): more than one means the file was replaced during the row's runs
+        a["fids"] = sorted({v["fid"] for v in tests.values() if v.get("fid")})
         sw = next((v for v in tests.values() if v.get("sweep")), None)
         rc = sorted(v.get("reasoning_chars") or 0 for (t, _), v in tests.items() if t.startswith("q:") and v.get("ok"))
         a["reasoning_med"] = rc[len(rc) // 2] if rc else None  # shows whether a reasoning-effort setting took effect

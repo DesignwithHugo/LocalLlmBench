@@ -34,6 +34,10 @@ class Audit(unittest.TestCase):
         f = qa.audit({"a": clean()}, [("Coding", "a")], ran_on_omlx=lambda m: True)
         self.assertIn(("engine", "error"), checks(f))
 
+    def test_file_replaced_mid_run(self):
+        self.assertIn(("file", "warn"), checks(qa.audit({"a": clean(fids=["100:1", "120:2"])}, [("Coding", "a")])))
+        self.assertEqual(qa.audit({"a": clean(fids=["100:1"])}, [("Coding", "a")], runtime="r2"), [])
+
     def test_variant_picked(self):
         f = qa.audit({"a@s-x": clean()}, [("Coding", "a@s-x")], is_variant=lambda m: True)
         self.assertIn(("variant", "error"), checks(f))

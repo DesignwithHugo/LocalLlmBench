@@ -143,8 +143,36 @@ def load_results():
 
 def record(rec):
     rec.setdefault("ts", datetime.now().isoformat(timespec="seconds"))
-    with open(RESULTS, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    line = json.dumps(rec, ensure_ascii=False) + "\n"
+    with open(RESULTS, "a+b") as f:
+        # a write cut short (crash, full disk) leaves a last line with no newline; appending to it would glue this record onto
+        # the broken one and lose both, so start on a fresh line
+        if f.tell():
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+        f.write(line.encode("utf-8"))
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def write_json(path, obj, **kw):
+    """Replace a state file whole or not at all: write a temporary copy, then rename it over the old one. A plain
+    open(path, "w") empties the file first, so a crash or a full disk mid-write left it empty or cut (the bench pauses on a
+    nearly full disk often), and then the delete list, download history or runtime record read as missing."""
+    tmp = f"{path}.tmp{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, **kw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 def _retryable(r):
@@ -756,7 +784,7 @@ def ensure_mlx_engine(want_omlx):
     if want_omlx:
         target = CFG.get("omlx_engine") or newest_engine("omlx-mac-arm64-apple-metal-advsimd")
         if cur and not cur.startswith("omlx"):
-            json.dump({"spec": cur, "ts": datetime.now().isoformat(timespec="seconds")}, open(ENGINE_SAVED, "w"))
+            write_json(ENGINE_SAVED, {"spec": cur, "ts": datetime.now().isoformat(timespec="seconds")})
     else:
         if not cur.startswith("omlx"):
             return True
@@ -873,7 +901,10 @@ LAST_ENV = os.path.join(DATA, "last_env.json")
 
 def runtime_sig(env):
     """What a runtime update changes: macOS, the LM Studio app and the selected engines (name -> version)."""
-    eng = {e.get("name"): e.get("version") for e in (env or {}).get("engines") or [] if e.get("name")}
+    # oMLX is switched on and off by the bench itself (oMLX rows), so it is not a runtime update (Dec 12 2026: a start with
+    # oMLX still selected, then mlx-llm, queued a false @rt- round)
+    eng = {e.get("name"): e.get("version") for e in (env or {}).get("engines") or []
+           if e.get("name") and not str(e.get("name")).lower().startswith("omlx")}
     return {"macos": (env or {}).get("macos"), "lmstudio_app": (env or {}).get("lmstudio_app"), "engines": eng}
 
 
@@ -901,7 +932,7 @@ def changed_families(old, new):
         return None
     fam = lambda eng: {f: sorted((n, v) for n, v in (eng or {}).items() if engine_family(n) == f) for f in ("gguf", "mlx")}
     a, b = fam(old.get("engines")), fam(new.get("engines"))
-    return {f for f in a if a[f] != b[f]}
+    return {f for f in a if a[f] and b[f] and a[f] != b[f]}  # a family missing on one side (oMLX left out) is unknown, not changed
 
 
 def model_formats():
@@ -941,14 +972,14 @@ def check_runtime_change(env):
             keys = [k for k in keys if engine_family(fmt.get(k, "gguf")) in fams]
         if not keys:
             log(f"runtime changed: {runtime_str(old)} -> {runtime_str(new)}; no pick runs on the changed engine, no re-run")
-            json.dump({"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, open(LAST_ENV, "w"), indent=1)
+            write_json(LAST_ENV, {"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, indent=1)
             return
         rounds.append({"tag": tag, "models": keys, "from": runtime_str(old), "to": runtime_str(new),
                        "ts": datetime.now().isoformat(timespec="seconds")})
-        json.dump(rounds, open(RERUNS, "w"), indent=1)
+        write_json(RERUNS, rounds, indent=1)
         log(f"runtime changed: {runtime_str(old)} -> {runtime_str(new)}, re-running {len(keys)} picks as @rt-{tag} rows "
             f"(not installed ones are skipped)")
-    json.dump({"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, open(LAST_ENV, "w"), indent=1)
+    write_json(LAST_ENV, {"sig": new, "runtime": runtime_str(new), "ts": datetime.now().isoformat(timespec="seconds")}, indent=1)
 
 
 def rerun_variants(models):
@@ -1081,6 +1112,8 @@ def env_short():
 
 def finish(m, test, rep, data, ok=True, final=True):
     rec = {"model": m["key"], "test": test, "rep": rep, "ok": ok, "final": final, **data}
+    if "fid" not in rec and not m["type"].startswith("embed"):
+        rec["fid"] = file_id(m)
     if m["key"] in _MTP_STATE and "mtp" not in rec:
         rec["mtp"] = _MTP_STATE[m["key"]]
     if "sweep" in m:
@@ -1967,7 +2000,7 @@ def _process_download_queue():
         done.append(dict(q, ok=ok, http=st, response=j, ts=datetime.now().isoformat(timespec="seconds")))
         changed = True
     if changed:
-        json.dump(done, open(dp, "w"), indent=1, ensure_ascii=False)
+        write_json(dp, done, indent=1)
 
 
 def cleanup_keys():
@@ -1978,7 +2011,84 @@ def cleanup_keys():
         return set()
 
 
-def delete_when_done(models, done):
+MODELS_ROOT = "~/.lmstudio/models"
+_SHARD = re.compile(r"-\d{5}-of-(\d{5})\.gguf$", re.I)
+
+
+def base_key(key):
+    """The plainly tested model behind a settings, re-run or engine row ('x@s-mtp', 'x@rt-20261212', 'x@omlx' -> 'x')."""
+    k = re.split(r"@s-|@rt-", str(key))[0]
+    return next((k[:-len(s)] for s in VARIANT_SUFFIXES if k.lower().endswith(s)), k)
+
+
+def model_files(m):
+    """Real paths of the files a model entry loads (a GGUF with its sibling shards, or every file of an MLX folder).
+    A quant variant's own file is among its alt_keys; the listed path is the group's first quant."""
+    root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
+    for cand in [x for x in m.get("alt_keys") or [] if "/" in str(x)] + [m.get("path") or ""]:
+        if not cand:
+            continue
+        full = os.path.realpath(cand if os.path.isabs(cand) else os.path.join(root, cand))
+        if os.path.isdir(full):
+            return sorted(os.path.join(d, f) for d, _, fs in os.walk(full) for f in fs)
+        if os.path.isfile(full):
+            sh = _SHARD.search(full)
+            if not sh:
+                return [full]
+            stem = full[:sh.start()]
+            d = os.path.dirname(full)
+            return sorted(os.path.join(d, f) for f in os.listdir(d) if os.path.join(d, f).startswith(stem) and _SHARD.search(f))
+    return []
+
+
+def file_id(m):
+    """'<bytes>:<newest mtime>' of the model's files, stamped on every result: a file replaced during a model's run
+    (a re-download, an updated MTP head) shows up as two ids among one row's results. None if the files aren't found."""
+    try:
+        fs = model_files(m)
+        if not fs:
+            return None
+        st = [os.stat(f) for f in fs]
+        return f"{sum(x.st_size for x in st)}:{int(max(x.st_mtime for x in st))}"
+    except OSError:
+        return None
+
+
+def protected_key(key):
+    """Picks, judges, summary readers and protected models: their files are only deleted by an entry with "pick_ok": true."""
+    k = base_key(key)
+    exact = set(CFG.get("final_models") or []) | set(CFG.get("rerun_on_update") or []) | set(CFG.get("protect_models") or [])
+    frags = [x.lower() for x in (CFG.get("judges") or []) + (CFG.get("summary_readers") or []) + (CFG.get("summary_reader_backup") or [])]
+    return k in exact or any(x in k.lower() for x in frags)
+
+
+def delete_blockers(e, listed, done):
+    """Why an approved delete entry must not run yet, or [] if it may. Any listed model whose files lie under one of the
+    entry's paths must be named in "after" (its settings and re-run rows count as named), have no tests left, and not be a
+    pick, judge or reader unless the entry says "pick_ok": true. Dec 13 2026: a folder thought to be a duplicate held the
+    file behind a pick's key, and deleting it lost the pick."""
+    root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
+    targets = [os.path.realpath(os.path.join(root, rel)) for rel in e.get("paths") or []]
+    named = {base_key(k) for k in e.get("after") or []}
+    out = []
+    for m in listed:
+        fs = model_files(m)
+        if not any(f == t or f.startswith(t + os.sep) for f in fs for t in targets):
+            continue
+        k = m["key"]
+        if base_key(k) not in named:
+            out.append(f"holds the files of {k}, which the entry does not name")
+        elif done is not None and pending(m, done):
+            out.append(f"{k} still has tests to run")
+        elif protected_key(k) and not e.get("pick_ok"):
+            out.append(f"{k} is a pick, judge or summary reader (add \"pick_ok\": true if that is intended)")
+    return out
+
+
+_DELETE_BLOCK_LOGGED = {}
+
+
+def delete_when_done(models, done, listed=None):
     """data/delete_when_done.json: [{"after": [model keys], "paths": [files or folders under ~/.lmstudio/models], "why": ...}].
     The user approved each entry. Once every listed model has finished all phases, its files are emptied and removed here,
     so the space comes back right away (an open file handle elsewhere can't hold it) and waiting downloads can start."""
@@ -2000,6 +2110,13 @@ def delete_when_done(models, done):
         # every listed model must still be there with nothing left to run; a missing one means something changed, so wait.
         # Entries with "now": true are deleted at the next pause between models.
         if any(k not in by_key or pending(by_key[k], done) for k in after):
+            continue
+        why = delete_blockers(e, listed if listed is not None else models, done)
+        if why:
+            pk = json.dumps(e.get("paths"))
+            if _DELETE_BLOCK_LOGGED.get(pk) != why:  # once per entry and reason, not every loop
+                _DELETE_BLOCK_LOGGED[pk] = why
+                log(f"delete held ({', '.join(e.get('paths') or [])}): {'; '.join(why)}")
             continue
         L.unload_all()  # never truncate a file a loaded model still maps
         freed = 0
@@ -2027,7 +2144,7 @@ def delete_when_done(models, done):
         log(f"deleted (approved): {', '.join(after) or ', '.join(e.get('paths') or [])}, {e['freed_gb']} GB freed")
         changed = True
     if changed:
-        json.dump(entries, open(p, "w"), indent=1, ensure_ascii=False)
+        write_json(p, entries, indent=1)
 
 
 QA_SEEN = os.path.join(DATA, "qa_seen.json")
@@ -2049,7 +2166,7 @@ def build_report():
         sev, pick, model, check, detail = k.split("|", 4)
         log(f"PICK CHECK {sev.upper()}: {pick} ({model}) {check}: {detail}")
     if cur != seen:
-        json.dump(sorted(cur), open(QA_SEEN, "w"), indent=1)
+        write_json(QA_SEEN, sorted(cur), indent=1)
 
 
 CODE_FILES = ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")
@@ -2086,9 +2203,47 @@ def code_sync_check():
         out["checked"].append(f)
         if local != remote[f]:
             out["differs"].append(f)
-    json.dump(out, open(os.path.join(DATA, "code_sync.json"), "w"), indent=1)
+    write_json(os.path.join(DATA, "code_sync.json"), out, indent=1)
     if out["differs"]:
         log(f"CODE SYNC: these files differ from {repo} main: {', '.join(out['differs'])}")
+
+
+def backup_results(keep=7):
+    """Once a day, a compressed copy of results.jsonl (the only record of every run) in data/backup/, newest `keep` kept."""
+    import gzip
+    if not os.path.exists(RESULTS) or ARGS and ARGS.smoke:
+        return
+    d = os.path.join(DATA, "backup")
+    dst = os.path.join(d, f"results-{datetime.now():%Y%m%d}.jsonl.gz")
+    if os.path.exists(dst):
+        return
+    free = L.disk_free_gb()
+    if free is not None and free < LOW_DISK_GB + 2:
+        log(f"results backup skipped: only {free} GB free"); return
+    try:
+        os.makedirs(d, exist_ok=True)
+        tmp = dst + ".tmp"
+        with open(RESULTS, "rb") as src, gzip.open(tmp, "wb", compresslevel=6) as out:
+            shutil.copyfileobj(src, out, 1 << 20)
+        os.replace(tmp, dst)
+        old = sorted(f for f in os.listdir(d) if f.startswith("results-") and f.endswith(".jsonl.gz"))
+        for f in old[:-keep]:
+            os.remove(os.path.join(d, f))
+        log(f"results backed up to data/backup/{os.path.basename(dst)} ({os.path.getsize(dst) / 1e6:.1f} MB)")
+    except Exception as e:  # noqa
+        log(f"results backup failed: {e}")
+        if os.path.exists(dst + ".tmp"):
+            os.remove(dst + ".tmp")
+
+
+def delete_check(paths):
+    """--delete-check PATH...: which listed models (and picks) have files under these paths. Reads only; deletes nothing.
+    Run it before any hand deletion in ~/.lmstudio/models."""
+    ms = alias_keys(expand_variants(L.list_models()))
+    ms += mtp_variants(ms) + sweep_variants(ms) + rerun_variants(ms) + omlx_variants(ms)
+    why = delete_blockers({"paths": paths, "after": []}, ms, None)
+    print("\n".join(why) if why else "no listed model has files under these paths")
+    return why
 
 
 def maybe_restart():
@@ -2126,6 +2281,8 @@ def main():
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--only")
     ap.add_argument("--no-judge", action="store_true")
+    ap.add_argument("--delete-check", nargs="+", metavar="PATH", help="list models with files under these paths (relative "
+                    "to ~/.lmstudio/models) and exit; deletes nothing")
     ARGS = ap.parse_args()
     if CFG.get("always_now"):  # 2026-12-05: run without waiting for an idle Mac or pausing when it is in use
         ARGS.now = True
@@ -2141,6 +2298,8 @@ def main():
     report.OUT = os.path.join(DATA, "smoke_report") if ARGS.smoke else report.OUT
     if ARGS.report:
         build_report(); return
+    if ARGS.delete_check:
+        delete_check(ARGS.delete_check); return
     if not ARGS.smoke:
         import fcntl
         global _LOCK
@@ -2167,10 +2326,10 @@ def main():
         rc, raw = L.lms("ps", "--json", timeout=60)  # diagnostics: loaded instances, including other Macs' over LM Link
         open(os.path.join(DATA, "lms_ps_raw.json"), "w").write(raw)
         el = eligible(ms)
-        json.dump({"models": [{"key": m["key"], "type": m["type"], "format": m["format"], "size_gb": round((m.get("size_bytes") or 0) / 1e9, 1),
-                               "max_ctx": m.get("max_ctx"), "vision": m.get("vision"), "excluded": m not in el, "path": m.get("path")} for m in ms],
-                   "downloading": active_downloads(), "ts": datetime.now().isoformat(timespec="seconds")},
-                  open(os.path.join(DATA, "inventory.json"), "w"), indent=1)
+        write_json(os.path.join(DATA, "inventory.json"),
+                   {"models": [{"key": m["key"], "type": m["type"], "format": m["format"], "size_gb": round((m.get("size_bytes") or 0) / 1e9, 1),
+                                "max_ctx": m.get("max_ctx"), "vision": m.get("vision"), "excluded": m not in el, "path": m.get("path")} for m in ms],
+                    "downloading": active_downloads(), "ts": datetime.now().isoformat(timespec="seconds")}, indent=1)
     except Exception as e:  # noqa
         log(f"lms ls failed: {e}")
     while True:
@@ -2192,6 +2351,11 @@ def main():
     report.NOTE = ""
     global GUARD
     GUARD = L.Guard(swap_gb=SWAP_ABORT_GB, disk_gb=DISK_ABORT_GB, extra=in_blackout)
+    try:  # a crash during an oMLX row leaves LM Studio on oMLX: switch back first, so the start record and the runtime
+        ensure_mlx_engine(False)  # check see the engine MLX rows actually run on
+    except Exception as e:  # noqa
+        log(f"engine reset at start failed: {e}")
+    backup_results()
     ENV = L.environment()
     record({"type": "env", "env": ENV, "test": "env", "model": "_", "final": False})
     try:
@@ -2212,6 +2376,7 @@ def main():
             models += mtp_variants(models) + sweep_variants(models) + rerun_variants(models)
             om = omlx_variants(models)
             models += om
+            listed = list(models)  # every row before holds and waits: the delete check must see them all
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
@@ -2230,8 +2395,8 @@ def main():
                 inv = [{"key": m["key"], "type": m["type"], "format": m["format"], "size_gb": round((m.get("size_bytes") or 0) / 1e9, 1),
                         "max_ctx": m.get("max_ctx"), "vision": m.get("vision"), "arch": m.get("arch"),
                         "excluded": m not in models, "path": m.get("path")} for m in allm]
-                json.dump({"models": inv, "downloading": active_downloads(), "ts": datetime.now().isoformat(timespec="seconds")},
-                          open(os.path.join(DATA, "inventory.json"), "w"), indent=1)
+                write_json(os.path.join(DATA, "inventory.json"),
+                           {"models": inv, "downloading": active_downloads(), "ts": datetime.now().isoformat(timespec="seconds")}, indent=1)
             except Exception:
                 pass
             if not models:
@@ -2242,7 +2407,7 @@ def main():
             done = done_set()
             models = [m for m in models if not sweep_waiting(m, models, done)]
             try:
-                delete_when_done(models, done)
+                delete_when_done(models, done, listed)
             except Exception as e:  # noqa
                 log(f"delete-after-testing error: {e}")
             phase, todo = 0, []
