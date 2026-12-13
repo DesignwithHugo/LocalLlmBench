@@ -389,13 +389,13 @@ def aggregate(rows):
                       "mem_gpu_gb": pos(l0.get("gpu_model_gb")),
                       "estimate": l0.get("estimate")})
             # GPU memory in use while the model works (peak during a speed run minus the GPU baseline before the load), at the
-            # standard context: about 1 GB above the after-load reading (Dec 13 board review: 16.2 vs 15.0 GB). A run where
-            # something else held the GPU (more than 4 GB over the after-load reading) is left out.
-            gb, gm = l0.get("gpu_base_gb"), pos(l0.get("gpu_model_gb"))
-            if gb is not None and gm:
+            # standard context: about 1 GB above the after-load reading (Dec 13 board review: 16.2 vs 15.0 GB). fix_memory
+            # leaves out runs where something else held the GPU, against the file's after-load reading.
+            gb = l0.get("gpu_base_gb")
+            if gb is not None:
                 xs = [v["gpu_peak_gb"] - gb for t in ("short", "d8k", "d32k", "d60k") for v in recs(t)
                       if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx"))]
-                a["gpu_inuse"] = [round(x, 2) for x in xs if 0 < x <= gm + 4]
+                a["gpu_inuse"] = [round(x, 2) for x in xs if x > 0]
             env0 = l0.get("env") or {}
             a["engine"] = engine_str(env0.get("engines"), fmt, key, live=bool(env0.get("engines_live")))
             if ran_on_omlx(a) and a["name"].endswith(")"):
@@ -611,7 +611,7 @@ def fix_memory(M):
     load of the file at that context is used, not one load's reading (Dec 13 board review)."""
     rows = [a for a in M.values() if not a.get("embedding") and not a.get("cloud") and a.get("ctx_std")]
     usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
-    same, off, sysl, inuse = {}, {}, {}, {}
+    same, off, sysl, inuse, after = {}, {}, {}, {}, {}
     # one file loaded by LM Studio and by oMLX uses memory differently: keep their measurements apart (Dec 13 board review)
     mk = lambda a: (file_key(a["key"]), "@omlx" in str(a["key"]).lower(), a["ctx_std"])  # noqa: E731
     for a in rows:
@@ -619,6 +619,9 @@ def fix_memory(M):
             sysl.setdefault(mk(a), []).append(a["mem_measured_gb"])
         if usable(a) and a.get("gpu_inuse"):
             inuse.setdefault(mk(a), []).extend(a["gpu_inuse"])
+        g = a.get("mem_gpu_gb")
+        if usable(a) and g and g > 1 and (not a.get("size_gb") or g < 3 * a["size_gb"] + 8):
+            after[mk(a)] = max(after.get(mk(a)) or 0, g)  # the file's best after-load reading: many loads failed to read the GPU
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -651,7 +654,12 @@ def fix_memory(M):
                 src = "measured (system memory, median of loads)"
         # what the model holds while it works, over every speed run of the file at this context (a file-level measurement,
         # so it applies even to a row whose own after-load GPU reading failed)
-        use = inuse.get(mk(a)) or []
+        # a run more than INUSE_SLACK_GB over the file's after-load reading (or, with none, over the estimate) had something
+        # else on the GPU and is left out; the anchor is the file's, so a row whose own reading failed keeps its good runs
+        # (Dec 13 board review: mimo Q4_K_S lost 12 runs at 8.7 GB to a 0.21 GB failed reading)
+        anchor = after.get(mk(a)) or max(cands or [0])
+        use = [x for x in inuse.get(mk(a)) or [] if anchor and x <= anchor + INUSE_SLACK_GB]
+        a["inuse_n"], a["inuse_dropped"] = len(use), len(inuse.get(mk(a)) or []) - len(use)
         if usable(a) and len(use) >= INUSE_MIN_RUNS and med(use) > max(cands or [0]):
             cands.append(med(use))
             src = "measured in use (GPU, median of runs)"
@@ -1587,6 +1595,7 @@ MEM_SRC_WORDS = {"measured in use (GPU, median of runs)": "GPU memory in use whi
                  "measured on the GPU": "measured on the GPU", "estimate from the GGUF build": "estimated from the GGUF build",
                  "estimate (not context-aware)": "estimate, not context-aware"}
 INUSE_MIN_RUNS = 6  # speed runs needed before the in-use GPU footprint counts
+INUSE_SLACK_GB = 4  # a run this far over the file's after-load reading had another model on the GPU
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
@@ -1936,8 +1945,12 @@ def guide_sections(ok, pickable, agents, env, K):
                 why = f" (slower, but it clears the {FAST_BAR} real-case bar that nothing within the budget reaches{just})"
             # the conservative figure is the one the rule uses; a lower, plausible GPU reading is shown beside it (Dec 13 board review)
             gpu = alt.get("mem_gpu_gb")
-            src = MEM_SRC_WORDS.get(alt.get("mem_src"), alt.get("mem_src"))
-            src = (f" ({src}" + (f"; {gpu:.1f} GB on the GPU" if gpu and 0.8 * need_gb(alt) <= gpu < need_gb(alt) - 0.05 else "") + ")") if src else ""
+            if alt.get("mem_src") == "measured in use (GPU, median of runs)":
+                # one GPU figure that fits and one that doesn't read as if it fits: say which is which (Dec 13 board review)
+                src = " while it runs" + (f" ({gpu:.1f} GB right after loading)" if gpu and 0.8 * need_gb(alt) <= gpu < need_gb(alt) - 0.05 else "")
+            else:
+                src = MEM_SRC_WORDS.get(alt.get("mem_src"), alt.get("mem_src"))
+                src = f" ({src})" if src else ""
             return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB{src} and would lead{why}"
         ev, sf, fast = got["ev"], got["sf"], got["fast"]
         tier_ev[ram] = ev
@@ -2098,7 +2111,8 @@ def guide_sections(ok, pickable, agents, env, K):
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
-            f"the GPU memory in use while it runs (median over the file's speed runs, when there are at least {INUSE_MIN_RUNS}), "
+            f"the GPU memory in use while it runs (median over the file's speed runs, when there are at least {INUSE_MIN_RUNS}; a run more "
+            f"than {INUSE_SLACK_GB} GB over the file's after-load reading had another model on the GPU and is left out), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
             "names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other "
