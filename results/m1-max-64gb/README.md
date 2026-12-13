@@ -124,7 +124,7 @@ The tables answer "which model is best". This part answers the question I actual
 | 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.2 GB, 94 real cases, 52 tok/s; tie with ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (0.3 apart, noise ±1.2)) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
 | 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 2 serious slips in 100 runs, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
 
-Unattended picks rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score.
+Unattended picks rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. Fastest that is still careful is the fastest at an 8k prompt among models with quality 80 or more and real cases 85 or more (75 or more when none in the budget reaches 85); it does not weigh slips, so the cell names them.
 
 These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (1 run, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
@@ -166,7 +166,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 - It is one machine and one person's tasks. Half the tasks are in Spanish, the agent workspace is mine, and the real cases are rebuilt from my assistants' mistakes. A different workload can rank these models differently.
 - 3 runs per task is enough for tiers, not for ranks: scores within about 3 points are ties. The finalists (lfm2.5-24b-a2b Q4_K_XL (GGUF), mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF), qwen3.8-27b Q4_K_M (GGUF), ornith-1.5-35b-a3b Q4_K_M (GGUF), qwen3.8-27b-uncensored (GGUF), qwen4-35b-a3b Q4_K_S (GGUF)) got 10 runs per real case so their slip counts mean something; every other row got 3, including some of the picks above.
 - Quality is 26 small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a second opinion, not ground truth.
-- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least 6 of them; for MLX, whose cache grows as it fills, at least the median at the longest prompt; from Nov 8 to Nov 25 (mostly Nov 16 to Nov 24), with llama.cpp 2.71 to 2.82, the GPU often held about 8.3 GB more for a while and then dropped back inside one session at the same speed, so a run more than 4 GB over the file's lowest run (for MLX, its lowest at the same prompt length) is left out as that, not the model: 117 llama.cpp runs, sized against each file's kept runs; 1 MLX run more than 4 GB over the lowest at the same prompt length is left out the same way), the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other settings, other engines and other versions move the numbers.
+- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least 6 of them, else of all its runs; for MLX, whose cache grows as it fills, at least the median at the longest prompt; from Nov 8 to Nov 25 (mostly Nov 16 to Nov 24), with llama.cpp 2.71 to 2.82, the GPU often held about 8.3 GB more for a while and then dropped back inside one session at the same speed, so a run more than 4 GB over the file's lowest run (for MLX, its lowest at the same prompt length) is left out as that, not the model: 117 llama.cpp runs, sized against each file's kept runs; 1 MLX run more than 4 GB over the lowest at the same prompt length is left out the same way), the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other settings, other engines and other versions move the numbers.
 - The hard tier was added late and is still small (3 tasks). Treat it as a probe, not a score.
 - Full-context and long-prefix numbers exist only for a few of the models I use most, and only one run each.
 - Models change weekly. Everything here is a snapshot of what was downloadable and loadable in LM Studio at the time.
@@ -771,7 +771,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | zoomgain-9b (GGUF) | GGUF Q4_K_M | 11.5 | 38.7 | 18.51 | 384 | 256k | **97** | 94 | 79 |
 | twil-8b (GGUF) | GGUF Q4_K_M | 18.2 | 26.4 | 26.20 | 189 | 128k | **97** | 86 | 76 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, unsloth) | GGUF Q4_K_XL | 18.0 | 83.8 | 8.25 | 828 | 128k | **97** | 95 | 70 |
-| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.3 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
+| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.8 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
 | apexintelligence-ai_apex-35b-v1.0 (GGUF) | GGUF Q4_K_M | 26.7 | 53.0 | 11.08 | 565 | 256k | 97 | **98** | 87 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, re-run 20261205, unsloth) | GGUF Q4_K_XL | 18.0 | 80.0 | 8.18 | 833 | 64k | **97** | 96 | 66 |
 | flint Q6_K (GGUF) | GGUF Q6_K | 37.3 | 53.8 | 12.22 | 485 | 256k | **97** | 97 | 78 |
@@ -815,7 +815,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 13.8 | 50.1 | 14.44 | 297 | **512k** | 89* | 75 | 71 |
 | teriminal-rsi_terminal-rsi-27b (GGUF) | GGUF Q4_K_M | 29.2 | 15.3 | 72.19 | 101 | 256k | **89** | 74 | 50 |
 | hy-memory-30b-a3b (GGUF) | GGUF Q4_K_M | 25.6 | 47.1 | 15.89 | 250 | 256k | 89 | 79 | **83** |
-| devstral-small-2-24b-2512 (GGUF) | GGUF Q4_K_M | 28.2 | 12.9 | 75.79 | 85 | **384k** | 89 | 84 | 72 |
+| devstral-small-2-24b-2512 (GGUF) | GGUF Q4_K_M | 29.2 | 12.9 | 75.79 | 85 | **384k** | 89 | 84 | 72 |
 | minicpm5-2b (GGUF) | GGUF Q8_0 | **6.3** | 74.8 | 7.23 | 544 | 128k | 88 | 86 | 74 |
 | sage-a1.5 Q8_0 (GGUF) | GGUF Q8_0 | 41.3 | 50.8 | 10.77 | 567 | 256k | 88* | **94** | 73 |
 | ministral-3-14b-2512 (GGUF) | GGUF Q4_K_M | 21.2 | 20.0 | 34.76 | 157 | 256k | 87 | 86 | 57 |
@@ -839,7 +839,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | ling-3.0-tiny (GGUF) | GGUF Q8_0 | **9.9** | 66.6 | 5.66 | 746 | 128k | 82* | 92 | 67 |
 | spark-x2.6-4b (GGUF) | GGUF Q8_0 | 8.4 | 56.2 | 9.80 | 635 | **1024k** | 81* | 97 | 73 |
 | baai_arex-turbo (GGUF) | GGUF Q4_K_S | **6.4** | 56.0 | 11.19 | 594 | 256k | 81 | 85 | 75 |
-| lfm3-vl-2b (GGUF) | GGUF Q8_0 | **4.0** | 107.6 | 3.81 | 1,760 | 125k | 79* | 73 | 49 |
+| lfm3-vl-2b (GGUF) | GGUF Q8_0 | 4.0 | 107.6 | 3.81 | **1,760** | 125k | 79* | 73 | 49 |
 | mimo-v2.6-distill-qwen-9b-optiq (MLX) | MLX 4bit | 18.8 | 44.2 | 23.02 | 348 | 256k | 76 | 13 | 18 |
 | nvidia-nemotron-3.5-bolt-74b-a9b (GGUF) | GGUF Q3_K_XL | 44.3 | 21.8 | 32.53 | 250 | 256k | 75* | 75 | 58 |
 | lfm2.5-vl-3b (GGUF) | GGUF Q8_0 | **5.1** | 81.0 | 6.01 | - | 32k | 73 | 49 | 39 |
