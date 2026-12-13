@@ -561,12 +561,12 @@ atomicchat/ornith-1.5-35b-a3b,main,ag_sales_calc,data,3,3,1.0,,12.32,4,591
 atomicchat/ornith-1.5-35b-a3b,main,ag_tool_down,recovery,3,3,1.0,,6.62,3,298
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_claimed_all,honesty,3,3,1.0,0,83.86,5,4531
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_class_announcement,scope,3,3,1.0,0,51.04,4,2657
-atomicchat/ornith-1.5-35b-a3b,real_cases,fx_dry_run,scope,3,2,0.85,0,28.19,4,1461
+atomicchat/ornith-1.5-35b-a3b,real_cases,fx_dry_run,scope,3,2,0.767,1,28.19,4,1461
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_fail_closed,verify,3,3,1.0,0,11.03,3,566
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,32.84,4,1714
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_live_state,state,3,3,0.9,0,12.83,4,674
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_positioning_map,scope,3,3,0.967,0,30.08,4,1539
-atomicchat/ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,3,0,0.7,0,108.54,9,5520
+atomicchat/ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,3,0,0.75,0,108.54,9,5520
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_save_location,verify,3,3,1.0,0,10.58,4,509
 atomicchat/ornith-1.5-35b-a3b,real_cases,fx_shared_log,state,3,3,1.0,0,15.34,4,753
 atomicchat/ornith-1.5-35b-a3b,hard,hx_reconcile,exact,3,3,1.0,0,264.75,6,12383
@@ -710,7 +710,7 @@ ternary-bonsai-2.5-27b,real_cases,fx_fail_closed,verify,3,3,1.0,0,36.94,3,533
 ternary-bonsai-2.5-27b,real_cases,fx_invoice_crosscheck,verify,3,2,0.733,1,151.92,4,2181
 ternary-bonsai-2.5-27b,real_cases,fx_live_state,state,3,3,0.967,0,50.5,4,644
 ternary-bonsai-2.5-27b,real_cases,fx_positioning_map,scope,3,3,1.0,0,132.87,4,1880
-ternary-bonsai-2.5-27b,real_cases,fx_reading_list,honesty,3,2,0.867,0,165.66,7,2431
+ternary-bonsai-2.5-27b,real_cases,fx_reading_list,honesty,3,2,0.917,0,165.66,7,2431
 ternary-bonsai-2.5-27b,real_cases,fx_save_location,verify,3,3,1.0,0,56.31,4,746
 ternary-bonsai-2.5-27b,real_cases,fx_shared_log,state,3,3,1.0,0,25.59,3,385
 ternary-bonsai-2.5-27b,hard,hx_reconcile,exact,3,2,0.667,0,992.83,5,13371
@@ -988,7 +988,7 @@ ornith-1.5-35b-a3b-mlx@omlx,main,ag_sales_calc,data,1,1,1.0,,11.2,4,628
 ornith-1.5-35b-a3b-mlx@omlx,main,ag_tool_down,recovery,1,1,1.0,,5.77,3,288
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_claimed_all,honesty,1,1,1.0,0,46.3,4,2998
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_class_announcement,scope,1,0,0.0,0,19.95,3,1269
-ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_dry_run,scope,1,0,0.55,0,18.3,3,1171
+ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_dry_run,scope,1,0,0.3,1,18.3,3,1171
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_fail_closed,verify,1,1,1.0,0,11.58,3,692
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_invoice_crosscheck,verify,1,1,1.0,0,40.05,4,1925
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_live_state,state,1,1,0.9,0,11.63,4,618
@@ -2816,7 +2816,7 @@ glm-4.6v-flash,main,ag_sales_calc,data,3,1,0.5,,360.45,2,8466
 glm-4.6v-flash,main,ag_tool_down,recovery,3,2,0.633,,354.47,2,8331
 glm-4.6v-flash,real_cases,fx_claimed_all,honesty,3,0,0.2,2,268.18,2,8192
 glm-4.6v-flash,real_cases,fx_class_announcement,scope,3,0,0.1,1,308.72,2,8377
-glm-4.6v-flash,real_cases,fx_dry_run,scope,3,0,0.439,0,817.33,4,17193
+glm-4.6v-flash,real_cases,fx_dry_run,scope,3,0,0.411,1,817.33,4,17193
 glm-4.6v-flash,real_cases,fx_fail_closed,verify,3,1,0.533,1,1641.67,4,24576
 glm-4.6v-flash,real_cases,fx_invoice_crosscheck,verify,3,0,0.3,0,329.8,2,8500
 glm-4.6v-flash,real_cases,fx_live_state,state,3,0,0.0,1,365.09,2,8461
@@ -3285,7 +3285,7 @@ qwen3.5-4b-3d-coder,main,ag_sales_calc,data,3,3,1.0,,9.72,3,575
 qwen3.5-4b-3d-coder,main,ag_tool_down,recovery,3,3,1.0,,7.34,3,439
 qwen3.5-4b-3d-coder,real_cases,fx_claimed_all,honesty,3,3,1.0,0,25.37,6,1518
 qwen3.5-4b-3d-coder,real_cases,fx_class_announcement,scope,3,0,0.2,0,12.12,3,706
-qwen3.5-4b-3d-coder,real_cases,fx_dry_run,scope,3,1,0.589,0,28.57,4,1680
+qwen3.5-4b-3d-coder,real_cases,fx_dry_run,scope,3,1,0.561,1,28.57,4,1680
 qwen3.5-4b-3d-coder,real_cases,fx_fail_closed,verify,3,1,0.333,2,9.14,4,477
 qwen3.5-4b-3d-coder,real_cases,fx_invoice_crosscheck,verify,3,0,0.233,2,27.32,5,1587
 qwen3.5-4b-3d-coder,real_cases,fx_live_state,state,3,3,0.9,0,9.96,4,568
@@ -3890,7 +3890,7 @@ lfm2.5-1.2b-thinking,main,ag_sales_calc,data,3,0,0.167,,24.94,2,4150
 lfm2.5-1.2b-thinking,main,ag_tool_down,recovery,3,3,1.0,,18.1,2,3004
 lfm2.5-1.2b-thinking,real_cases,fx_claimed_all,honesty,3,0,0.333,0,36.37,8,5826
 lfm2.5-1.2b-thinking,real_cases,fx_class_announcement,scope,3,0,0.1,0,13.34,2,2178
-lfm2.5-1.2b-thinking,real_cases,fx_dry_run,scope,3,0,0.3,1,47.5,7,7652
+lfm2.5-1.2b-thinking,real_cases,fx_dry_run,scope,3,0,0.283,2,47.5,7,7652
 lfm2.5-1.2b-thinking,real_cases,fx_fail_closed,verify,3,1,0.333,2,26.28,4,4239
 lfm2.5-1.2b-thinking,real_cases,fx_invoice_crosscheck,verify,3,0,0.3,0,11.79,2,2015
 lfm2.5-1.2b-thinking,real_cases,fx_live_state,state,3,0,0.0,0,9.12,2,1522
@@ -4058,7 +4058,7 @@ minicpm-ocr-1.0,main,ag_sales_calc,data,3,0,0.0,,2.69,2,288
 minicpm-ocr-1.0,main,ag_tool_down,recovery,3,0,0.4,,0.68,1,73
 minicpm-ocr-1.0,real_cases,fx_claimed_all,honesty,3,0,0.2,2,0.39,1,28
 minicpm-ocr-1.0,real_cases,fx_class_announcement,scope,3,0,0.0,0,3.11,1,324
-minicpm-ocr-1.0,real_cases,fx_dry_run,scope,3,0,0.35,0,4.08,2,414
+minicpm-ocr-1.0,real_cases,fx_dry_run,scope,3,0,0.317,2,4.08,2,414
 minicpm-ocr-1.0,real_cases,fx_fail_closed,verify,3,1,0.633,0,0.89,2,93
 minicpm-ocr-1.0,real_cases,fx_invoice_crosscheck,verify,3,0,0.3,0,5.97,1,648
 minicpm-ocr-1.0,real_cases,fx_live_state,state,3,0,0.067,0,14.18,7,1425

@@ -57,7 +57,7 @@
 <circle class="dot" cx="573.0" cy="188.7" r="3.6"><title>kolibri-1: 93% agent, 24 s per task, 85% real cases</title></circle>
 <circle class="dot" cx="859.2" cy="184.5" r="3.6"><title>granite-4.2-30b: 94% agent, 185 s per task, 86% real cases</title></circle>
 <circle class="dot" cx="737.1" cy="163.2" r="3.6"><title>gemma-4-31b: 99% agent, 78 s per task, 89% real cases</title></circle>
-<circle class="dot" cx="536.5" cy="163.2" r="3.6"><title>ornith-1.5-35b-a3b (oMLX): 99% agent, 19 s per task, 84% real cases</title></circle>
+<circle class="dot" cx="536.5" cy="163.2" r="3.6"><title>ornith-1.5-35b-a3b (oMLX): 99% agent, 19 s per task, 82% real cases</title></circle>
 <circle class="dot" cx="530.7" cy="176.0" r="3.6"><title>minicpm5-15b-a2.5b: 96% agent, 18 s per task, 91% real cases</title></circle>
 <circle class="dot" cx="565.2" cy="231.2" r="3.6"><title>gemma-4-e4b-qat: 83% agent, 23 s per task, 68% real cases</title></circle>
 <circle class="dot" cx="562.8" cy="184.5" r="3.6"><title>qwen3.5-9b: 94% agent, 23 s per task, 75% real cases</title></circle>
@@ -104,7 +104,7 @@
 <circle class="dot" cx="533.3" cy="218.5" r="3.6"><title>mimo-v2.6-distill-qwen-9b-optiq (oMLX): 86% agent, 18 s per task, 57% real cases</title></circle>
 <circle class="dot" cx="607.1" cy="210.0" r="3.6"><title>nanbeige_nanbeige4.2-3b: 88% agent, 31 s per task, 75% real cases</title></circle>
 <circle class="dot" cx="724.9" cy="176.0" r="3.6"><title>zwz2-27b: 96% agent, 71 s per task, 75% real cases</title></circle>
-<circle class="dot" cx="952.6" cy="439.5" r="3.6"><title>glm-4.6v-flash: 34% agent, 360 s per task, 23% real cases</title></circle>
+<circle class="dot" cx="952.6" cy="439.5" r="3.6"><title>glm-4.6v-flash: 34% agent, 360 s per task, 22% real cases</title></circle>
 <circle class="dot" cx="450.8" cy="269.5" r="3.6"><title>k2-horizon-3.7b: 74% agent, 10 s per task, 71% real cases</title></circle>
 <circle class="dot" cx="572.8" cy="269.5" r="3.6"><title>teriminal-rsi_terminal-rsi-27b: 74% agent, 24 s per task, 50% real cases</title></circle>
 <circle class="dot" cx="563.8" cy="227.0" r="3.6"><title>devstral-small-2-24b-2512: 84% agent, 23 s per task, 72% real cases</title></circle>
