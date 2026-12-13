@@ -650,7 +650,8 @@ def step_split(runs, grows):
 
 def inuse_figure(by_ver, grows=False):
     """GPU memory a file holds while it works, from its speed runs [(test, GB, ts)] grouped by the engine version they ran on.
-    - Newest engine build with at least INUSE_MIN_RUNS runs (engines change memory); with none that large, every build pooled.
+    - Newest engine build with at least INUSE_MIN_RUNS runs kept (engines change memory); with none that large, every build pooled,
+      however few: fix_memory takes the largest of its sources, so a few measured runs can only raise a listing.
     - A run more than STEP_GB over the lowest run at the same prompt length is left out: from Nov 8 to 25 (llama.cpp 2.71
       to 2.82) the GPU often held about 9 GB more for a while and then dropped back, inside one session, at the same speed
       (devstral short runs 29.2, 37.3, 37.5, 29.1, 38.1 GB), so a fixed allocation came and went beside the model.
@@ -662,8 +663,8 @@ def inuse_figure(by_ver, grows=False):
     v = next((x for x in vers if len(step_split(by_ver[x], grows)[0]) >= INUSE_MIN_RUNS), None)
     runs = by_ver[v] if v is not None else [r for x in vers for r in by_ver[x]]
     kept, dropped = step_split(runs, grows)
-    if len(kept) < INUSE_MIN_RUNS:
-        return None
+    if not kept:
+        return None  # with fewer than INUSE_MIN_RUNS kept, the figure still counts: fix_memory takes the largest source (round 14)
     depth = max((r[0] for r in kept), key=INUSE_DEPTHS.index)
     gb = med([r[1] for r in kept])
     if grows:
@@ -1705,11 +1706,15 @@ MEM_SRC_WORDS = {"measured in use (GPU)": "GPU memory in use while it runs",
                  "measured (system memory, median of loads)": "measured system memory, median of loads", "estimate": "LM Studio's estimate", "measured": "measured",
                  "measured on the GPU": "measured on the GPU", "estimate from the GGUF build": "estimated from the GGUF build",
                  "estimate (not context-aware)": "estimate, not context-aware"}
-INUSE_MIN_RUNS = 6  # speed runs needed before the in-use GPU footprint counts
+INUSE_MIN_RUNS = 6  # kept speed runs needed before one engine build's figure stands for the file
 INUSE_DEPTHS = ("short", "d8k", "d32k", "d60k")  # speed tests by prompt length, shortest first
 STEP_GB = 4  # a run this far over the lowest run at its prompt length had the November ~9 GB allocation beside the model
 STEP_SEEN = {}  # what fix_memory left out as that step: median size over the file's kept runs, dates, llama.cpp versions
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
+FAST_QUALITY = 80  # and quality at least this
+FAST_RULE = (f"Fastest that is still careful is the fastest at an 8k prompt among models with quality {FAST_QUALITY} or more and real "
+             f"cases {FAST_BAR} or more ({FAST_FLOOR} or more when none in the budget reaches {FAST_BAR}); it does not weigh slips, so "
+             "the cell names them.")
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
 
@@ -2046,8 +2051,8 @@ def guide_sections(ok, pickable, agents, env, K):
     tiers, tier_ev, tier_ms = [], {}, []
     roles = {"ev": lambda xs: best(xs, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(xs, everyday),
              "sf": lambda xs: best(xs, safe),
-             "fast": lambda xs: (best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= FAST_BAR)
-                                 or best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= FAST_FLOOR))}
+             "fast": lambda xs: (best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= FAST_QUALITY and (m.get("field_score") or 0) >= FAST_BAR)
+                                 or best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= FAST_QUALITY and (m.get("field_score") or 0) >= FAST_FLOOR))}
     near_n = 0
     for ram in (16, 24, 32, 48, 64):
         budget = ram * tier_share(ram)
@@ -2091,7 +2096,7 @@ def guide_sections(ok, pickable, agents, env, K):
             return (sum(x * x for x in ns) ** 0.5) / len(ks) if ns else None
         ev_pool = [m for m in fits if (m.get("tg_d8k") or 0) >= 40] if ev and (ev.get("tg_d8k") or 0) >= 40 else fits
         fast_bar = FAST_BAR if fast and (fast.get("field_score") or 0) >= FAST_BAR else FAST_FLOOR
-        fast_pool = [m for m in fits if (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= fast_bar]
+        fast_pool = [m for m in fits if (m.get("quality") or 0) >= FAST_QUALITY and (m.get("field_score") or 0) >= fast_bar]
         for r, m0, pool, score, band_of, unit, after in (
                 ("ev", ev, ev_pool, everyday, ev_band, "", ""),
                 ("sf", sf, fits, safe, lambda a, b: noise(a, b, "field_score"), "", " after the slip penalty"),
@@ -2108,7 +2113,7 @@ def guide_sections(ok, pickable, agents, env, K):
                       cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs" + nears["sf"]),
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases{cell_slips(fast)}" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
-    t_tiers += "\n\n" + SLIP_RULE
+    t_tiers += "\n\n" + SLIP_RULE + " " + FAST_RULE
     tier_note = regrade_note(tier_ms, "These picks")
     if tier_note:
         t_tiers += "\n\n" + tier_note
@@ -2237,7 +2242,8 @@ def guide_sections(ok, pickable, agents, env, K):
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
-            f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them; "
+            f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them, "
+            "else of all its runs; "
             "for MLX, whose cache grows as it fills, at least the median at the longest prompt" + step_sentence() + "), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
