@@ -225,6 +225,9 @@ def judge_panel_grades(rows, min_full=20):
     return tag, grades, offsets
 
 
+TWICE_GAP = Q.TWICE_GAP
+
+
 def judge_sentence(ok):
     """How writing was judged, from the rows (fixed panel, older mixed panels, or both while the re-grade runs)."""
     old = "Writing and summaries also get scores from two local judge models of a different family than the model being graded."
@@ -234,6 +237,14 @@ def judge_sentence(ok):
     n_p, n_l = sum(m.get("judge_panel_n") or 0 for m in ok), sum(m.get("judge_legacy_n") or 0 for m in ok)
     s = ("Writing and summaries also get scores from one fixed panel of local judges: every panel judge outside the model's "
          "family grades each answer, and each judge's average strictness is evened out so every model is graded on the same scale.")
+    gaps = [(m["judge_twice_gap"], m["judge_twice_n"]) for m in ok if m.get("judge_twice_n")]
+    if gaps:
+        n = sum(k for _, k in gaps)
+        avg = sum(g * k for g, k in gaps) / n
+        nf = sum(len(m.get("judge_twice_flags") or []) for m in ok)
+        s += (f" The strongest judge grades every answer twice, the second time with a differently worded prompt, and its two "
+              f"grades count as one vote: they differ by {avg:.1f} points out of 10 on average over {n} answers"
+              + (f", and by {TWICE_GAP:.0f} or more on {nf} (flagged in the pick checks when a pick is affected)." if nf else "."))
     if n_l:
         s += f" Re-grade in progress: {n_p} of {n_p + n_l} judged answers have panel grades so far; the rest keep their older grades from mixed judges."
     return s
@@ -357,6 +368,7 @@ def aggregate(rows):
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
         q_tried = q_err = q_out = v_tried = v_out = j_panel = j_legacy = 0
+        j_gaps, j_flag, j_unc = [], [], []  # strongest judge's two passes: gap per answer, tasks where they disagree by TWICE_GAP or more
         q_notes = [str(v.get("note") or "") for (t, _), v in tests.items() if t.startswith("q:")]
         # a bare "HTTP Error 4xx" is an outage when the same row also shows "No models loaded" (the model died and every request
         # until the reload bounced, Dec 2026); older records lost the server's reason (lsclient now keeps it)
@@ -394,9 +406,22 @@ def aggregate(rows):
                 ah = T.answer_hash(v.get("answer"))
                 cur = {j: g for j, g in pgrades.get((key, tid, qrep), {}).items() if g.get("ah") == ah}
                 pg = {j: g["score"] for j, g in cur.items()}
-                needed = {j for j in (next(iter(cur.values())).get("need") or cur) if pfail.get((key, tid, qrep, j, ah), 0) < 2} if cur else set()
+                need_all = set().union(*[set(g.get("need") or cur) for g in cur.values()]) if cur else set()
+                needed = {j for j in need_all if pfail.get((key, tid, qrep, j, ah), 0) < 2}
                 if pg and needed <= set(pg):  # only once every panel judge that may grade it has: no one-judge scores
-                    js = [min(10.0, max(0.0, sc - poff.get(j, 0.0))) for j, sc in pg.items()]
+                    fixed = {j: min(10.0, max(0.0, sc - poff.get(j, 0.0))) for j, sc in pg.items()}
+                    # the "twice" judge's two passes (key and key#b) count as one vote: their mean
+                    votes = {}
+                    for j, sc in fixed.items():
+                        votes.setdefault(j.split("#")[0], []).append(sc)
+                    js = [sum(v) / len(v) for v in votes.values()]
+                    for j in fixed:
+                        if j.endswith("#b") and j[:-2] in fixed:
+                            gap = abs(fixed[j] - fixed[j[:-2]])
+                            j_gaps.append(gap)
+                            j_unc.append(gap / 2 / len(votes))  # that vote's uncertainty, as it reaches the mean of the votes
+                            if gap >= TWICE_GAP:
+                                j_flag.append(tid)
                     j_panel += 1
                 elif js:
                     j_legacy += 1
@@ -426,8 +451,11 @@ def aggregate(rows):
                           and not v.get("tool_calls"))
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
+        text_cats_names = [c for c in CATS if a["cats"].get(c) is not None]
         a["q_errors"] = q_err  # failed text requests (pick checks warn)
         a["judge_tag"], a["judge_panel_n"], a["judge_legacy_n"] = ptag, j_panel, j_legacy  # writing grades: fixed panel vs older mixed panels
+        a["judge_twice_n"], a["judge_twice_gap"] = len(j_gaps), (sum(j_gaps) / len(j_gaps) if j_gaps else None)
+        a["judge_twice_flags"] = sorted(set(j_flag))
         # most requests hit an outage: the few that ran are no measure of the model
         a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_out * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
@@ -445,6 +473,19 @@ def aggregate(rows):
                     per_cat_hw.append(h)
                     a.setdefault("cat_hw", {})[cname] = h  # one category's own run-to-run noise (points), e.g. writing
             a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
+        if a["quality"] is not None and j_unc:
+            # grading noise: the strongest judge's two passes show how far its grade can move (half their gap, out of 10,
+            # divided among the answer's votes). It reaches a task at the judge weight 0.7 (x 10 for points), a category
+            # by the share of its tasks that are judged, the quality score by the share of categories, and shrinks with
+            # the number of answers. Added to the quality band only where repeats already give one, so the band keeps
+            # meaning "measured run to run, plus grading" and single-run rows don't get a band from grading alone.
+            jcats = [c for c in text_cats_names if any(tr["cat"] == c and task_info.get(t, {}).get("judge") for t, tr in task_rows.items())]
+            share = (sum(sum(1 for t, tr in task_rows.items() if tr["cat"] == c and task_info.get(t, {}).get("judge")) / cat_n[c]
+                         for c in jcats if cat_n.get(c)) / len(text_cats)) if jcats else 0
+            jh = 7.0 * (sum(j_unc) / len(j_unc)) / len(j_unc) ** 0.5
+            a["judge_hw"] = jh * share  # points of the quality score
+            if a.get("quality_hw") is not None and a["judge_hw"]:
+                a["quality_hw"] = (a["quality_hw"] ** 2 + a["judge_hw"] ** 2) ** 0.5
         a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
         a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None and v_out * 2 <= v_tried else None
         a["sec_per_task"] = med([x for x, (tid, tr) in zip(times, task_rows.items()) if tr["cat"] != "vision"])

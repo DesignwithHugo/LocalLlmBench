@@ -38,6 +38,7 @@ PLANTED = {
     "file": ({"a": row(fids=["1:1", "2:2"])}, {}),
     "failed requests": ({"a": row(q_errors=3)}, {}),
     "judge panel": ({"a": row(judge_tag="p1", judge_legacy_n=2)}, {}),
+    "judge consistency": ({"a": row(judge_twice_flags=["write_post_es"])}, {}),
     "incomplete": ({"a": row(field_n=4)}, {}),
     "rerun drift": ({"a": row(), "a@rt-1": row(agent_score=40)}, {}),
     "runtime": ({"a": row(runtime="r1")}, {"runtime": "r2"}),
