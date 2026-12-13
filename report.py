@@ -311,19 +311,26 @@ def aggregate(rows):
         # quality
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
-        q_tried = q_err = 0
+        q_tried = q_err = q_out = v_tried = v_out = 0
+        q_notes = [str(v.get("note") or "") for (t, _), v in tests.items() if t.startswith("q:")]
+        # a bare "HTTP Error 4xx" is an outage when the same row also shows "No models loaded" (the model died and every request
+        # until the reload bounced, Dec 2026); older records lost the server's reason (lsclient now keeps it)
+        outage_row = any(OUTAGE.search(n) for n in q_notes)
         for (t, qrep), v in sorted(tests.items()):
             if not t.startswith("q:"):
                 continue
             tid = t[2:]
             text_task = tid in task_info and task_info[tid]["kind"] != "vision"
             q_tried += text_task
+            v_tried += tid in task_info and not text_task
             if str(v.get("note") or "").startswith("error:") and not (v.get("answer") or v.get("tool_calls")):
                 q_err += text_task
                 # the server had no model to answer with: nothing to score. Other failures (timeouts, engine errors on a
                 # prompt) are the model's own and still count as 0. Dec 13 2026: a re-run whose 30 requests all failed showed
                 # quality 6; with most text requests failed the row shows no quality at all (below).
-                if OUTAGE.search(str(v.get("note"))):
+                if OUTAGE.search(str(v.get("note"))) or (outage_row and BARE_4XX.search(str(v.get("note")))):
+                    q_out += text_task
+                    v_out += tid in task_info and not text_task
                     continue
             ti = task_info.get(tid)
             if not ti:
@@ -364,8 +371,8 @@ def aggregate(rows):
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
         a["q_errors"] = q_err  # failed text requests (pick checks warn)
-        # most requests failed: the few that ran are no measure of the model
-        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_err * 2 <= q_tried else None
+        # most requests hit an outage: the few that ran are no measure of the model
+        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_out * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
         # run-to-run noise of the quality score: categories are averaged, so weight each task by 1/(tasks in its category)
         cat_n = {}
@@ -382,7 +389,7 @@ def aggregate(rows):
                     a.setdefault("cat_hw", {})[cname] = h  # one category's own run-to-run noise (points), e.g. writing
             a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
         a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
-        a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None else None
+        a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None and v_out * 2 <= v_tried else None
         a["sec_per_task"] = med([x for x, (tid, tr) in zip(times, task_rows.items()) if tr["cat"] != "vision"])
         a["reason_tokens"] = mean(rtoks)
         a["ttfa"] = med(ttfas)
@@ -486,6 +493,7 @@ def dedupe_names(M):
 
 _REGRADED = {}
 OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed", re.I)
+BARE_4XX = re.compile(r"HTTP Error 4\d\d: [A-Za-z ]+$")
 
 
 def collect_trials(a, tests, prefix):
