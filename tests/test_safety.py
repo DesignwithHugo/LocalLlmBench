@@ -74,8 +74,34 @@ class DeleteGuard(DeleteWhenDone):
             B.delete_when_done(listed, {}, listed)
         return os.path.exists(os.path.join(self.models, "pub", "shared", "a.gguf"))
 
+    def reasons(self, entry, listed, cfg=None, runnable=None):
+        with mock.patch.object(B, "pending", lambda m, d: True), mock.patch.dict(B.CFG, cfg or {}):
+            return " ".join(B.delete_blockers(entry, listed, {}, runnable))
+
     def test_holds_when_the_folder_has_another_models_file(self):
         self.assertTrue(self.run_guarded({"after": ["m1"], "paths": ["pub/shared"]}, [self.m1, self.m2]))
+        self.assertIn("m2, which the entry does not name", self.reasons({"after": ["m1"], "paths": ["pub/shared"]}, [self.m1, self.m2]))
+
+    def test_reasons_name_the_rule(self):
+        e = {"after": ["m1"], "paths": ["pub/shared/a.gguf"]}
+        self.assertIn("tests to run", self.reasons(e, [self.m1]))
+        with mock.patch.object(B, "pending", lambda m, d: False), mock.patch.dict(B.CFG, {"final_models": ["m1"]}):
+            self.assertIn("pick_ok", " ".join(B.delete_blockers(e, [self.m1], {})))
+
+    def test_a_model_that_never_runs_is_not_waited_for(self):
+        # excluded or --only-filtered models are seen by the guard but can't hold a delete forever with "tests left"
+        self.assertEqual(self.reasons({"after": ["m1"], "paths": ["pub/shared/a.gguf"]}, [self.m1], runnable=set()), "")
+
+    def test_finder_files_do_not_change_the_file_id(self):
+        d = os.path.join(self.models, "pub", "mlx")
+        os.makedirs(d)
+        with open(os.path.join(d, "model.safetensors"), "w") as fh:
+            fh.write("w" * 5)
+        m = {"key": "mlx", "type": "llm", "path": "pub/mlx"}
+        before = B.file_id(m)
+        with open(os.path.join(d, ".DS_Store"), "w") as fh:
+            fh.write("finder")
+        self.assertEqual(B.file_id(m), before)
 
     def test_deletes_the_named_models_own_file(self):
         self.assertFalse(self.run_guarded({"after": ["m1"], "paths": ["pub/shared/a.gguf"]}, [self.m1, self.m2]))
@@ -147,6 +173,21 @@ class RuntimeSignature(unittest.TestCase):
         a = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.1")))
         b = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2")))
         self.assertEqual(B.changed_families(a, b), {"mlx"})
+
+    def test_stored_signature_with_omlx_is_not_an_update(self):
+        old = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2")))
+        old["engines"]["omlx-mac-arm64-apple-metal-advsimd"] = "0.1.0"  # written before oMLX was left out
+        new = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2")))
+        o, n = B.settle_sig(old, new)
+        self.assertEqual(o, n)
+
+    def test_a_start_on_omlx_keeps_the_last_mlx_version(self):
+        old = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.1")))
+        on_omlx = B.runtime_sig(self.env(("omlx-mac-arm64-apple-metal-advsimd", "0.1.0")))
+        o, saved = B.settle_sig(old, on_omlx)
+        self.assertEqual(o, saved)  # nothing changed, and the saved record still knows mlx-llm 1.15.1
+        later = B.runtime_sig(self.env(("mlx-llm-mac-arm64-apple-metal-advsimd", "1.15.2")))
+        self.assertEqual(B.changed_families(*B.settle_sig(saved, later)), {"mlx"})
 
     def test_base_key(self):
         for k in ("pub/x@s-mtp-on", "pub/x@rt-20261212", "pub/x@omlx", "pub/x@nomtp", "pub/x"):

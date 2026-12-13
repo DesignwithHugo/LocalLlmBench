@@ -913,6 +913,15 @@ def runtime_str(sig):
     return f"{e} / LM Studio {sig.get('lmstudio_app')} / macOS {sig.get('macos')}"
 
 
+def settle_sig(old, new):
+    """(old, new) ready to compare: oMLX left out of the stored signature too (it may predate that rule), and an engine
+    family the new reading lacks (oMLX still selected) keeps its last known version, so a later real update still counts."""
+    old = dict(old, engines={n: v for n, v in (old.get("engines") or {}).items() if not str(n).lower().startswith("omlx")})
+    have = {engine_family(n) for n in new.get("engines") or {}}
+    kept = {n: v for n, v in old["engines"].items() if engine_family(n) not in have}
+    return old, dict(new, engines=dict(new.get("engines") or {}, **kept))
+
+
 def load_reruns():
     try:
         return json.load(open(RERUNS))
@@ -957,6 +966,7 @@ def check_runtime_change(env):
         envs = [r for r in load_results() if r.get("type") == "env" and r.get("env")]
         prev = [runtime_sig(r["env"]) for r in envs[:-1] if runtime_sig(r["env"])["engines"]]
         old = prev[-1] if prev else new
+    old, new = settle_sig(old, new)
     if old != new and CFG.get("rerun_on_update_enabled", True):
         tag = datetime.now().strftime("%Y%m%d")
         rounds = load_reruns()
@@ -2021,24 +2031,39 @@ def base_key(key):
     return next((k[:-len(s)] for s in VARIANT_SUFFIXES if k.lower().endswith(s)), k)
 
 
-def model_files(m):
-    """Real paths of the files a model entry loads (a GGUF with its sibling shards, or every file of an MLX folder).
-    A quant variant's own file is among its alt_keys; the listed path is the group's first quant."""
+_WEIGHTS = (".gguf", ".safetensors", ".json")
+
+
+def _files_at(full):
+    if os.path.isdir(full):  # an MLX folder: weights and configs only (a .DS_Store from Finder must not change the id)
+        return sorted(os.path.join(d, f) for d, _, fs in os.walk(full) for f in fs
+                      if not f.startswith(".") and f.lower().endswith(_WEIGHTS))
+    if os.path.isfile(full):
+        sh = _SHARD.search(full)
+        if not sh:
+            return [full]
+        stem, d = full[:sh.start()], os.path.dirname(full)
+        return sorted(os.path.join(d, f) for f in os.listdir(d) if os.path.join(d, f).startswith(stem) and _SHARD.search(f))
+    return []
+
+
+def model_files(m, every=False):
+    """Real paths of the files a model entry loads (a GGUF with its sibling shards, or the weights of an MLX folder).
+    A quant variant's own file is among its alt_keys (paths found by variant_files); the listed path is the group's first
+    quant. Model ids are skipped: on a case-insensitive disk a key can name the folder that holds every quant.
+    every=True (the delete guard): the files of every candidate, so a wrong first match can't hide a model's file."""
     root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
-    for cand in [x for x in m.get("alt_keys") or [] if "/" in str(x)] + [m.get("path") or ""]:
+    ids = {str(m.get("key") or "").lower(), str(m.get("load_key") or "").lower()}
+    cands = [x for x in m.get("alt_keys") or [] if "/" in str(x) and "@" not in str(x) and str(x).lower() not in ids]
+    out = []
+    for cand in cands + [m.get("path") or ""]:
         if not cand:
             continue
-        full = os.path.realpath(cand if os.path.isabs(cand) else os.path.join(root, cand))
-        if os.path.isdir(full):
-            return sorted(os.path.join(d, f) for d, _, fs in os.walk(full) for f in fs)
-        if os.path.isfile(full):
-            sh = _SHARD.search(full)
-            if not sh:
-                return [full]
-            stem = full[:sh.start()]
-            d = os.path.dirname(full)
-            return sorted(os.path.join(d, f) for f in os.listdir(d) if os.path.join(d, f).startswith(stem) and _SHARD.search(f))
-    return []
+        fs = _files_at(os.path.realpath(cand if os.path.isabs(cand) else os.path.join(root, cand)))
+        if fs and not every:
+            return fs
+        out += [f for f in fs if f not in out]
+    return out
 
 
 def file_id(m):
@@ -2062,7 +2087,7 @@ def protected_key(key):
     return k in exact or any(x in k.lower() for x in frags)
 
 
-def delete_blockers(e, listed, done):
+def delete_blockers(e, listed, done, runnable=None):
     """Why an approved delete entry must not run yet, or [] if it may. Any listed model whose files lie under one of the
     entry's paths must be named in "after" (its settings and re-run rows count as named), have no tests left, and not be a
     pick, judge or reader unless the entry says "pick_ok": true. Dec 13 2026: a folder thought to be a duplicate held the
@@ -2072,13 +2097,13 @@ def delete_blockers(e, listed, done):
     named = {base_key(k) for k in e.get("after") or []}
     out = []
     for m in listed:
-        fs = model_files(m)
+        fs = model_files(m, every=True)
         if not any(f == t or f.startswith(t + os.sep) for f in fs for t in targets):
             continue
         k = m["key"]
         if base_key(k) not in named:
             out.append(f"holds the files of {k}, which the entry does not name")
-        elif done is not None and pending(m, done):
+        elif done is not None and (runnable is None or k in runnable) and pending(m, done):
             out.append(f"{k} still has tests to run")
         elif protected_key(k) and not e.get("pick_ok"):
             out.append(f"{k} is a pick, judge or summary reader (add \"pick_ok\": true if that is intended)")
@@ -2111,7 +2136,7 @@ def delete_when_done(models, done, listed=None):
         # Entries with "now": true are deleted at the next pause between models.
         if any(k not in by_key or pending(by_key[k], done) for k in after):
             continue
-        why = delete_blockers(e, listed if listed is not None else models, done)
+        why = delete_blockers(e, listed if listed is not None else models, done, set(by_key))
         if why:
             pk = json.dumps(e.get("paths"))
             if _DELETE_BLOCK_LOGGED.get(pk) != why:  # once per entry and reason, not every loop
@@ -2232,8 +2257,10 @@ def backup_results(keep=7):
         log(f"results backed up to data/backup/{os.path.basename(dst)} ({os.path.getsize(dst) / 1e6:.1f} MB)")
     except Exception as e:  # noqa
         log(f"results backup failed: {e}")
-        if os.path.exists(dst + ".tmp"):
+        try:
             os.remove(dst + ".tmp")
+        except OSError:
+            pass
 
 
 def delete_check(paths):
@@ -2376,7 +2403,8 @@ def main():
             models += mtp_variants(models) + sweep_variants(models) + rerun_variants(models)
             om = omlx_variants(models)
             models += om
-            listed = list(models)  # every row before holds and waits: the delete check must see them all
+            # the delete guard sees every listed model (also excluded or --only-filtered ones) and every row before holds
+            listed = models + [m for m in allm if m not in models]
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
@@ -2406,6 +2434,7 @@ def main():
                 models = sorted(llms, key=lambda m: m.get("size_bytes") or 9e12)[:1]
             done = done_set()
             models = [m for m in models if not sweep_waiting(m, models, done)]
+            backup_results()  # once a day (the bench can run for days without a restart)
             try:
                 delete_when_done(models, done, listed)
             except Exception as e:  # noqa
