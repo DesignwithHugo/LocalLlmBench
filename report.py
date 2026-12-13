@@ -253,7 +253,8 @@ TWICE_GAP = Q.TWICE_GAP
 
 def judge_sentence(ok):
     """How writing was judged, from the rows (fixed panel, older mixed panels, or both while the re-grade runs)."""
-    old = "Writing and summaries also get scores from two local judge models of a different family than the model being graded."
+    old = ("Writing and summaries also get scores from local judge models of a different family than the model being graded "
+           "(usually two; before the fixed judge panel, some answers were graded by more, including several builds of one judge).")
     tag = next((m.get("judge_tag") for m in ok if m.get("judge_tag")), None)
     if not tag:
         return old
@@ -1460,6 +1461,7 @@ SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spa
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
+QUICK_TIE = {}  # quick-pick label -> "tie with ..." for quick picks the use-case table doesn't decide (pick checks list them)
 
 
 def sweep_noise(m1, m2):
@@ -1688,6 +1690,7 @@ def pick_checks(M, env):
     quick = {lab: k for k, labs in PICKED.items() for lab in labs}
     picks += [(lab, k) for lab, k in quick.items() if (lab, k) not in picks]
     ties = {UC_SURE[u][0]: UC_SURE[u][1] for u in UC_SURE if str(UC_SURE[u][1]).startswith("tie")}
+    ties.update(QUICK_TIE)
     found = Q.audit(M, picks, field_tasks=len(A.FIELD_TASKS), ram_gb=env.get("ram_gb") or 64,
                     ran_on_omlx=ran_on_omlx, is_variant=is_variant_row, ties=ties, noise=noise)
     found += Q.agree(quick, {u: m["key"] for u, (m, _) in UC_WIN.items()}, SAME_JOB)
@@ -1900,7 +1903,7 @@ def guide_sections(ok, pickable, agents, env, K):
             f"- {K} runs per task is enough for tiers, not for ranks: scores within about 3 points are ties. "
             + (f"The finalists ({', '.join(m['name'] for m in many)}) got {fx} runs per real case so their slip counts mean something; every other row got {K}"
                + (", including some of the picks above." if few else ".") if many and fx != K else f"Every row got {K} runs per real case."),
-            f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by two other local models, so it is a "
+            f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is what loading at 64k takes (LM Studio's estimate or the GPU memory measured after the load, whichever is larger), not a peak "
             "under load, and speed is at LM Studio's defaults with flash attention on. Other "
@@ -2175,6 +2178,7 @@ def build():
     UC_WIN.clear()
     UC_SURE.clear()
     UC_TIE.clear()
+    QUICK_TIE.clear()
     settings_sections(ok, chat)
     use_case_sections(pickable, agents, ok)
     # picks
@@ -2198,8 +2202,24 @@ def build():
         if m.get("quality") is None:
             return None
         return (m["quality"] + m["agent_score"]) / 2 if m.get("agent_n", 0) >= 12 else m["quality"]
-    pick("Best overall", best(pickable, overall, lambda m: m.get("n_cats", 0) >= 5),
-         lambda m: f"{f(m['quality'],0)}% quality" + (f", {f(m['agent_score'],0)}% agent" if m.get("agent_score") is not None else "") + f", {f(m.get('tg_d8k'))} tok/s")
+    bo_cond = lambda m: m.get("n_cats", 0) >= 5  # noqa: E731
+    bo = best(pickable, overall, bo_cond)
+    bo_tie = ""
+    if bo:
+        # a lead inside the noise is a tie (Dec 13 review: 0.02 ahead with ±1.0 noise was shown as a clear pick). Overall is
+        # the mean of quality and agent score, so its band is their bands added in quadrature, halved.
+        rest = [m for m in pickable if m is not bo and bo_cond(m) and overall(m) is not None and not provenance_note(m)]
+        ru = max(rest, key=overall) if rest else None
+        if ru:
+            nq = noise(bo, ru, "quality") or 0
+            na = (noise(bo, ru, "agent_score") or 0) if bo.get("agent_n", 0) >= 12 else 0
+            band = ((nq ** 2 + na ** 2) ** 0.5) / (2 if bo.get("agent_n", 0) >= 12 else 1)
+            gap = overall(bo) - overall(ru)
+            if band and gap < band:
+                bo_tie = f"; tie with {ru['name']} ({gap:.2f} apart, noise ±{band:.1f})"
+                QUICK_TIE["Best overall"] = bo_tie[2:]
+    pick("Best overall", bo,
+         lambda m: f"{f(m['quality'],0)}% quality" + (f", {f(m['agent_score'],0)}% agent" if m.get("agent_score") is not None else "") + f", {f(m.get('tg_d8k'))} tok/s" + bo_tie)
     def everyday(m):  # quality, agent and real-cases scores count equally; the base quality set alone is nearly saturated
         xs = [m.get("quality"), m.get("agent_score") if m.get("agent_n", 0) >= 12 else None,
               m.get("field_score") if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) else None]
@@ -2626,7 +2646,7 @@ views:
                "- Speed: short prompt (1 warmup + 5 runs), 8k (3 runs), 32k (2), 60k (1). Medians. Temperature 0, output capped at 256 or 512 tokens, unique prefix per run so nothing is cached.",
                "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
                "The finalists were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
-               f"- Quality: {Q_N} short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, {Q_VIS} vision tasks). Mostly auto-graded; writing is also scored by two local judge models from other families.",
+               f"- Quality: {Q_N} short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, {Q_VIS} vision tasks). Mostly auto-graded; writing is also scored by local judge models from other families.",
                f"- Agents: native tool calls through LM Studio's OpenAI-compatible API, temperature {CFG.get('agent_temperature', 0.6)}, {CFG.get('agent_max_tokens', 8192)} output tokens per turn, "
                f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} per real case for the finalists). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
                f"- Hard tier: {len(A.HARD_TASKS)} tasks added in November, 3 runs each, with a 16k-token output budget per step for the reconciliation task. Scored separately; small sample.",

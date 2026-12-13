@@ -111,10 +111,10 @@
 <circle class="dot" cx="424.4" cy="218.5" r="3.6"><title>minicpm5-2b: 86% agent, 8 s per task, 74% real cases</title></circle>
 <circle class="dot" cx="522.0" cy="184.5" r="3.6"><title>sage-a1.5 Q8_0: 94% agent, 17 s per task, 73% real cases</title></circle>
 <circle class="dot" cx="465.9" cy="218.5" r="3.6"><title>ministral-3-14b-2512: 86% agent, 11 s per task, 57% real cases</title></circle>
-<circle class="dot" cx="505.0" cy="197.2" r="3.6"><title>agents-a1-4b: 91% agent, 15 s per task, 71% real cases</title></circle>
+<circle class="dot" cx="505.0" cy="197.2" r="3.6"><title>agents-a1-4b: 91% agent, 15 s per task, 70% real cases</title></circle>
 <circle class="dot" cx="488.6" cy="184.5" r="3.6"><title>maritaca-ai_s5-nano: 94% agent, 13 s per task, 72% real cases</title></circle>
 <circle class="dot" cx="501.1" cy="231.2" r="3.6"><title>lfm2.5-2.6b: 83% agent, 15 s per task, 61% real cases</title></circle>
-<circle class="dot" cx="494.6" cy="193.0" r="3.6"><title>mimo-v2.6-distill-qwen-9b Q4_K_S: 92% agent, 14 s per task, 85% real cases</title></circle>
+<circle class="dot" cx="494.6" cy="193.0" r="3.6"><title>mimo-v2.6-distill-qwen-9b Q4_K_S: 92% agent, 14 s per task, 86% real cases</title></circle>
 <circle class="dot" cx="558.9" cy="193.0" r="3.6"><title>zwz2-9b: 92% agent, 22 s per task, 76% real cases</title></circle>
 <circle class="dot" cx="446.4" cy="278.0" r="3.6"><title>mistral-small-4-119b-2603 IQ1_M: 72% agent, 10 s per task, 56% real cases</title></circle>
 <circle class="dot" cx="497.5" cy="244.0" r="3.6"><title>qwen3.5-4b-3d-coder: 80% agent, 14 s per task, 59% real cases</title></circle>
@@ -129,7 +129,7 @@
 <circle class="dot" cx="517.4" cy="222.8" r="3.6"><title>baai_arex-turbo: 85% agent, 16 s per task, 75% real cases</title></circle>
 <circle class="dot" cx="403.1" cy="273.8" r="3.6"><title>lfm3-vl-2b: 73% agent, 7 s per task, 49% real cases</title></circle>
 <circle class="dot" cx="284.8" cy="528.8" r="3.6"><title>mimo-v2.6-distill-qwen-9b-optiq (MLX): 13% agent, 3 s per task, 18% real cases</title></circle>
-<circle class="dot" cx="704.7" cy="265.2" r="3.6"><title>nvidia-nemotron-3.5-bolt-74b-a9b: 75% agent, 62 s per task, 59% real cases</title></circle>
+<circle class="dot" cx="704.7" cy="265.2" r="3.6"><title>nvidia-nemotron-3.5-bolt-74b-a9b: 75% agent, 62 s per task, 58% real cases</title></circle>
 <circle class="dot" cx="258.5" cy="375.8" r="3.6"><title>lfm2.5-vl-3b: 49% agent, 3 s per task, 39% real cases</title></circle>
 <circle class="dot" cx="249.2" cy="375.8" r="3.6"><title>lfm3-omni-2b: 49% agent, 2 s per task, 54% real cases</title></circle>
 <circle class="dot" cx="512.7" cy="452.2" r="3.6"><title>bielik-11b-v3.1: 31% agent, 16 s per task, 38% real cases</title></circle>
@@ -141,7 +141,7 @@
 <circle class="dot" cx="178.7" cy="422.5" r="3.6"><title>lfm2.5-1.2b: 38% agent, 1 s per task, 27% real cases</title></circle>
 <circle class="dot" cx="855.7" cy="528.8" r="3.6"><title>allenai_olmo-3.1-32b-think: 13% agent, 181 s per task, 22% real cases</title></circle>
 <circle class="dot" cx="635.3" cy="460.8" r="3.6"><title>glm-4.7-flash: 29% agent, 38 s per task, 39% real cases</title></circle>
-<circle class="dot" cx="355.4" cy="554.2" r="3.6"><title>minicpm-ocr-1.0: 7% agent, 5 s per task, 25% real cases</title></circle>
+<circle class="dot" cx="355.4" cy="554.2" r="3.6"><title>minicpm-ocr-1.0: 7% agent, 5 s per task, 24% real cases</title></circle>
 <circle class="dot" cx="690.7" cy="567.0" r="3.6"><title>mage-vl-cowork: 4% agent, 56 s per task, 19% real cases</title></circle>
 <circle class="dot pk" cx="676.8" cy="159.0" r="5"><title>qwen3.8-27b Q4_K_M: 100% agent, 51 s per task, 97% real cases</title></circle>
 <circle class="dot pk" cx="699.1" cy="159.0" r="5"><title>thinklite-27b: 100% agent, 59 s per task, 86% real cases</title></circle>
