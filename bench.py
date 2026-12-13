@@ -38,7 +38,8 @@ DEFAULTS = {
     # fixed judge panel (Dec 13 2026), replaces "judges" when set: {"tag": "2026-12-13", "judges": [exact model keys from
     # three families]}. A new tag re-grades every writing answer, judge_rejudge_per_pass older answers between models
     # (each with all its panel grades, 0: only when idle); new answers are always graded right away. Changing the judges
-    # needs a new tag (grades list the judges each answer needs).
+    # needs a new tag (grades list the judges each answer needs). "twice": a panel judge (the strongest) that grades each
+    # answer a second time with a differently worded prompt; report.py averages its two grades and flags big gaps.
     "judge_panel": None, "judge_rejudge_per_pass": 25,
     "families": {"holo": "qwen", "underdog": "qwen", "sage": "qwen", "qwen": "qwen", "bonsai": "qwen", "mimo": "xiaomi", "lfm": "liquid", "d1-": "liquid",
                  "glimmer": "meta", "muse": "meta", "nemotron": "nvidia", "minicpm": "openbmb",
@@ -1830,6 +1831,22 @@ def judge_panel():
     return p if p.get("tag") and p.get("judges") else None
 
 
+def panel_judges(panel):
+    """The panel's grading passes: each judge once, plus "<key>#b" for the judge named in "twice" (its second pass with
+    the differently worded prompt, tasks.judge_prompt_b)."""
+    tw = panel.get("twice")
+    return list(panel["judges"]) + ([tw + "#b"] if tw and tw in panel["judges"] else [])
+
+
+def judge_base(j):
+    return j.split("#")[0]
+
+
+def panel_eligible(panel, model):
+    """Passes that may grade this model's answers: never a judge of the model's own family (both passes of it)."""
+    return [j for j in panel_judges(panel) if judge_base(j) != base_key(model) and family(judge_base(j)) != family(model)]
+
+
 def panel_work(answers, res, panel):
     """judge -> answers the panel still has to grade. Every panel judge outside the answer's family grades it once per
     answer text (a re-run answer is graded again); a judge whose reply can't be parsed gets 2 tries per answer text."""
@@ -1844,9 +1861,7 @@ def panel_work(answers, res, panel):
     work = {}
     for a in answers:
         tid, rp, ah = a["test"][2:], a.get("rep") or 0, T.answer_hash(a["answer"])
-        for j in panel["judges"]:
-            if j == base_key(a["model"]) or family(j) == family(a["model"]):
-                continue
+        for j in panel_eligible(panel, a["model"]):
             g = got.get((a["model"], tid, rp, j))
             if g and (ah in g["ok"] or g["tries"].get(ah, 0) >= 2):
                 continue
@@ -1927,7 +1942,7 @@ def run_panel_judges(models, res, panel, rejudge=None):
         return
     run_panel_judges._missing = None
     now = time.time()
-    down = {j for j, t in JUDGE_LOAD_FAILED.items() if now - t < 6 * 3600}
+    down = {j for j, t in JUDGE_LOAD_FAILED.items() if now - t < 6 * 3600}  # base keys
     # answers graded only by the older mixed panels (and not re-run since) are the re-grade; everything else is new
     legacy_ts = {}
     for r in res:
@@ -1938,7 +1953,7 @@ def run_panel_judges(models, res, panel, rejudge=None):
     work = panel_work(list(answers.values()), res, panel)
     need = {}  # answer key -> judges still to grade it
     for j, items in work.items():
-        if j in down:
+        if judge_base(j) in down:
             continue
         for a in items:
             need.setdefault((a["model"], a["test"][2:], a.get("rep") or 0), []).append(j)
@@ -1951,21 +1966,25 @@ def run_panel_judges(models, res, panel, rejudge=None):
         for j in need[k]:
             todo.setdefault(j, []).append(answers[k])
     left = sum(len(v) for v in need.values())
+    loads = {}  # one load per judge model: its first pass and, for the "twice" judge, its second pass
     for j, items in todo.items():
+        loads.setdefault(judge_base(j), []).extend((j, a) for a in items)
+    for jb, jobs in loads.items():
         check_pause()
-        log(f"== judging with {j} (panel {panel['tag']}): {len(items)} answers, {left} panel grades still to do")
-        c = Ctx({"key": j, "format": (pool[j].get("format") or ""), "path": ""})
+        log(f"== judging with {jb} (panel {panel['tag']}): {len(jobs)} grades, {left} panel grades still to do")
+        c = Ctx({"key": jb, "format": (pool[jb].get("format") or ""), "path": ""})
         if not c.ensure(32768):
-            JUDGE_LOAD_FAILED[j] = time.time()
-            log(f"  judge {j} failed to load; its grades wait 6 h, the rest of the panel goes on"); continue
-        eligible_j = lambda a: [x for x in panel["judges"] if x != base_key(a["model"]) and family(x) != family(a["model"])]  # noqa: E731
-        for a in items:
+            JUDGE_LOAD_FAILED[jb] = time.time()
+            log(f"  judge {jb} failed to load; its grades wait 6 h, the rest of the panel goes on"); continue
+        for j, a in jobs:
             check_pause()
             t = judged_tasks[a["test"][2:]]
-            prompt = T.judge_prompt(t, a["answer"])
-            ans, stats, err = L.chat_v1(c.ident, prompt, system=T.JUDGE_SYSTEM, max_tokens=400, reasoning="off")
+            second = j.endswith("#b")
+            prompt = (T.judge_prompt_b if second else T.judge_prompt)(t, a["answer"])
+            system = T.JUDGE_SYSTEM_B if second else T.JUDGE_SYSTEM
+            ans, stats, err = L.chat_v1(c.ident, prompt, system=system, max_tokens=900 if second else 400, reasoning="off")
             if err or not ans or T.parse_judge(ans) is None:
-                r2 = L.chat_stream(c.ident, [{"role": "system", "content": T.JUDGE_SYSTEM}, {"role": "user", "content": prompt}], max_tokens=3000)
+                r2 = L.chat_stream(c.ident, [{"role": "system", "content": system}, {"role": "user", "content": prompt}], max_tokens=3000)
                 ans, err = r2.get("answer"), r2.get("error")
             score = T.parse_judge(ans or "")
             rp = a.get("rep") or 0
@@ -1974,7 +1993,7 @@ def run_panel_judges(models, res, panel, rejudge=None):
                 log(f"  judge {j} request failed on {a['model']} {t['id']}: {str(err)[:120]}")
                 continue
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score, "panel": panel["tag"],
-                    "ah": T.answer_hash(a["answer"]), "need": eligible_j(a), "note": (ans or err or "")[:300], "final": True,
+                    "ah": T.answer_hash(a["answer"]), "need": panel_eligible(panel, a["model"]), "note": (ans or err or "")[:300], "final": True,
                     "test": f"judge@{panel['tag']}:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
         L.unload_all()
 

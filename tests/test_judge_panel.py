@@ -13,6 +13,7 @@ import report  # noqa: E402
 import tasks as T  # noqa: E402
 
 PANEL = {"tag": "p1", "judges": ["org/qwen4-35b-a3b", "liquid/lfm2.5-24b-a2b", "ornith-ai/ornith-1.5"]}
+TWICE = dict(PANEL, twice="org/qwen4-35b-a3b")
 
 
 def ans(model, text="Hola, gracias.", task="write_email_es", rep=0):
@@ -158,6 +159,61 @@ class RunPanel(unittest.TestCase):
     def test_panel_judges_are_protected_from_deletes(self):
         with mock.patch.dict(B.CFG, {"judge_panel": PANEL, "judges": [], "summary_readers": [], "summary_reader_backup": []}):
             self.assertTrue(B.protected_key("ornith-ai/ornith-1.5"))
+
+
+class TwicePass(unittest.TestCase):
+    """Owner, Dec 13 2026: the smartest judge checks each answer twice, with a different prompt."""
+
+    def test_second_pass_is_its_own_grade_with_the_family_rule(self):
+        with mock.patch.dict(B.CFG, {"judge_panel": TWICE}):
+            w = B.panel_work([ans("g/gemma"), ans("unsloth/qwen3.8-27b")], [], TWICE)
+        self.assertEqual(len(w["org/qwen4-35b-a3b#b"]), 1, "both qwen passes skip the qwen model")
+        self.assertEqual(w["org/qwen4-35b-a3b#b"][0]["model"], "g/gemma")
+
+    def test_one_load_two_prompts(self):
+        recs, prompts, loads = [], [], []
+
+        class Ctx:
+            def __init__(self, m):
+                self.ident = m["key"]; loads.append(m["key"])
+
+            def ensure(self, ctx):
+                return True
+
+        def chat(ident, prompt, system=None, **kw):
+            prompts.append((ident, prompt, system))
+            return ("PUNTAJE: 6", {}, None)
+        with mock.patch.dict(B.CFG, {"judge_panel": TWICE, "final_models": []}), mock.patch.object(B, "load_results", return_value=[ans("g/gemma")]), \
+                mock.patch.object(B, "Ctx", Ctx), mock.patch.object(B, "record", recs.append), mock.patch.object(B, "log", lambda m: None), \
+                mock.patch.object(B, "check_pause", lambda: None), mock.patch.object(B.L, "chat_v1", chat), \
+                mock.patch.object(B.L, "unload_all", lambda: None):
+            B.run_judges([{"key": k, "type": "llm"} for k in PANEL["judges"]])
+        self.assertEqual(sorted(loads), sorted(PANEL["judges"]), "the second pass reuses the judge's load")
+        self.assertEqual(len(recs), 4)
+        q = [(p, sy) for i, p, sy in prompts if i == "org/qwen4-35b-a3b"]
+        self.assertEqual(len(q), 2)
+        self.assertNotEqual(q[0][0], q[1][0], "the second pass uses a different prompt")
+        self.assertNotEqual(q[0][1], q[1][1])
+        self.assertTrue(all(set(r["need"]) == set(B.panel_judges(TWICE)) for r in recs))
+
+    def test_prompt_b_still_parses(self):
+        t = next(x for x in T.tasks() if x.get("judge"))
+        self.assertIn("PUNTAJE", T.judge_prompt_b(t, "texto"))
+        self.assertEqual(T.parse_judge("- tono: se cumple\n- longitud: a medias\nPUNTAJE: 7"), 7.0)
+
+    def test_two_passes_are_one_vote_and_big_gaps_are_flagged(self):
+        text = "Estimado alumno: acepto tu entrega."
+        base = {"model": "g/gemma", "test": "q:write_email_es", "rep": 0, "answer": text, "final": True, "score": 1.0, "note": ""}
+        need = ["a/j", "a/j#b", "b/j"]
+        g = [dict(grade("g/gemma", "a/j", 9, text=text), need=need), dict(grade("g/gemma", "a/j#b", 3, text=text), need=need),
+             dict(grade("g/gemma", "b/j", 6, text=text), need=need)]
+        with mock.patch.dict(report.CFG, {"judge_panel": {"tag": "p1"}}):
+            _, M = report.aggregate([base] + g)
+        m = M["g/gemma"]
+        self.assertAlmostEqual(m["tasks"]["write_email_es"]["judge"], 6.0, msg="(9+3)/2 and 6: two votes, not three")
+        self.assertEqual(m["judge_twice_flags"], ["write_email_es"])
+        self.assertAlmostEqual(m["judge_twice_gap"], 6.0)
+        self.assertGreater(m["judge_hw"], 0)
 
 
 class ReportPanel(unittest.TestCase):

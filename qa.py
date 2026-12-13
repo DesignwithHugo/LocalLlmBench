@@ -58,6 +58,9 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
         if m.get("judge_tag") and (m.get("judge_legacy_n") or 0) > 0:
             add(key, label, "judge panel", "warn", f"{m['judge_legacy_n']} writing answer(s) still carry grades from the older mixed "
                                                    f"judges, not panel {m['judge_tag']} (the bench re-grades picks first)")
+        if m.get("judge_twice_flags"):
+            add(key, label, "judge consistency", "warn", f"the strongest judge's two passes disagree by 3+ points on "
+                                                         f"{', '.join(m['judge_twice_flags'])}: read those answers before trusting the writing score")
         fids = m.get("fids") or []
         if len(fids) > 1:
             add(key, label, "file", "warn", f"its runs come from {len(fids)} versions of the model file (replaced or re-downloaded "
@@ -101,7 +104,7 @@ def section(findings, names=None):
     """Markdown for the core report."""
     names = names or {}
     if not findings:
-        return ["## Pick checks", "", "Every pick passed the automatic checks (engine, file, judge panel, memory, ranges, completeness, re-run drift, agreement).", ""]
+        return ["## Pick checks", "", "Every pick passed the automatic checks (engine, file, judge panel, judge consistency, memory, ranges, completeness, re-run drift, agreement).", ""]
     order = {"error": 0, "warn": 1, "info": 2}
     rows = sorted(findings, key=lambda x: (order.get(x["severity"], 3), x["pick"]))
     L = ["## Pick checks", "", "Automatic re-check of every pick on each build. Errors mean the pick or its numbers can't be trusted yet.", "",

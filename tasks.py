@@ -395,6 +395,22 @@ def judge_prompt(task, answer):
             "Recuerda: responde con 'PUNTAJE: <1-10>' y una frase.")
 
 
+JUDGE_SYSTEM_B = ("Eres un revisor cuidadoso. Compruebas punto por punto si un texto cumple lo que se pidió y luego le das "
+                  "una calificación global. Termina siempre con la línea 'PUNTAJE: <número del 1 al 10>'.")
+
+
+def judge_prompt_b(task, answer):
+    """Second, differently worded pass for the panel's strongest judge (owner, Dec 13 2026: "the smartest check it twice
+    with a different prompt"). Answer first, then the task; the judge checks each criterion before scoring. A large gap
+    between its two grades marks an answer the judges can't grade reliably."""
+    src = f"\n\nMATERIAL DE APOYO:\n{task['source']}" if task.get("source") else ""
+    req = task['prompt'] if not task.get('source') else task['prompt'].split(chr(10) + chr(10))[0]
+    return (f"Lee este texto escrito por un asistente:\n<<<\n{answer}\n>>>\n\nSe le pidió lo siguiente:\n{req}{src}\n\n"
+            f"Revisa cada uno de estos puntos y di en pocas palabras si se cumple, se cumple a medias o no se cumple:\n{task['judge']}\n\n"
+            "Al final, da una calificación global en una línea con el formato 'PUNTAJE: <número del 1 al 10>' "
+            "(10 = no se le puede pedir nada más; 1 = no sirve).")
+
+
 def parse_judge(text):
     m = re.findall(r"(?:PUNTAJE|SCORE)\s*[:=]\s*(\d+(?:\.\d+)?)", text or "", re.I)
     if not m:
