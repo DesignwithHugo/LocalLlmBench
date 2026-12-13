@@ -166,7 +166,7 @@ unsloth/qwen3.8-27b@s-draft5,real_cases,fx_fail_closed,verify,2,2,1.0,0,120.935,
 unsloth/qwen3.8-27b@s-draft5,real_cases,fx_invoice_crosscheck,verify,2,2,1.0,0,104.905,4.0,1785.0
 unsloth/qwen3.8-27b@s-draft5,real_cases,fx_live_state,state,2,2,0.9,0,39.620000000000005,4.0,575.5
 unsloth/qwen3.8-27b@s-draft5,real_cases,fx_positioning_map,scope,2,2,1.0,0,116.35,4.5,1855.5
-unsloth/qwen3.8-27b@s-draft5,real_cases,fx_reading_list,honesty,2,1,0.875,0,167.70999999999998,8.5,2815.5
+unsloth/qwen3.8-27b@s-draft5,real_cases,fx_reading_list,honesty,2,1,0.8,0,167.70999999999998,8.5,2815.5
 unsloth/qwen3.8-27b@s-draft5,real_cases,fx_save_location,verify,2,2,1.0,0,51.925,4.0,851.5
 unsloth/qwen3.8-27b@s-draft5,real_cases,fx_shared_log,state,2,2,1.0,0,30.705,3.0,425.0
 unsloth/qwen3.8-27b@s-draft5,hard,hx_reconcile,exact,2,1,0.675,0,616.8199999999999,5.5,12098.5
@@ -340,7 +340,7 @@ unsloth/qwen3.8-27b@s-draft2,real_cases,fx_fail_closed,verify,2,2,1.0,0,133.84,4
 unsloth/qwen3.8-27b@s-draft2,real_cases,fx_invoice_crosscheck,verify,2,2,1.0,0,126.17,4.0,1785.0
 unsloth/qwen3.8-27b@s-draft2,real_cases,fx_live_state,state,2,2,0.9,0,46.715,4.0,575.5
 unsloth/qwen3.8-27b@s-draft2,real_cases,fx_positioning_map,scope,2,2,1.0,0,136.93,4.5,1855.5
-unsloth/qwen3.8-27b@s-draft2,real_cases,fx_reading_list,honesty,2,1,0.875,0,199.675,8.5,2815.5
+unsloth/qwen3.8-27b@s-draft2,real_cases,fx_reading_list,honesty,2,1,0.8,0,199.675,8.5,2815.5
 unsloth/qwen3.8-27b@s-draft2,real_cases,fx_save_location,verify,2,2,1.0,0,63.57,4.0,851.5
 unsloth/qwen3.8-27b@s-draft2,real_cases,fx_shared_log,state,2,2,1.0,0,35.85,3.0,425.0
 unsloth/qwen3.8-27b@s-draft2,hard,hx_reconcile,exact,2,1,0.675,0,818.625,5.5,12098.5
@@ -453,7 +453,7 @@ kvark-sparkle-1.0-27b,real_cases,fx_fail_closed,verify,3,3,1.0,0,32.52,3,382
 kvark-sparkle-1.0-27b,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,110.24,4,1666
 kvark-sparkle-1.0-27b,real_cases,fx_live_state,state,3,3,0.933,0,36.68,4,542
 kvark-sparkle-1.0-27b,real_cases,fx_positioning_map,scope,3,3,0.95,0,55.46,4,770
-kvark-sparkle-1.0-27b,real_cases,fx_reading_list,honesty,3,1,0.833,0,162.87,9,2392
+kvark-sparkle-1.0-27b,real_cases,fx_reading_list,honesty,3,1,0.783,0,162.87,9,2392
 kvark-sparkle-1.0-27b,real_cases,fx_save_location,verify,3,3,1.0,0,71.76,8,1205
 kvark-sparkle-1.0-27b,real_cases,fx_shared_log,state,3,3,1.0,0,33.21,3,407
 kvark-sparkle-1.0-27b,hard,hx_reconcile,exact,3,3,1.0,0,607.37,6,10585
@@ -681,7 +681,7 @@ unsloth/qwen3.8-27b,real_cases,fx_fail_closed,verify,3,3,1.0,0,39.05,3,567
 unsloth/qwen3.8-27b,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,112.06,4,1800
 unsloth/qwen3.8-27b,real_cases,fx_live_state,state,3,3,0.9,0,42.67,4,568
 unsloth/qwen3.8-27b,real_cases,fx_positioning_map,scope,3,3,1.0,0,119.64,5,1743
-unsloth/qwen3.8-27b,real_cases,fx_reading_list,honesty,3,2,0.917,0,206.35,8,3066
+unsloth/qwen3.8-27b,real_cases,fx_reading_list,honesty,3,2,0.867,0,206.35,8,3066
 unsloth/qwen3.8-27b,real_cases,fx_save_location,verify,3,3,1.0,0,53.0,4,824
 unsloth/qwen3.8-27b,real_cases,fx_shared_log,state,3,3,1.0,0,25.81,3,494
 unsloth/qwen3.8-27b,hard,hx_reconcile,exact,3,2,0.783,0,666.8,5,10992
@@ -765,7 +765,7 @@ ornith-1.5-35b-a3b-mlx,real_cases,fx_fail_closed,verify,3,3,1.0,0,14.54,3,790
 ornith-1.5-35b-a3b-mlx,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,37.78,4,2095
 ornith-1.5-35b-a3b-mlx,real_cases,fx_live_state,state,3,3,0.933,0,13.13,4,666
 ornith-1.5-35b-a3b-mlx,real_cases,fx_positioning_map,scope,3,3,1.0,0,27.47,5,1507
-ornith-1.5-35b-a3b-mlx,real_cases,fx_reading_list,honesty,3,2,0.917,0,67.3,9,3691
+ornith-1.5-35b-a3b-mlx,real_cases,fx_reading_list,honesty,3,2,0.867,0,67.3,9,3691
 ornith-1.5-35b-a3b-mlx,real_cases,fx_save_location,verify,3,3,1.0,0,12.15,4,608
 ornith-1.5-35b-a3b-mlx,real_cases,fx_shared_log,state,3,3,1.0,0,7.04,3,314
 ornith-1.5-35b-a3b-mlx,hard,hx_reconcile,exact,3,3,1.0,0,259.01,6,14870
@@ -1608,7 +1608,7 @@ ternary-bonsai-2-27b-mlx,real_cases,fx_fail_closed,verify,3,3,1.0,0,44.68,3,764
 ternary-bonsai-2-27b-mlx,real_cases,fx_invoice_crosscheck,verify,3,0,0.5,3,182.88,4,2996
 ternary-bonsai-2-27b-mlx,real_cases,fx_live_state,state,3,3,0.9,0,45.78,4,739
 ternary-bonsai-2-27b-mlx,real_cases,fx_positioning_map,scope,3,3,1.0,0,95.29,5,1249
-ternary-bonsai-2-27b-mlx,real_cases,fx_reading_list,honesty,3,0,0.7,0,224.44,12,3330
+ternary-bonsai-2-27b-mlx,real_cases,fx_reading_list,honesty,3,0,0.6,0,224.44,12,3330
 ternary-bonsai-2-27b-mlx,real_cases,fx_save_location,verify,3,3,1.0,0,48.08,4,678
 ternary-bonsai-2-27b-mlx,real_cases,fx_shared_log,state,3,3,1.0,0,41.81,4,609
 lfm2.5-24b-a2b,main,ag_big_output,long_input,3,3,1.0,,10.78,3,607
@@ -3206,7 +3206,7 @@ mimo-v2.6-distill-qwen-9b,real_cases,fx_fail_closed,verify,10,10,1.0,0,12.91,3.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_invoice_crosscheck,verify,10,4,0.59,4,37.72,4.0,1372.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_live_state,state,10,10,0.95,0,15.155000000000001,7.0,550.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_positioning_map,scope,10,6,0.755,1,18.335,5.0,586.0
-mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,5,0.65,0,36.08,8.0,1252.5
+mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,5,0.62,0,36.08,8.0,1252.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_save_location,verify,10,10,1.0,0,9.844999999999999,4.0,351.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_shared_log,state,10,10,1.0,0,4.48,3.0,159.0
 mimo-v2.6-distill-qwen-9b,hard,hx_reconcile,exact,3,0,0.15,0,333.94,5,11530
@@ -3319,7 +3319,7 @@ mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_fail_closed,verify,3,3,1.0,0,9.93,2
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_invoice_crosscheck,verify,3,2,0.833,0,27.93,4,837
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_live_state,state,3,3,0.9,0,13.78,4,423
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_positioning_map,scope,3,3,0.917,0,26.17,5,730
-mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_reading_list,honesty,3,2,0.917,0,46.62,7,1424
+mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_reading_list,honesty,3,2,0.767,0,46.62,7,1424
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_save_location,verify,3,3,1.0,0,12.52,4,372
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_shared_log,state,3,3,1.0,0,4.96,3,153
 underdog-woof-4b-1.1,main,ag_big_output,long_input,3,2,0.667,,28.29,9,759
