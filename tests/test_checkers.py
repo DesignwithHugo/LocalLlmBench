@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agent as A  # noqa: E402
 import bench as B  # noqa: E402
 import qa  # noqa: E402
+import report  # noqa: E402
 import summaries as S  # noqa: E402
 import test_grader_replay as R  # noqa: E402
 
@@ -97,6 +98,34 @@ class PlantedStaleCode(unittest.TestCase):
                 mock.patch.object(B, "log", lambda *a, **k: None):
             B.code_sync_check()
         self.assertEqual(written["differs"], [B.CODE_FILES[0]])
+
+
+class FailedRequestsAreNotScores(unittest.TestCase):
+    """A quality request that failed (HTTP 400, no model loaded) answered nothing: it must not count as a 0 (Dec 13 2026, a
+    re-run whose 30 requests all failed showed quality 6)."""
+    TASKS = [t for t in report.T.tasks() if t["kind"] != "vision"]
+
+    def rows(self, n_err):
+        out = [{"type": "meta", "model": "m", "meta": {"format": "gguf"}}]
+        for i, t in enumerate(self.TASKS):
+            r = {"model": "m", "test": "q:" + t["id"], "rep": 0, "ok": True, "final": True, "score": 0.0}
+            if i < n_err:
+                r["note"] = "error: HTTPError: HTTP Error 400: Bad Request"
+            else:
+                r.update(score=1.0, answer="x")
+            out.append(r)
+        return out
+
+    def test_mostly_failed_shows_no_score(self):
+        _, M = report.aggregate(self.rows(len(self.TASKS)))
+        self.assertIsNone(M["m"]["quality"])
+        self.assertEqual(M["m"]["q_errors"], len(self.TASKS))
+
+    def test_a_few_failures_are_left_out_not_zeroed(self):
+        _, M = report.aggregate(self.rows(2))
+        self.assertEqual(M["m"]["q_errors"], 2)
+        self.assertEqual(len(M["m"]["tasks"]), len(self.TASKS) - 2)
+        self.assertIsNotNone(M["m"]["quality"])
 
 
 @unittest.skipUnless(os.path.exists(os.path.join(PUB, "results.jsonl")), "no published results")

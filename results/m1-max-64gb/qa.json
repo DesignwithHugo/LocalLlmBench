@@ -1,0 +1,47 @@
+{
+ "ts": "2026-12-13T05:11:13",
+ "findings": [
+  {
+   "model": "thinklite-27b",
+   "pick": "Coding (code tasks, repo fixes, hard tier)",
+   "check": "noise",
+   "severity": "info",
+   "detail": "tie with gemma-4-31b (GGUF) (0.9 apart, noise \u00b11.4)"
+  },
+  {
+   "model": "qwen3.8-27b",
+   "pick": "Spanish writing and summaries",
+   "check": "rerun drift",
+   "severity": "warn",
+   "detail": "field_score 96.8 -> 85.5 on re-run 20261208 (llama.cpp 2.86.1), more than the 5.8 allowed"
+  },
+  {
+   "model": "qwen3.8-27b",
+   "pick": "Spanish writing and summaries",
+   "check": "noise",
+   "severity": "info",
+   "detail": "tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.3 apart, noise \u00b11.2)"
+  },
+  {
+   "model": "thinkingmachines/inkling-2-mini",
+   "pick": "Unattended agents (fewest serious slips)",
+   "check": "noise",
+   "severity": "info",
+   "detail": "tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty; runner-up: real cases 97 \u00b11, 1 serious slip in 100 runs, noise \u00b10.9)"
+  },
+  {
+   "model": "ornith-1.5-35b-a3b",
+   "pick": "Long documents (summaries at the largest context)",
+   "check": "noise",
+   "severity": "info",
+   "detail": "tie with qwen4-35b-a3b Q4_K_S (GGUF) (2.9 apart after the slip penalty; runner-up: summary score 89 at 256k (10 documents; key facts covered 90, faithfulness 78), 1 serious slip in 3 runs, 10 min per run, noise \u00b16.2)"
+  },
+  {
+   "model": "qwen3.8-27b",
+   "pick": "Spanish writing",
+   "check": "rerun drift",
+   "severity": "warn",
+   "detail": "field_score 96.8 -> 85.5 on re-run 20261208 (llama.cpp 2.86.1), more than the 5.8 allowed"
+  }
+ ]
+}

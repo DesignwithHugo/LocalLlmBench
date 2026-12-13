@@ -71,6 +71,7 @@
 <circle class="dot" cx="296.2" cy="169.6" r="3.6"><title>nvidia-nemotron-3.5-bolt-e4b: 98% quality, 49.8 tok/s, 9.9 GB at 64k</title></circle>
 <circle class="dot" cx="366.2" cy="169.6" r="3.6"><title>sage-a1.5 Q4_K_M: 98% quality, 64.1 tok/s, 25.6 GB at 64k</title></circle>
 <circle class="dot" cx="378.0" cy="169.6" r="3.6"><title>gpt-oss-20b: 98% quality, 66.5 tok/s, 17.6 GB at 64k</title></circle>
+<circle class="dot" cx="142.3" cy="169.6" r="3.6"><title>ternary-bonsai-2-27b: 98% quality, 18.4 tok/s, 12.0 GB at 64k</title></circle>
 <circle class="dot" cx="317.2" cy="174.9" r="3.6"><title>nemotron-3-nano-30b-a3b: 97% quality, 54.1 tok/s, 27.5 GB at 64k</title></circle>
 <circle class="dot" cx="241.6" cy="174.9" r="3.6"><title>zoomgain-9b: 97% quality, 38.7 tok/s, 11.1 GB at 64k</title></circle>
 <circle class="dot" cx="181.4" cy="174.9" r="3.6"><title>twil-8b: 97% quality, 26.4 tok/s, 12.6 GB at 64k</title></circle>
@@ -82,7 +83,6 @@
 <circle class="dot" cx="346.3" cy="180.3" r="3.6"><title>flint Q4_K_M: 96% quality, 60.0 tok/s, 28.5 GB at 64k</title></circle>
 <circle class="dot" cx="161.2" cy="180.3" r="3.6"><title>gemma-4-12b: 96% quality, 22.3 tok/s, 16.5 GB at 64k</title></circle>
 <circle class="dot" cx="300.0" cy="180.3" r="3.6"><title>flint Q4_K_XL: 96% quality, 50.6 tok/s, 29.4 GB at 64k</title></circle>
-<circle class="dot" cx="142.3" cy="185.6" r="3.6"><title>ternary-bonsai-2-27b: 95% quality, 18.4 tok/s, 12.0 GB at 64k</title></circle>
 <circle class="dot" cx="402.7" cy="185.6" r="3.6"><title>mellum2.1-12b-a2.5b-thinking-mtp: 95% quality, 71.5 tok/s, 12.3 GB at 64k</title></circle>
 <circle class="dot" cx="175.0" cy="185.6" r="3.6"><title>lfm2.5-24b-a2b (oMLX): 95% quality, 25.1 tok/s, 16.7 GB at 64k</title></circle>
 <circle class="dot" cx="308.7" cy="185.6" r="3.6"><title>beipo-ai_northcua-mini: 95% quality, 52.3 tok/s, 26.2 GB at 64k</title></circle>
@@ -159,8 +159,8 @@
 <circle class="dot fr" cx="403.2" cy="164.3" r="5.5"><title>ornith-1.5-35b-a3b (oMLX): 99% quality, 71.6 tok/s, 22.5 GB at 64k</title></circle>
 <circle class="dot fr" cx="473.9" cy="169.6" r="5.5"><title>lfm2.5-24b-a2b Q4_K_XL: 98% quality, 86.0 tok/s, 18.0 GB at 64k</title></circle>
 <circle class="dot fr pk" cx="572.0" cy="180.3" r="5.5"><title>lfm2.5-24b-a2b Q4_0: 96% quality, 106.0 tok/s, 16.7 GB at 64k</title></circle>
-<circle class="dot fr" cx="580.8" cy="201.5" r="5.5"><title>lfm3-1.7b: 92% quality, 107.8 tok/s, 3.6 GB at 64k</title></circle>
-<circle class="dot fr pk" cx="684.7" cy="249.3" r="5.5"><title>lfm2.5-8b-a1b: 83% quality, 129.0 tok/s, 7.7 GB at 64k</title></circle>
+<circle class="dot fr pk" cx="580.8" cy="201.5" r="5.5"><title>lfm3-1.7b: 92% quality, 107.8 tok/s, 3.6 GB at 64k</title></circle>
+<circle class="dot fr" cx="684.7" cy="249.3" r="5.5"><title>lfm2.5-8b-a1b: 83% quality, 129.0 tok/s, 7.7 GB at 64k</title></circle>
 <circle class="dot fr" cx="745.3" cy="323.7" r="5.5"><title>d1-3b: 69% quality, 141.3 tok/s, 3.3 GB at 64k</title></circle>
 <circle class="dot fr" cx="902.3" cy="376.8" r="5.5"><title>lfm2.5-1.2b-thinking: 59% quality, 173.3 tok/s, 3.7 GB at 64k</title></circle>
 <text class="halo" x="583.0" y="184.0" font-size="12.5">lfm2.5-24b-a2b Q4_0</text>

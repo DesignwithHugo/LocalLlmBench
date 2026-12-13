@@ -311,8 +311,15 @@ def aggregate(rows):
         # quality
         cat_scores, task_rows, times, rtoks, ttfas = {}, {}, [], [], []
         q_runs = {}  # task id -> score of every run (repeat runs, bench.py repeat_models)
+        q_tried = q_err = 0
         for (t, qrep), v in sorted(tests.items()):
             if not t.startswith("q:"):
+                continue
+            q_tried += 1
+            if str(v.get("note") or "").startswith("error:") and not (v.get("answer") or v.get("tool_calls")):
+                # the request failed (HTTP 400, "No models loaded", model unloaded): nothing was answered, so nothing to
+                # score. Dec 13 2026: a re-run whose 30 requests all failed showed quality 6 instead of no score.
+                q_err += 1
                 continue
             tid = t[2:]
             ti = task_info.get(tid)
@@ -353,7 +360,9 @@ def aggregate(rows):
                           and not v.get("tool_calls"))
         a["cats"] = {c: mean(v) for c, v in cat_scores.items()}
         text_cats = [a["cats"][c] for c in CATS if a["cats"].get(c) is not None]
-        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows else None
+        a["q_errors"] = q_err
+        # most requests failed: the few that ran are no measure of the model
+        a["quality"] = mean(text_cats) * 100 if text_cats and task_rows and q_err * 2 <= q_tried else None
         a["n_cats"] = len(text_cats)
         # run-to-run noise of the quality score: categories are averaged, so weight each task by 1/(tasks in its category)
         cat_n = {}
@@ -2038,7 +2047,10 @@ def build():
     def pick(label, m, why):
         if label in same_job and same_job[label] in UC_WIN:
             m, w = UC_WIN[same_job[label]]
-            why = lambda _m, w=w: w + ", from the use-case table"
+            sure = (UC_SURE.get(same_job[label]) or ("", ""))[1]
+            # a lead inside the noise is a tie: say so here too, not only in the use-case table (Dec 13 board audit)
+            tie = f"; {sure.split(' (')[0]}" if str(sure).startswith("tie") else ""
+            why = lambda _m, w=w, tie=tie: w + ", from the use-case table" + tie
         if m:
             PICKED.setdefault(m["key"], []).append(label)
         if m:
@@ -2079,7 +2091,12 @@ def build():
              lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, {f(m.get('agent_sec'), 0)} s per task")
     else:
         pick("Agents and tools", best(pickable, lambda m: ((m["cats"].get("tools") or 0) + (m["cats"].get("json") or 0)) if m["cats"].get("tools") is not None else None), lambda m: f"tools {f(m['cats']['tools']*100,0)}%, JSON {f((m['cats'].get('json') or 0)*100,0)}%")
-    pick("Fastest that's still good", best(pickable, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 0.75 * bq), lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality")
+    # good = quality within 75% of the best and the same real-case floor as the tier table's fastest column (75): Dec 13 2026 the
+    # quality-only rule picked a model with real cases 48 and 6 slips in 30 runs
+    pick("Fastest that's still good", best(pickable, lambda m: m.get("tg_d8k"),
+                                           lambda m: (m.get("quality") or 0) >= 0.75 * bq and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)
+                                           and (m.get("field_score") or 0) >= 75),
+         lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality, {f(m.get('field_score'),0)}% real cases")
     def _recall(m):
         xs = [m.get(k) for k in ("needle_d8k", "needle_d32k", "needle_d60k", "dmax_needle")]
         xs = [x for x in xs if x is not None]
