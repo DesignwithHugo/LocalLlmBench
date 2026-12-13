@@ -202,6 +202,25 @@ class PickChanges(unittest.TestCase):
         self.assertEqual(B.note_pick_changes([{"label": "Coding", "key": "b", "sure": "tie with a"}]), [])
         self.assertEqual(json.load(open(B.PICKS_LAST))[0]["key"], "b")
 
+    def test_renamed_label_same_model_is_not_news(self):
+        B.note_pick_changes([{"label": "Agents (fewest slips)", "key": "a", "sure": ""}, {"label": "Coding", "key": "c", "sure": ""}])
+        ch = B.note_pick_changes([{"label": "Agents (after the slip penalty)", "key": "a", "sure": "tie with b"},
+                                  {"label": "Coding", "key": "c", "sure": ""}])
+        self.assertEqual(ch, [])
+        self.assertFalse(os.path.exists(B.PICK_CHANGES))
+        self.assertEqual(json.load(open(B.PICKS_LAST))[0]["label"], "Agents (after the slip penalty)")
+
+    def test_rename_does_not_hide_a_real_change(self):
+        B.note_pick_changes([{"label": "Agents old", "key": "a", "sure": ""}, {"label": "Coding", "key": "c", "sure": ""}])
+        ch = B.note_pick_changes([{"label": "Agents new", "key": "z", "sure": ""}, {"label": "Coding", "key": "a", "sure": ""}])
+        self.assertEqual([(c["label"], c["old"], c["new"]) for c in ch],
+                         [("Agents new", None, "z"), ("Agents old", "a", None), ("Coding", "c", "a")])
+
+    def test_two_labels_for_one_model_are_not_paired_by_guess(self):
+        old = [{"label": "X", "key": "a"}, {"label": "Y", "key": "a"}]
+        new = [{"label": "Z", "key": "a"}]
+        self.assertEqual(len(B.pick_diff(old, new)), 3)
+
     def test_empty_build_is_not_a_verdict(self):
         B.note_pick_changes(self.P1)
         self.assertEqual(B.note_pick_changes([]), [])
