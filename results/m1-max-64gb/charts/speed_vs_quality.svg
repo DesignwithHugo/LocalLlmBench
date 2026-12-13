@@ -49,7 +49,7 @@
 <circle class="dot" cx="316.0" cy="164.3" r="3.6"><title>clover-35b-a3b-preview IQ4_XS: 99% quality, 53.8 tok/s, 23.0 GB at 64k</title></circle>
 <circle class="dot" cx="114.0" cy="164.3" r="3.6"><title>baai_arex-2: 99% quality, 12.6 tok/s, 26.9 GB at 64k</title></circle>
 <circle class="dot" cx="123.0" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_XL: 99% quality, 14.5 tok/s, 29.2 GB at 64k</title></circle>
-<circle class="dot" cx="131.7" cy="164.3" r="3.6"><title>ternary-bonsai-2.5-27b: 99% quality, 16.2 tok/s, 15.8 GB at 64k</title></circle>
+<circle class="dot" cx="131.7" cy="164.3" r="3.6"><title>ternary-bonsai-2.5-27b: 99% quality, 16.2 tok/s, 15.0 GB at 64k</title></circle>
 <circle class="dot" cx="150.6" cy="164.3" r="3.6"><title>ornith-1.5-122b: 99% quality, 20.1 tok/s, 45.7 GB at 64k</title></circle>
 <circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 99% quality, 62.0 tok/s, 27.3 GB at 64k</title></circle>
 <circle class="dot" cx="110.6" cy="164.3" r="3.6"><title>lbs-27b: 99% quality, 11.9 tok/s, 28.5 GB at 64k</title></circle>
@@ -84,7 +84,7 @@
 <circle class="dot" cx="161.2" cy="180.3" r="3.6"><title>gemma-4-12b: 96% quality, 22.3 tok/s, 16.5 GB at 64k</title></circle>
 <circle class="dot" cx="300.0" cy="180.3" r="3.6"><title>flint Q4_K_XL: 96% quality, 50.6 tok/s, 29.4 GB at 64k</title></circle>
 <circle class="dot" cx="402.7" cy="185.6" r="3.6"><title>mellum2.1-12b-a2.5b-thinking-mtp: 95% quality, 71.5 tok/s, 12.3 GB at 64k</title></circle>
-<circle class="dot" cx="175.0" cy="185.6" r="3.6"><title>lfm2.5-24b-a2b (oMLX): 95% quality, 25.1 tok/s, 16.7 GB at 64k</title></circle>
+<circle class="dot" cx="175.0" cy="185.6" r="3.6"><title>lfm2.5-24b-a2b (oMLX): 95% quality, 25.1 tok/s, 17.1 GB at 64k</title></circle>
 <circle class="dot" cx="308.7" cy="185.6" r="3.6"><title>beipo-ai_northcua-mini: 95% quality, 52.3 tok/s, 26.2 GB at 64k</title></circle>
 <circle class="dot" cx="151.0" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_XS (atomicchat): 95% quality, 20.2 tok/s, 25.1 GB at 64k</title></circle>
 <circle class="dot" cx="154.8" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_NL: 95% quality, 20.9 tok/s, 27.9 GB at 64k</title></circle>

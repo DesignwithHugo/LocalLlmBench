@@ -53,6 +53,17 @@ def spread(xs):
     return st.pstdev(xs) / m * 100 if m else None
 
 
+def rspread(xs):
+    """Robust run-to-run spread in % of the median (1.4826 x median absolute deviation): one slow run among several does not
+    widen it the way a standard deviation does (Dec 13 board review: two slow short-prompt runs of 44 and 47 vs about 58 tok/s
+    made a 10.9% spread)."""
+    xs = [x for x in xs if isinstance(x, (int, float))]
+    if len(xs) < 2:
+        return None
+    m = st.median(xs)
+    return 1.4826 * st.median([abs(x - m) for x in xs]) / m * 100 if m else None
+
+
 def boot_hw(groups, scale=100, n=400, level=0.9):
     """Half-width of a bootstrap confidence interval (default 90%) for a score that is the mean over tasks of the mean of
     each task's runs. groups: list of lists of run scores (0..1). Runs are resampled within each task, so a task run once
@@ -77,14 +88,31 @@ def boot_hw(groups, scale=100, n=400, level=0.9):
 REPS_OF = {"field_score": "field_reps", "hard_score": "hard_reps", "agent_score": "agent_reps", "quality": "quality_reps", "smax_score": "smax_n"}
 
 
+TYPICAL_HW = {}  # field -> typical single-run noise band, from rows with repeats (set_typical_hw)
+
+
+def set_typical_hw(rows):
+    TYPICAL_HW.clear()
+    for field, rk in REPS_OF.items():
+        xs = [m[field + "_hw"] * (m.get(rk) or 1) ** 0.5 for m in rows if m.get(field + "_hw") is not None and (m.get(rk) or 1) > 1]
+        if len(xs) >= 3:
+            TYPICAL_HW[field] = med(xs)
+
+
 def noise(m1, m2, field):
     """Combined noise band (points) for the difference between two rows on one score: both intervals added in quadrature.
     A row without repeats has no interval of its own, but is noisier, not exact: it gets the other row's interval scaled
     by the square root of the ratio of runs per task (a single run is sqrt(3) times noisier than the mean of three)."""
     a, b = m1.get(field + "_hw"), m2.get(field + "_hw")
-    if a is None and b is None:
-        return None
     rk = REPS_OF.get(field)
+    if a is None and b is None:
+        # neither row has repeats: a single run is as noisy as the typical row's single run (median over rows with repeats,
+        # scaled up to one run), not exact (Dec 13 board review: 32 GB everyday read quality as noise-free)
+        one = TYPICAL_HW.get(field)
+        if one is None:
+            return None
+        a, b = one / ((m1.get(rk) or 1) if rk else 1) ** 0.5, one / ((m2.get(rk) or 1) if rk else 1) ** 0.5
+        return (a ** 2 + b ** 2) ** 0.5
     def guess(known, km, um):
         k1, k2 = (km.get(rk) or 1) if rk else 1, (um.get(rk) or 1) if rk else 1
         return known * (k1 / max(1, k2)) ** 0.5
@@ -98,10 +126,11 @@ def noise(m1, m2, field):
 def speed_band(m1, m2):
     """Noise band (tok/s) for the difference between two rows' generation speeds: their measured run-to-run spreads added in
     quadrature, never below SPEED_FLOOR of the faster row (sessions and runtime updates move speed by a few percent)."""
-    sp = [x for x in (m1.get("tg_short_spread"), m2.get("tg_short_spread")) if x is not None]
+    k = "tg_short_rspread"
+    sp = [x for x in (m1.get(k), m2.get(k)) if x is not None]
     v1, v2 = m1.get("tg_d8k") or 0, m2.get("tg_d8k") or 0
-    s1 = m1.get("tg_short_spread") if m1.get("tg_short_spread") is not None else (max(sp) if sp else 0)
-    s2 = m2.get("tg_short_spread") if m2.get("tg_short_spread") is not None else (max(sp) if sp else 0)
+    s1 = m1.get(k) if m1.get(k) is not None else (max(sp) if sp else 0)
+    s2 = m2.get(k) if m2.get(k) is not None else (max(sp) if sp else 0)
     measured = ((s1 * v1 / 100) ** 2 + (s2 * v2 / 100) ** 2) ** 0.5
     return max(measured, SPEED_FLOOR * max(v1, v2), 0.5)
 
@@ -368,6 +397,7 @@ def aggregate(rows):
         sh = recs("short", skip_warm=True)
         a["tg_short"] = med([r.get("decode_tps") for r in sh])
         a["tg_short_spread"] = spread([r.get("decode_tps") for r in sh])
+        a["tg_short_rspread"] = rspread([r.get("decode_tps") for r in sh])
         a["ttft_short"] = med([r.get("ttft") for r in sh])
         a["watts"] = med([r.get("watts") for r in sh])
         a["tok_per_j"] = med([r.get("tokens_per_joule") for r in sh])
@@ -568,10 +598,15 @@ def fix_memory(M):
     - the GPU memory measured right after the load (some models take several GB more than estimated),
     - where no context-aware estimate exists (MLX: LM Studio's estimate doesn't grow with context; or no estimate at all),
       the file size plus the overhead LM Studio estimated at the same context for GGUF builds of the same model.
-    The system-memory delta stays only as a last resort: memory-mapped weights don't show in it (a 27B at 64k read as 15.7 GB)."""
+    The system-memory delta stays only as a last resort: memory-mapped weights don't show in it (a 27B at 64k read as 15.7 GB),
+    and other apps move it from one load to the next (one file read 10.6 to 15.8 GB over four loads), so the median over every
+    load of the file at that context is used, not one load's reading (Dec 13 board review)."""
     rows = [a for a in M.values() if not a.get("embedding") and not a.get("cloud") and a.get("ctx_std")]
     usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
-    same, off = {}, {}
+    same, off, sysl = {}, {}, {}
+    for a in rows:
+        if usable(a) and (a.get("mem_measured_gb") or 0) > 0:
+            sysl.setdefault((file_key(a["key"]), a["ctx_std"]), []).append(a["mem_measured_gb"])
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -598,10 +633,10 @@ def fix_memory(M):
             if not cands or gpu > max(cands):
                 src = "measured on the GPU"
             cands.append(gpu)
-            sysm = a.get("mem_measured_gb") or 0
+            sysm = med(sysl.get((file_key(a["key"]), a["ctx_std"])) or [a.get("mem_measured_gb") or 0]) or 0
             if not own and not same.get((file_key(a["key"]), a["ctx_std"])) and sysm > max(cands):
                 cands.append(sysm)  # no estimate at all: keep the higher of the two measurements
-                src = "measured (system memory)"
+                src = "measured (system memory, median of loads)"
         if cands:
             a["mem_gb"], a["mem_src"] = round(max(cands), 1), src
         elif a.get("mem_gb"):
@@ -1529,7 +1564,7 @@ UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 TIER_SMALL, TIER_BIG, TIER_SPLIT = 0.65, 0.70, 24  # share of the RAM a model may use: small Macs keep more for macOS and apps
-MEM_SRC_WORDS = {"measured (system memory)": "measured system memory", "estimate": "LM Studio's estimate", "measured": "measured",
+MEM_SRC_WORDS = {"measured (system memory, median of loads)": "measured system memory, median of loads", "estimate": "LM Studio's estimate", "measured": "measured",
                  "measured on the GPU": "measured on the GPU", "estimate from the GGUF build": "estimated from the GGUF build",
                  "estimate (not context-aware)": "estimate, not context-aware"}
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
@@ -2042,8 +2077,10 @@ def guide_sections(ok, pickable, agents, env, K):
                + (", including some of the picks above." if few else ".") if many and fx != K else f"Every row got {K} runs per real case."),
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
-            "- Memory is what loading at 64k takes (LM Studio's estimate or the GPU memory measured after the load, whichever is larger), not a peak "
-            "under load, and speed is at LM Studio's defaults with flash attention on. Other "
+            "- Memory is what loading at 64k takes, not a peak: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
+            "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
+            "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
+            "names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other "
             "settings, other engines and other versions move the numbers.",
             f"- The hard tier was added late and is still small ({len(A.HARD_TASKS)} tasks). Treat it as a probe, not a score.",
             "- Full-context and long-prefix numbers exist only for a few of the models I use most, and only one run each.",
@@ -2291,6 +2328,7 @@ def build():
     ROW_REGRADE.clear()
     rows = load()
     env, M = aggregate(rows)
+    set_typical_hw([m for m in M.values() if not m.get("embedding") and not m.get("cloud") and not m.get("load_failed")])
     os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "charts"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "community"), exist_ok=True)
@@ -2706,7 +2744,7 @@ views:
             "cachel_tokens", "cachel_cold", "cachel_warm", "cachel_cont", "cachel_speedup",
             # run-to-run noise (90% bootstrap half-widths) and repeats, so readers can tell ties themselves (Dec 13 board review)
             "quality_hw", "quality_reps", "agent_score_hw", "agent_reps", "field_score_hw", "field_reps", "hard_score_hw", "hard_reps",
-            "tg_short_spread", "mem_src", "mem_gpu_gb"]
+            "tg_short_spread", "mem_src", "mem_gpu_gb", "tg_short_rspread"]
     with open(os.path.join(cdir, "results.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)
         w.writerow(cols)
