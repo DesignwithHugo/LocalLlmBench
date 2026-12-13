@@ -88,6 +88,11 @@ DEFAULTS = {
     # measured prefill and generation speed, is over max_fill_min minutes (0 = no limit)
     "slow_tps": 10, "max_fill_min": 90,
     "summary_readers": ["ornith-1.5-35b-a3b", "lfm2.5-24b-a2b"], "summary_reader_backup": ["qwen3.8-27b", "mimo-v2.6"],
+    # stall watchdog (Dec 2026): while the bench is working (not paused, idle or waiting), no new result for stall_alert_h
+    # hours logs one STALL line; no result for stall_restart_h hours AND no main-loop log line for stall_quiet_h hours (a
+    # hung request) restarts the bench, at most stall_restarts_per_day times, then it only alerts. 0 turns a step off.
+    # data/health.json is rewritten every health_tick_s seconds for the dashboard and other watchers.
+    "stall_alert_h": 3, "stall_restart_h": 6, "stall_quiet_h": 2, "stall_restarts_per_day": 2, "health_tick_s": 300,
 }
 CFG = dict(DEFAULTS)
 _cfg_path = os.path.join(HERE, "config.json")
@@ -105,8 +110,13 @@ class Paused(Exception):
 
 # ---------------------------------------------------------------- utils
 
+PROGRESS = [time.time()]  # time of the main thread's last log line: the watchdog's sign that the main loop still moves
+
+
 def log(msg):
     line = f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+    if threading.current_thread() is threading.main_thread():
+        PROGRESS[0] = time.time()
     try:
         print(line, flush=True)
         with open(LOG, "a") as f:
@@ -179,6 +189,103 @@ def write_json(path, obj, **kw):
                 os.remove(tmp)
             except OSError:
                 pass
+
+
+# ---------------------------------------------------------------- health and stall watchdog
+
+HEALTH = os.path.join(DATA, "health.json")
+STATE = {"kind": "starting", "detail": "", "since": time.time()}  # working / waiting / paused / idle / starting
+_HEALTH_ALERTED = [None]
+
+
+def set_state(kind, detail=""):
+    """What the main loop is doing. Only "working" can stall; waits, pauses and idle time can last for hours legitimately."""
+    if STATE["kind"] != kind or STATE["detail"] != detail:
+        STATE.update(kind=kind, detail=detail, since=time.time())
+
+
+class waiting:
+    """with waiting("disk"): ... marks a wait inside work, then puts the previous state back with a fresh clock."""
+    def __init__(self, detail):
+        self.detail = detail
+
+    def __enter__(self):
+        self.prev = (STATE["kind"], STATE["detail"])
+        set_state("waiting", self.detail)
+
+    def __exit__(self, *a):
+        STATE.update(kind=self.prev[0], detail=self.prev[1], since=time.time())
+
+
+def health_eval(now, kind, since, last_result, last_progress, restarts, cfg):
+    """Pure: decide the bench's health. Times are epoch seconds; restarts: epoch times of earlier watchdog restarts.
+    Returns {"status": ok|stalled|stuck|<kind>, "action": None|"alert"|"restart", "stalled_h", "quiet_h"}."""
+    if kind != "working":
+        return {"status": kind, "action": None, "stalled_h": 0.0, "quiet_h": 0.0}
+    stalled = max(0.0, (now - max(since, last_result or 0)) / 3600)
+    quiet = max(0.0, (now - max(since, last_progress or 0)) / 3600)
+    out = {"status": "ok", "action": None, "stalled_h": round(stalled, 2), "quiet_h": round(quiet, 2)}
+    alert_h, restart_h = cfg.get("stall_alert_h") or 0, cfg.get("stall_restart_h") or 0
+    if not alert_h or stalled < alert_h:
+        return out
+    out.update(status="stalled", action="alert")
+    if restart_h and stalled >= restart_h and quiet >= (cfg.get("stall_quiet_h") or 0):
+        if len([t for t in restarts if now - t < 86400]) < (cfg.get("stall_restarts_per_day") or 0):
+            out["action"] = "restart"
+        else:
+            out["status"] = "stuck"
+    return out
+
+
+def health_tick(now=None):
+    """Write data/health.json; log a STALL line once per episode; restart the bench when health_eval says so."""
+    now = now or time.time()
+    try:
+        last_result = os.path.getmtime(RESULTS)
+    except OSError:
+        last_result = None
+    try:
+        restarts = [float(t) for t in json.load(open(HEALTH)).get("restarts") or []]
+    except Exception:
+        restarts = []
+    restarts = [t for t in restarts if now - t < 7 * 86400]
+    kind, detail, since = STATE["kind"], STATE["detail"], STATE["since"]
+    ev = health_eval(now, kind, since, last_result, PROGRESS[0], restarts, CFG)
+    iso = lambda t: datetime.fromtimestamp(t).isoformat(timespec="seconds") if t else None  # noqa: E731
+    out = {"ts": iso(now), "pid": os.getpid(), "status": ev["status"], "state": kind, "detail": detail, "since": iso(since),
+           "last_result": iso(last_result), "last_main_log": iso(PROGRESS[0]), "stalled_h": ev["stalled_h"],
+           "quiet_h": ev["quiet_h"], "free_gb": L.disk_free_gb(), "restarts": restarts}
+    episode = (kind, detail, since, ev["status"])
+    if ev["action"] == "restart":
+        out["restarts"] = restarts + [now]
+        write_json(HEALTH, out, indent=1)
+        log(f"STALL: no new result for {ev['stalled_h']} h and no progress for {ev['quiet_h']} h while working on {detail}; "
+            f"restarting the bench (restart {len(out['restarts'])} in 24 h, limit {CFG.get('stall_restarts_per_day')})")
+        try:
+            L.unload_all()
+        except Exception:
+            pass
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+    write_json(HEALTH, out, indent=1)
+    if ev["action"] and _HEALTH_ALERTED[0] != episode:
+        _HEALTH_ALERTED[0] = episode
+        if ev["status"] == "stuck":
+            log(f"STALL: still no new result after {ev['stalled_h']} h on {detail}; restart limit reached, needs a look")
+        else:
+            log(f"STALL: no new result for {ev['stalled_h']} h while working on {detail} "
+                f"(last main-loop log {ev['quiet_h']} h ago)")
+    return out
+
+
+def health_loop():
+    while True:
+        try:
+            health_tick()
+        except Exception as e:  # noqa  the watchdog must never take the bench down
+            if _HEALTH_ALERTED[0] != "error":
+                _HEALTH_ALERTED[0] = "error"
+                log(f"health check error: {e}")
+        time.sleep(CFG.get("health_tick_s") or 300)
 
 
 def _retryable(r):
@@ -321,6 +428,11 @@ def check_pause():
 
 
 def wait_slot(first=False):
+    with waiting("a free slot"):
+        _wait_slot(first)
+
+
+def _wait_slot(first=False):
     if ARGS.now:
         last_note = 0
         while in_blackout() or (CFG.get("heavy_use_pause") and HEAVY["on"]):
@@ -354,6 +466,11 @@ def active_downloads():
 
 
 def wait_downloads():
+    with waiting("downloads"):
+        return _wait_downloads()
+
+
+def _wait_downloads():
     t0 = time.time()
     while True:
         act = active_downloads()
@@ -1182,6 +1299,15 @@ _PAUSE_UNLOADED = [False]
 
 def wait_for_disk():
     """Don't start tests while the disk is nearly full (swap needs room)."""
+    d = L.disk_free_gb()
+    if d is None or d >= LOW_DISK_GB:
+        _PAUSE_UNLOADED[0] = False
+        return
+    with waiting("disk space"):
+        _wait_for_disk()
+
+
+def _wait_for_disk():
     while True:
         d = L.disk_free_gb()
         if d is None or d >= LOW_DISK_GB:
@@ -2432,6 +2558,49 @@ def build_report():
         log(f"PICK CHECK {sev.upper()}: {pick} ({model}) {check}: {detail}")
     if cur != seen:
         write_json(QA_SEEN, sorted(cur), indent=1)
+    if not (ARGS and ARGS.smoke):
+        try:
+            note_pick_changes(json.load(open(os.path.join(DATA, "qa.json"))).get("picks"))
+        except Exception as e:  # noqa  an alert must never stop the bench
+            log(f"pick change check error: {e}")
+
+
+PICKS_LAST = os.path.join(DATA, "picks_last.json")
+PICK_CHANGES = os.path.join(DATA, "pick_changes.jsonl")
+
+
+def pick_diff(old, new):
+    """Pure: old, new = [{"label", "key", "sure"}]. Returns [{"label", "old", "new", "sure"}] for each label whose model
+    changed, appeared or disappeared. An empty or missing new list is no change (a failed or partial build, not a verdict)."""
+    if not new:
+        return []
+    o = {p["label"]: p["key"] for p in old or []}
+    n = {p["label"]: p for p in new}
+    out = [{"label": lab, "old": o.get(lab), "new": p["key"], "sure": p.get("sure", "")} for lab, p in n.items() if o.get(lab) != p["key"]]
+    out += [{"label": lab, "old": k, "new": None, "sure": ""} for lab, k in o.items() if lab not in n]
+    return sorted(out, key=lambda x: x["label"])
+
+
+def note_pick_changes(new):
+    """After a build: one PICK CHANGE log line and one row in data/pick_changes.jsonl per pick that moved, so the people
+    and threads watching the bench hear about it without reading the README. The first build only saves the baseline."""
+    if new is None:
+        return []
+    try:
+        old = json.load(open(PICKS_LAST))
+    except Exception:
+        old = None
+    ch = pick_diff(old, new) if old is not None else []
+    ts = datetime.now().isoformat(timespec="seconds")
+    if ch:
+        with open(PICK_CHANGES, "a", encoding="utf-8") as f:
+            for c in ch:
+                f.write(json.dumps({"ts": ts, **c}, ensure_ascii=False) + "\n")
+        for c in ch:
+            log(f"PICK CHANGE: {c['label']}: {c['old'] or 'none'} -> {c['new'] or 'none'}" + (f" ({c['sure']})" if c["sure"] else ""))
+    if new and (old is None or ch):
+        write_json(PICKS_LAST, new, indent=1)
+    return ch
 
 
 CODE_FILES = ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")
@@ -2583,6 +2752,7 @@ def main():
     if not ARGS.smoke and not ARGS.report:
         threading.Thread(target=_queue_loop, daemon=True).start()
         threading.Thread(target=disk_diag, daemon=True).start()
+        threading.Thread(target=health_loop, daemon=True).start()
         if ARGS.now and CFG.get("heavy_use_pause"):
             threading.Thread(target=heavy_loop, daemon=True).start()
     log(f"start args={vars(ARGS)}")
@@ -2604,6 +2774,7 @@ def main():
         log(f"lms ls failed: {e}")
     while True:
         st = L.ensure_server(log)
+        set_state("waiting", "LM Studio server")
         if st == "ok":
             break
         if st == "auth":
@@ -2700,6 +2871,7 @@ def main():
                     break
             if todo and phase >= 1 and not JUDGED[0] and not ARGS.no_judge and not ARGS.smoke:
                 # score the new writing answers before the long agent phases
+                set_state("working", "judges")
                 run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 25)); run_summary_readers(models); JUDGED[0] = True
                 build_report()
             if phase == 0:
@@ -2742,9 +2914,11 @@ def main():
                 ensure_mlx_engine(False)
                 if not ARGS.no_judge and not ARGS.smoke:
                     wait_slot(first); first = False
+                    set_state("working", "judges")
                     run_judges(models)
                     run_summary_readers(models)
                 build_report()
+                set_state("idle", "all done")
                 if active_downloads():
                     log("all current models done; downloads still running, waiting 15 min")
                     time.sleep(900); continue
@@ -2763,7 +2937,9 @@ def main():
             maybe_restart()
             if judge_panel() and not ARGS.no_judge and not ARGS.smoke:
                 # re-grade a slice of the older writing answers with the fixed panel between models
+                set_state("working", "judges")
                 run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 25))
+            set_state("working", todo[0]["key"])
             run_model(todo[0], phase, phases)
             if todo[0].get("engine") == "omlx":
                 L.unload_all()
@@ -2772,6 +2948,7 @@ def main():
             build_report()
         except Paused as p:
             log(f"paused: {p}. Unloading and waiting.")
+            set_state("paused", str(p))
             L.unload_all()
             build_report()
             wait_slot()
