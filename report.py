@@ -658,11 +658,12 @@ def inuse_figure(by_ver, grows=False):
       fills, so for MLX the figure is the larger of the median and the median at the longest prompt (memory means 64k).
     Returns (GB, runs used, version, longest prompt, runs from older builds left out, step runs left out), or None."""
     vers = sorted(by_ver, reverse=True)
-    v = next((x for x in vers if len(by_ver[x]) >= INUSE_MIN_RUNS), None)
+    # at least INUSE_MIN_RUNS runs kept after the step, not before it (round 13: kat-coder's figure rested on 1 of 12 runs)
+    v = next((x for x in vers if len(step_split(by_ver[x], grows)[0]) >= INUSE_MIN_RUNS), None)
     runs = by_ver[v] if v is not None else [r for x in vers for r in by_ver[x]]
-    if len(runs) < INUSE_MIN_RUNS:
-        return None
     kept, dropped = step_split(runs, grows)
+    if len(kept) < INUSE_MIN_RUNS:
+        return None
     depth = max((r[0] for r in kept), key=INUSE_DEPTHS.index)
     gb = med([r[1] for r in kept])
     if grows:
