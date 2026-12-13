@@ -1906,8 +1906,91 @@ def process_download_queue():
         return
     try:
         _process_download_queue()
+        process_fetch_queue()
     finally:
         _QUEUE_LOCK.release()
+
+
+FETCH_HOSTS = ("https://huggingface.co/",)
+_FETCH_PROCS = {}  # pid -> Popen started by this process (polled, so a finished curl isn't taken for a running one)
+
+
+def process_fetch_queue():
+    """data/fetch_queue.json: [{"url": "https://huggingface.co/<repo>/resolve/main/<file>", "dest": "<path under
+    ~/.lmstudio/models>", "size": bytes, "min_free_gb": optional}]. For files LM Studio's downloader skips, such as the
+    second part of a split GGUF that lives in a subfolder (ISTA-DASLab GSQ-RCO n-gram tables). One file at a time with the
+    system curl (resumable, keeps running across bench restarts); it goes to <dest>.part and is renamed once the size
+    matches. Only Hugging Face URLs and .gguf files inside the models folder. Status in data/fetch_done.json."""
+    qp, dp = os.path.join(DATA, "fetch_queue.json"), os.path.join(DATA, "fetch_done.json")
+    if not os.path.exists(qp):
+        return
+    try:
+        queue = json.load(open(qp))
+        done = json.load(open(dp)) if os.path.exists(dp) else []
+    except Exception as e:  # noqa
+        log(f"fetch queue unreadable: {e}")
+        return
+    n0 = len(done)
+    try:
+        _fetch_pass(queue, done)
+    finally:
+        if len(done) != n0:
+            json.dump(done, open(dp, "w"), indent=1, ensure_ascii=False)
+
+
+def _fetch_pass(queue, done):
+    root = os.path.realpath(os.path.expanduser("~/.lmstudio/models"))
+    finished = {d.get("dest") for d in done if d.get("ok") or d.get("error")}
+    for q in queue if isinstance(queue, list) else []:
+        url, rel, size = q.get("url") or "", q.get("dest") or "", q.get("size") or 0
+        if rel in finished:
+            continue
+        dest = os.path.realpath(os.path.join(root, rel))
+        if not url.startswith(FETCH_HOSTS) or not dest.startswith(root + os.sep) or not dest.endswith(".gguf") or not size:
+            log(f"fetch skipped (needs a Hugging Face URL, a .gguf path inside the models folder and a size): {rel}")
+            done.append(dict(q, ok=False, error="rejected", ts=datetime.now().isoformat(timespec="seconds")))
+            finished.add(rel)
+            continue
+        part, pidf = dest + ".part", dest + ".fetchpid"
+        have = os.path.getsize(dest) if os.path.exists(dest) else 0
+        if have == size:
+            log(f"fetch complete: {rel} ({size / 1e9:.2f} GB)")
+            done.append(dict(q, ok=True, ts=datetime.now().isoformat(timespec="seconds")))
+            finished.add(rel)
+            if os.path.exists(pidf):
+                open(pidf, "w").close()  # no pid: nothing running
+            continue
+        got = os.path.getsize(part) if os.path.exists(part) else 0
+        if got == size:
+            os.replace(part, dest)
+            continue  # logged as complete on the next pass
+        try:
+            pid = int(open(pidf).read().strip())
+            if pid in _FETCH_PROCS:
+                if _FETCH_PROCS[pid].poll() is None:
+                    return  # still running; one file at a time
+                _FETCH_PROCS.pop(pid)
+            else:
+                os.kill(pid, 0)  # started before a restart: not our child, so it can't be a zombie of ours
+                return
+        except Exception:
+            pass
+        free = L.disk_free_gb()
+        floor = q.get("min_free_gb", CFG.get("download_min_free_gb", 30))
+        need = (size - got) / 1e9
+        if active_downloads() or (free is not None and free - need < floor):
+            k = ("fetch", rel)
+            if time.time() - _DISK_WAIT_LOGGED.get(k, 0) > 3600:
+                _DISK_WAIT_LOGGED[k] = time.time()
+                log(f"fetch waiting (downloads running or disk): {rel} needs {need:.1f} GB, {free} GB free (keeps {floor} GB spare)")
+            return
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        pr = subprocess.Popen(["curl", "-sfL", "-C", "-", "--retry", "5", "-o", part, url],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        _FETCH_PROCS[pr.pid] = pr
+        open(pidf, "w").write(str(pr.pid))
+        log(f"fetch started: {rel} ({need:.1f} GB to go)")
+        return
 
 
 def _process_download_queue():
