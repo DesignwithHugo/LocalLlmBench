@@ -388,6 +388,14 @@ def aggregate(rows):
                       "mem_measured_gb": pos(l0.get("mem_model_gb")),
                       "mem_gpu_gb": pos(l0.get("gpu_model_gb")),
                       "estimate": l0.get("estimate")})
+            # GPU memory in use while the model works (peak during a speed run minus the GPU baseline before the load), at the
+            # standard context: about 1 GB above the after-load reading (Dec 13 board review: 16.2 vs 15.0 GB). A run where
+            # something else held the GPU (more than 4 GB over the after-load reading) is left out.
+            gb, gm = l0.get("gpu_base_gb"), pos(l0.get("gpu_model_gb"))
+            if gb is not None and gm:
+                xs = [v["gpu_peak_gb"] - gb for t in ("short", "d8k", "d32k", "d60k") for v in recs(t)
+                      if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx"))]
+                a["gpu_inuse"] = [round(x, 2) for x in xs if 0 < x <= gm + 4]
             env0 = l0.get("env") or {}
             a["engine"] = engine_str(env0.get("engines"), fmt, key, live=bool(env0.get("engines_live")))
             if ran_on_omlx(a) and a["name"].endswith(")"):
@@ -603,10 +611,14 @@ def fix_memory(M):
     load of the file at that context is used, not one load's reading (Dec 13 board review)."""
     rows = [a for a in M.values() if not a.get("embedding") and not a.get("cloud") and a.get("ctx_std")]
     usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
-    same, off, sysl = {}, {}, {}
+    same, off, sysl, inuse = {}, {}, {}, {}
+    # one file loaded by LM Studio and by oMLX uses memory differently: keep their measurements apart (Dec 13 board review)
+    mk = lambda a: (file_key(a["key"]), "@omlx" in str(a["key"]).lower(), a["ctx_std"])  # noqa: E731
     for a in rows:
         if usable(a) and (a.get("mem_measured_gb") or 0) > 0:
-            sysl.setdefault((file_key(a["key"]), a["ctx_std"]), []).append(a["mem_measured_gb"])
+            sysl.setdefault(mk(a), []).append(a["mem_measured_gb"])
+        if usable(a) and a.get("gpu_inuse"):
+            inuse.setdefault(mk(a), []).extend(a["gpu_inuse"])
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -633,10 +645,16 @@ def fix_memory(M):
             if not cands or gpu > max(cands):
                 src = "measured on the GPU"
             cands.append(gpu)
-            sysm = med(sysl.get((file_key(a["key"]), a["ctx_std"])) or [a.get("mem_measured_gb") or 0]) or 0
+            sysm = med(sysl.get(mk(a)) or [a.get("mem_measured_gb") or 0]) or 0
             if not own and not same.get((file_key(a["key"]), a["ctx_std"])) and sysm > max(cands):
                 cands.append(sysm)  # no estimate at all: keep the higher of the two measurements
                 src = "measured (system memory, median of loads)"
+        # what the model holds while it works, over every speed run of the file at this context (a file-level measurement,
+        # so it applies even to a row whose own after-load GPU reading failed)
+        use = inuse.get(mk(a)) or []
+        if usable(a) and len(use) >= INUSE_MIN_RUNS and med(use) > max(cands or [0]):
+            cands.append(med(use))
+            src = "measured in use (GPU, median of runs)"
         if cands:
             a["mem_gb"], a["mem_src"] = round(max(cands), 1), src
         elif a.get("mem_gb"):
@@ -1564,9 +1582,11 @@ UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 TIER_SMALL, TIER_BIG, TIER_SPLIT = 0.65, 0.70, 24  # share of the RAM a model may use: small Macs keep more for macOS and apps
-MEM_SRC_WORDS = {"measured (system memory, median of loads)": "measured system memory, median of loads", "estimate": "LM Studio's estimate", "measured": "measured",
+MEM_SRC_WORDS = {"measured in use (GPU, median of runs)": "GPU memory in use while it runs, median of runs",
+                 "measured (system memory, median of loads)": "measured system memory, median of loads", "estimate": "LM Studio's estimate", "measured": "measured",
                  "measured on the GPU": "measured on the GPU", "estimate from the GGUF build": "estimated from the GGUF build",
                  "estimate (not context-aware)": "estimate, not context-aware"}
+INUSE_MIN_RUNS = 6  # speed runs needed before the in-use GPU footprint counts
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
@@ -2077,7 +2097,8 @@ def guide_sections(ok, pickable, agents, env, K):
                + (", including some of the picks above." if few else ".") if many and fx != K else f"Every row got {K} runs per real case."),
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
-            "- Memory is what loading at 64k takes, not a peak: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
+            "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
+            f"the GPU memory in use while it runs (median over the file's speed runs, when there are at least {INUSE_MIN_RUNS}), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
             "names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other "
