@@ -10,10 +10,10 @@ A practical guide first, made for one Mac and kept as a record of what's worth u
 - **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s, from the use-case table)
 - **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries), from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
 - **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
-- **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs)
+- **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs; real cases 97, 2 serious slips in 100 runs)
 - **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±0, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
-- **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task)
-- **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases)
+- **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±4.2), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
+- **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases; tie with lfm2.5-24b-a2b Q4_0 (GGUF) (1.8 tok/s apart, speed noise ±2.2))
 
 ## Best model per use case
 
@@ -1102,5 +1102,5 @@ Get the harness from `LocalLlmBench-harness.zip` or, if this folder came without
 
 - `results.csv`: one row per model.
 - `agent_tasks.csv`: one row per model and agent task; the `tier` column says `main`, `real_cases` or `hard`.
-- `results.jsonl`: every individual run, including answers and full agent traces.
+- `results.jsonl`: every individual run, including answers and full agent traces. An agent run graded by an older grader version keeps its stored score and note and carries the current grader's result beside them (`regraded_v`, `regraded_score`, `regraded_solved`, `regraded_note`), which is what the tables use.
 - `LocalLlmBench-harness.zip`: the harness (left out of the GitHub copy, where the code is in the repository root).
