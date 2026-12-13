@@ -347,6 +347,7 @@ def aggregate(rows):
                 h = boot_hw(g)
                 if h is not None:
                     per_cat_hw.append(h)
+                    a.setdefault("cat_hw", {})[cname] = h  # one category's own run-to-run noise (points), e.g. writing
             a["quality_hw"] = (sum(h * h for h in per_cat_hw) ** 0.5) / len(text_cats) if per_cat_hw else None
         a["quality_reps"] = max((len(v) for v in q_runs.values()), default=0)
         a["vision"] = a["cats"].get("vision") * 100 if a["cats"].get("vision") is not None else None
@@ -1434,7 +1435,10 @@ def use_case_sections(pickable, agents, ok):
         if w is None:
             return None, None
         xs = [w * 100] + ([m["summ_es"]] if m.get("summ_es") is not None else [])
-        return sum(xs) / len(xs), m.get("quality_hw")
+        # the writing tasks' own noise, not the whole quality score's (26 tasks, mostly deterministic, so its band is tiny);
+        # Spanish summaries ran once, so they are assumed as noisy as the writing
+        wh = (m.get("cat_hw") or {}).get("writing")
+        return sum(xs) / len(xs), (None if wh is None else wh if len(xs) == 1 else (2 * wh * wh) ** 0.5 / 2)
     def safe(m):
         v = (m.get("field_score") or 0) - 150 * slip_rate(m)
         return v, m.get("field_score_hw")
@@ -1454,7 +1458,8 @@ def use_case_sections(pickable, agents, ok):
         ("agents", "Unattended agents (fewest serious slips)", fdone, safe,
          lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"),
         ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
-         lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents), "
+         lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents; key facts covered "
+                   f"{f(m.get('smax_coverage'), 0)}, faithfulness {f(m.get('smax_faith'), 0)}), "
                    f"{m.get('smax_slips', 0)} serious slip{'' if m.get('smax_slips', 0) == 1 else 's'} in {m.get('smax_n')} runs"),
     ]
     rows, blocks = [], []
@@ -1468,19 +1473,24 @@ def use_case_sections(pickable, agents, ok):
         sure = "only candidate"
         if len(sc) > 1:
             v2, h2, m2 = sc[1]
-            if h1 is None or h2 is None:  # a row without repeats is not exact: give it the other row's noise
-                h1, h2 = (h1 if h1 is not None else h2), (h2 if h2 is not None else h1)
+            if h1 is None or h2 is None:  # a row without repeats is not exact: the other row's noise, scaled up for fewer runs (as noise())
+                rk = {"spanish": "quality_reps"}.get(use)
+                up = lambda mu, mk: ((mk.get(rk) or 1) / max(1, mu.get(rk) or 1)) ** 0.5 if rk else 1
+                h1, h2 = (h1 if h1 is not None else h2 * up(m1, m2) if h2 is not None else None), (h2 if h2 is not None else h1 * up(m2, m1) if h1 is not None else None)
             band = (h1 ** 2 + h2 ** 2) ** 0.5 if h1 is not None else None
             gap = v1 - v2
             same = sum(1 for v, _, _ in sc[1:] if v1 - v < 0.05)
+            # the agents and long-document scores subtract a slip penalty: say so, and show the runner-up's own figures
+            pen = {"agents": f" after the slip penalty; runner-up: {why(m2)}",
+                   "longdocs": f" after the slip penalty; runner-up: {why(m2)}"}.get(use, "")
             if gap < 0.05:
                 sure = f"tie with {m2['name']}" + (f" and {same - 1} more" if same > 1 else "") + " (same score; the faster one is listed)"
             elif band is None:
                 sure = f"leads {m2['name']} by {gap:.1f} (noise not measured yet)"
             elif gap > band:
-                sure = f"clear: {gap:.1f} ahead of {m2['name']} (noise ±{band:.1f})"
+                sure = f"clear: {gap:.1f} ahead of {m2['name']}{pen} (noise ±{band:.1f})"
             else:
-                sure = f"tie with {m2['name']} ({gap:.1f} apart, noise ±{band:.1f})"
+                sure = f"tie with {m2['name']} ({gap:.1f} apart{pen}, noise ±{band:.1f})"
         UC_WIN[use] = (m1, why(m1))
         load, chat, app, src = use_case_settings(m1, use, ok_by_key)
         rows.append([label, nm(m1), why(m1), sure, ", ".join(app)])
