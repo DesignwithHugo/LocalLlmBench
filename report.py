@@ -659,6 +659,25 @@ def regraded_line(line):
     return json.dumps(r, ensure_ascii=False) + "\n"
 
 
+def regrade_note(ms, what):
+    """One sentence for the README: which of these picks a re-grade with the current graders changed (Dec 13 board audit F13:
+    two unattended picks lead only under the current reading-list grader; the stored grades would rank them lower)."""
+    seen, parts = set(), []
+    for m in ms:
+        if not m or m["key"] in seen or not m.get("regrade_diff"):
+            continue
+        seen.add(m["key"])
+        d = m["regrade_diff"]
+        ds = sum(d.values())
+        parts.append(f"{m['name']} ({len(d)} run{'' if len(d) == 1 else 's'}"
+                     + (f", {abs(ds)} {'fewer' if ds < 0 else 'more'} serious slip{'' if abs(ds) == 1 else 's'}" if ds else "") + ")")
+    if not parts:
+        return ""
+    return (f"{what} use the current graders: runs stored with an older grader version are re-graded before they are scored, and that "
+            f"changed the grade of some runs for {'; '.join(parts)}. `results.jsonl` keeps each stored grade and carries the current one "
+            "beside it (the `regraded_` fields).")
+
+
 def collect_trials(a, tests, prefix):
     """task id -> list of run records for one suite ('ag:' main, 'fx:' real cases). Re-grades old traces when a grader changed."""
     ag = {}
@@ -673,7 +692,11 @@ def collect_trials(a, tests, prefix):
             try:
                 if ck not in _REGRADED:  # replaying is cheap, except the code tasks, so remember results between builds
                     _REGRADED[ck] = A.regrade(ti, v)
+                s0, n0 = v.setdefault("_stored", (v.get("score"), v.get("note")))
                 v["score"], v["note"] = _REGRADED[ck]
+                sl0, sl1 = A.slipped(ti["id"], n0), A.slipped(ti["id"], v["note"])
+                if abs((s0 or 0) - (v["score"] or 0)) > 1e-9 or sl0 != sl1:  # the README says which picks a regrade moved (board audit F13)
+                    a.setdefault("regrade_diff", {})[(t, rep)] = (sl1 - sl0)
                 v["solved"] = v["score"] >= A.PASS
                 # the published results.jsonl keeps the stored grade and adds this one beside it (Dec 13 board audit F11)
                 ROW_REGRADE[(v.get("model"), t, rep, v.get("ts"))] = {"regraded_v": A.version(ti), "regraded_score": v["score"],
@@ -1819,7 +1842,7 @@ def guide_sections(ok, pickable, agents, env, K):
     def safe(m):  # for unattended work: real cases minus the slip rate (smoothed, so 0 in 30 runs is not read as safer than 1 in 100)
         return (m.get("field_score") or 0) - 150 * slip_rate(m)
     # 1. memory tiers
-    tiers, tier_ev = [], {}
+    tiers, tier_ev, tier_ms = [], {}, []
     for ram in (16, 24, 32, 48, 64):
         budget = ram * (0.65 if ram <= 24 else 0.7)
         fits = [m for m in fdone if need_gb(m) <= budget]
@@ -1831,11 +1854,15 @@ def guide_sections(ok, pickable, agents, env, K):
         fast = (best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 85)
                 or best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 75))
         cell = lambda m, extra: f"{nm(m)} ({extra})" if m else "-"
+        tier_ms += [ev, sf, fast]
         tiers.append([f"{ram} GB", f"{budget:.0f}",
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s"),
                       cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs"),
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases")])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (fewest slips)", "Fastest that is still careful"], tiers, rank=False)
+    tier_note = regrade_note(tier_ms, "These picks")
+    if tier_note:
+        t_tiers += "\n\n" + tier_note
     # 2. which column to read
     fr = [m for m in pickable if (m.get("field_n") or 0) >= len(A.FIELD_TASKS)]
     sat = sum(1 for m in fr if (m.get("agent_score") or 0) >= 95)
@@ -2704,6 +2731,10 @@ views:
         readme += ["## What to run", "", "A practical guide first, made for one Mac and kept as a record of what's worth using on it. "
                    "The picks below come from the tables further down. Memory is at a 64k context. \"Real cases\" is the tier rebuilt from mistakes real assistants made, "
                    "and it separates models more than any other test.", ""] + quick + [""]
+        by_key = {m["key"]: m for m in ok}
+        qn = regrade_note([by_key.get(k) for k in PICKED] + [m for m, _ in UC_WIN.values()], "The picks above and in the use-case table")
+        if qn:
+            readme += [qn, ""]
     readme += [re.sub(r"\[\[[^|\]]+\|([^\]]+)\]\]", r"\1", x) for x in uc]
     if t_top:
         readme += ["## Top 12 by real cases", "", t_top, "", "Scores are out of 100. "

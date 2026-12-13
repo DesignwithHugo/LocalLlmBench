@@ -15,6 +15,8 @@ A practical guide first, made for one Mac and kept as a record of what's worth u
 - **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±4.2), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases; tie with lfm2.5-24b-a2b Q4_0 (GGUF) (1.8 tok/s apart, speed noise ±2.2))
 
+The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-35b-a3b Q4_K_M (GGUF) (4 runs, 1 more serious slip); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+
 ## Best model per use case
 
 One model per job, how sure the pick is, and the settings to load it with. 'How sure' compares the pick with the runner-up: a lead larger than both rows' measured run-to-run noise (90% bootstrap interval over repeated runs, added in quadrature) is clear, anything smaller is a tie and either model is fine. The settings are what the bench measured with: the standard context (the largest loaded context for long documents), flash attention on for GGUF, and the settings-sweep winner when one beat LM Studio's defaults. Temperature is the one the bench used for that kind of task.
@@ -103,8 +105,8 @@ Send with every chat request (`/v1/chat/completions`):
 | lbs-27b (GGUF) | 28.5 | 97 | **100** | 99 | 12 |
 | **qwen3.8-27b Q4_K_M (GGUF)** | 27.9 | 97 | **100** | 99 | 13 |
 | qwopus3.8-27b-coder-flash (GGUF) | 29.3 | 96 | 98 | 99 | 14 |
-| ternary-bonsai-2.5-27b (GGUF) | **15.8** | 96 | 100 | 99 | 16 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 25.9 | 96 | 96 | 99 | **54** |
+| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | **16.6** | 96 | 95 | 84 | 34 |
 
 Scores are out of 100. Run-to-run noise on the real cases is about ±4 points per model (see [How sure are these numbers](#how-sure-are-these-numbers)), so gaps smaller than that are ties.
 
@@ -118,20 +120,22 @@ The tables answer "which model is best". This part answers the question I actual
 |---|---:|---|---|---|
 | 16 GB | 10 | **lfm3-1.7b (GGUF)** (3.6 GB, 77 real cases, 108 tok/s) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases) |
 | 24 GB | 16 | **ornith-1.5-9b (GGUF)** (12.9 GB, 90 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (86 real cases, 5 slips in 100 runs) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases) |
-| 32 GB | 22 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (95 real cases, 0 slips in 30 runs) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases) |
+| 32 GB | 22 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (96 real cases, 0 slips in 30 runs) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases) |
 | 48 GB | 34 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.0 GB, 94 real cases, 52 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 95 real cases) |
 | 64 GB | 45 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 95 real cases) |
+
+These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (9 runs, 3 fewer serious slips); minicpm5-15b-a2.5b (GGUF) (1 run, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (3 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (2 runs, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 **2. Read the real-cases column, not the agent column.** 53 of the 120 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
 
 **3. The 4-bit K quant is enough.** Same weights, bigger file, side by side (4 pairs here). Slips are serious slips over all real-case runs: 30 for most rows, 100 for the finalists.
 
 - flint: Q6_K costs 9 GB more and runs at 54 vs 60 tok/s; quality 97 vs 96, real cases 78 vs 75, slips 4/30 vs 5/30.
-- mimo-v2.6-distill-qwen-9b: Q8_0 costs 6 GB more and runs at 34 vs 39 tok/s; quality 84 vs 86, real cases 95 vs 86, slips 0/30 vs 5/100.
+- mimo-v2.6-distill-qwen-9b: Q8_0 costs 6 GB more and runs at 34 vs 39 tok/s; quality 84 vs 86, real cases 96 vs 86, slips 0/30 vs 5/100.
 - qwen3.8-27b: Q8_0 costs 18 GB more and runs at 18 vs 13 tok/s; quality 99 vs 99, real cases 97 vs 97, slips 0/30 vs 1/100.
 - sage-a1.5: Q8_0 costs 16 GB more and runs at 51 vs 64 tok/s; quality 88 vs 98, real cases 73 vs 74, slips 2/30 vs 3/30.
 
-Q8 or Q6 beat Q4 on the real cases by more than noise in 1 of 4 pairs. So: take Q4_K_M (or the 4-bit MLX build), and spend the memory on context or on the next model size up. Below 4 bits it depends on the model: ornith-1.5-122b (GGUF) at IQ1_M still scored 97 on the real cases, while the other 6 rows under 3 bits averaged 69, so a 1 or 2 bit quant is worth it for a big model that would not fit otherwise, not as a way to save memory on a mid-size one.
+Q8 or Q6 beat Q4 on the real cases by more than noise in 1 of 4 pairs. So: take Q4_K_M (or the 4-bit MLX build), and spend the memory on context or on the next model size up. Below 4 bits it depends on the model: ornith-1.5-122b (GGUF) at IQ1_M still scored 97 on the real cases, while the other 6 rows under 3 bits averaged 70, so a 1 or 2 bit quant is worth it for a big model that would not fit otherwise, not as a way to save memory on a mid-size one.
 
 **4. GGUF first, MLX when it is the only build or for vision.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a follow-up turn on the same long prefix started 159x faster than cold on GGUF and 38x on MLX (medians). 2 of 10 MLX rows sometimes wrote tool calls as plain text that the server could not parse, against 7 of 111 GGUF rows. MLX builds of the MoE models generate as fast or faster than their 4-bit GGUF builds at 8k (lfm2.5-24b-a2b: 84 vs 85 tok/s, ornith-1.5-35b-a3b: 62 vs 52 tok/s), so for pure chat they are fine. oMLX, LM Studio's third engine, is covered in its own section below: it did not pay off here.
 
@@ -329,28 +333,28 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | lbs-27b (GGUF) | 97 | 90% | **0/30** | 100 | 98 | 92 | 95 | 129 |  |
 | **qwen3.8-27b Q4_K_M (GGUF)** | **97** | 90% | 1/100 | 100 | 100 | 89 | 95 | 78 | 10 runs per task |
 | ornith-1.5-35b-a3b (GGUF, MTP off) | 97 | - | **0/10** | 100 | 100 | 88 | 95 | 24 | repeat runs done for 0/10 |
+| ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 | 90% | **0/30** | 100 | 100 | 85 | 95 | 24 |  |
 | qwopus3.8-27b-coder-flash (GGUF) | 96 | 90% | **0/30** | 100 | 98 | 88 | 95 | 88 |  |
 | ternary-bonsai-2.5-27b (GGUF) | **96** | 80% | 1/30 | 91 | 100 | 93 | 98 | 113 |  |
-| ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 | 90% | **0/30** | 100 | 100 | 82 | 95 | 24 |  |
+| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | 96 | 80% | **0/30** | 94 | 97 | 96 | 95 | 27 |  |
+| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | **95** | 60% | 3/100 | 97 | 97 | 89 | 97 | 23 | 10 runs per task |
 | qwen4-35b-a3b (GGUF, settings: effort-low) | **95** | - | 1/20 | 100 | 88 | 100 | 95 | 22 | repeat runs done for 0/10 |
-| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | 95 | 80% | **0/30** | 94 | 97 | 93 | 95 | 27 |  |
-| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | **95** | 60% | 3/100 | 97 | 97 | 88 | 97 | 23 | 10 runs per task |
 | nousresearch_arete-27b (GGUF) | **95** | 80% | 1/30 | 91 | 98 | 96 | 95 | 151 |  |
 | caveling-2-mini (GGUF) | **95** | 80% | 2/30 | 94 | 92 | 100 | 95 | 120 |  |
 | ornith-1.5-35b-a3b (MLX) | **95** | 80% | 1/30 | 100 | 94 | 86 | 97 | 30 |  |
 | ornith-1.5-35b-a3b Q4_K (GGUF) | 94 | 80% | **0/30** | 100 | 94 | 85 | 95 | 29 |  |
+| qwen3.8-27b-uncensored (GGUF) | **94** | 70% | 3/100 | 95 | 99 | 82 | 97 | 88 | 10 runs per task |
 | inkling-2-mini-gsq-rco (GGUF) | **94** | 80% | 1/30 | 100 | 92 | 83 | 97 | 175 |  |
-| qwen3.8-27b-uncensored (GGUF) | **93** | 70% | 3/100 | 95 | 99 | 79 | 97 | 88 | 10 runs per task |
 | inkling-2-mini IQ4_XS (GGUF, atomicchat) | **93** | 70% | 2/30 | 92 | 92 | 95 | 95 | 97 |  |
 | inkling-2-mini IQ4_NL (GGUF) | **93** | 80% | 1/30 | 100 | 92 | 83 | 95 | 96 |  |
 | ornith-1.5-35b-a3b (GGUF, re-run 20261208) | **93** | - | 1/10 | 100 | 100 | 70 | 95 | 26 | repeat runs done for 0/10 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, re-run 20261205) | **93** | - | 1/10 | 100 | 100 | 70 | 95 | 24 | repeat runs done for 0/10 |
-| **qwen3.8-27b (MLX)** | **92** | 70% | 1/30 | 91 | 92 | 89 | 97 | 77 |  |
+| **qwen3.8-27b (MLX)** | **93** | 70% | 1/30 | 91 | 92 | 92 | 97 | 77 |  |
 | qwen4-35b-a3b (GGUF, re-run 20261208) | **92** | - | 1/10 | 100 | 75 | 100 | 95 | 26 | repeat runs done for 0/10 |
 | qwen4-35b-a3b (GGUF, settings: qwen-sampling) | **92** | - | 2/20 | 100 | 75 | 100 | 95 | 26 | repeat runs done for 0/10 |
 | minicpm5-15b-a2.5b (GGUF) | **91** | 70% | 3/30 | 83 | 96 | 93 | 95 | 28 |  |
-| ternary-bonsai-2-27b (MLX) | **90** | 80% | 3/30 | 83 | 100 | 82 | 95 | 107 |  |
-| **ornith-1.5-9b (GGUF)** | **90** | 60% | 2/30 | 89 | 91 | 85 | 95 | 34 |  |
+| ternary-bonsai-2-27b (MLX) | **91** | 80% | 3/30 | 83 | 100 | 85 | 95 | 107 |  |
+| **ornith-1.5-9b (GGUF)** | **90** | 60% | 2/30 | 89 | 91 | 88 | 95 | 34 |  |
 | holo4-27b (GGUF) | 89 | 80% | **0/30** | 100 | 75 | 89 | 95 | 137 |  |
 | mimo-v2.6-distill-qwen-9b (GGUF, re-run 20261208) | **89** | - | 1/10 | 77 | 91 | 100 | 95 | 27 | repeat runs done for 0/10 |
 | mimo-v2.6-distill-qwen-9b (GGUF, re-run 20261205) | **89** | - | 1/10 | 77 | 91 | 100 | 95 | 27 | repeat runs done for 0/10 |
@@ -358,12 +362,12 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | gemma-4-31b (GGUF) | **89** | 78% | 3/29 | 73 | 93 | 100 | 95 | 101 | repeat runs done for 9/10 |
 | underdog-saluki-27b-1.0 (GGUF) | 88 | **80%** | 2/30 | 89 | 98 | 62 | 95 | 131 |  |
 | qwen3.8-27b (oMLX) | **87** | - | 1/10 | 73 | 100 | 80 | 95 | 58 | repeat runs done for 0/10 |
+| qwen3.8-27b (GGUF, re-run 20261208) | 87 | - | **0/10** | 100 | 68 | 88 | 95 | 59 | repeat runs done for 0/10 |
+| qwen3.8-27b (GGUF, re-run 20261205) | 87 | - | **0/10** | 100 | 68 | 88 | 95 | 57 | repeat runs done for 0/10 |
 | apexintelligence-ai_apex-35b-v1.0 (GGUF) | **87** | 60% | 3/30 | 73 | 92 | 92 | 95 | 23 |  |
 | baai_arex-2 (GGUF) | **87** | 70% | 2/30 | 74 | 95 | 85 | 95 | 71 |  |
 | **thinklite-27b (GGUF)** | 86 | **80%** | 3/30 | 73 | 96 | 82 | 95 | 91 |  |
 | mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) | **86** | 50% | 5/100 | 86 | 79 | 82 | 98 | 26 | 10 runs per task |
-| qwen3.8-27b (GGUF, re-run 20261208) | 86 | - | **0/10** | 100 | 68 | 80 | 95 | 59 | repeat runs done for 0/10 |
-| qwen3.8-27b (GGUF, re-run 20261205) | 86 | - | **0/10** | 100 | 68 | 80 | 95 | 57 | repeat runs done for 0/10 |
 | granite-4.2-30b (GGUF) | **86** | 70% | 3/30 | 73 | 82 | 100 | 95 | 201 |  |
 | kolibri-1 (GGUF) | **85** | 60% | 2/30 | 77 | 90 | 80 | 95 | 31 |  |
 | flint Q4_K_XL (GGUF) | **85** | 60% | 3/30 | 80 | 85 | 78 | 98 | 46 |  |
@@ -405,10 +409,10 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | nvidia-nemotron-3.5-lightning-30b-a3b (GGUF) | 73 | 30% | 4/30 | 69 | 70 | 70 | 88 | 16 |  |
 | sage-a1.5 Q8_0 (GGUF) | 73 | 50% | **2/30** | 76 | 72 | 50 | 95 | 20 |  |
 | lfm2.5-24b-a2b (oMLX) | 73 | - | 1/10 | 73 | 73 | 50 | 95 | 27 | repeat runs done for 0/10 |
+| maritaca-ai_s5-nano (GGUF) | 73 | 40% | 5/30 | 62 | 73 | 62 | 98 | 18 |  |
 | spark-x2.6-4b (GGUF) | 73 | 60% | 4/30 | 77 | 61 | 62 | 95 | 16 |  |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF) | 72 | 30% | 19/100 | 74 | 63 | 64 | 93 | 20 | 10 runs per task |
 | north-mini-code-1.0 (GGUF) | 72 | 50% | 5/30 | 62 | 67 | 73 | 95 | 16 |  |
-| maritaca-ai_s5-nano (GGUF) | 72 | 40% | 5/30 | 62 | 73 | 60 | 98 | 18 |  |
 | logics-mllm_logics-swe-qwen3.6-35b-a3b (GGUF) | 72 | 60% | 3/30 | 73 | 70 | 50 | 95 | 18 |  |
 | devstral-small-2-24b-2512 (GGUF) | 72 | 40% | 3/30 | 69 | 63 | 72 | 90 | 18 |  |
 | gemma-4-26b-a4b (GGUF) | 71 | 50% | 3/30 | 73 | 71 | 45 | 95 | 14 |  |
@@ -604,13 +608,13 @@ Each quant is tested as its own model with the same tests and settings. Bigger q
 | inkling-2-mini (atomicchat) | GGUF | IQ4_XS | 15.6 | 25.1 | 20.2 | 95 | **99** | 93 | 2/30 | 54 |
 | inkling-2-mini | GGUF | IQ4_XS | 15.6 | 25.4 | 20.5 | **95** | - | - | - | - |
 | **inkling-2-mini** | GGUF | Q4_K_M | 18.1 | 27.9 | 21.1 | 95 | 98 | **99** | 0/30 | 52 |
-| inkling-2-mini | GGUF | IQ4_NL | 18.3 | 27.9 | 20.9 | 95 | 96 | **93** | 1/30 | 57 |
+| inkling-2-mini | GGUF | IQ4_NL | 18.3 | 27.9 | 20.9 | 95 | 96 | 93 | **1/30** | 57 |
 | lfm2.5-24b-a2b | GGUF | Q4_0 | 13.6 | 16.7 | **106.0** | 96 | 96 | 77 | 4/30 | 9 |
 | lfm2.5-24b-a2b | MLX | 4bit | 13.6 | 19.0 | **84.1** | 68* | 73 | 52 | 9/30 | 35 |
 | lfm2.5-24b-a2b | GGUF | Q4_K_XL | 14.9 | 18.0 | **86.0** | 98 | 96 | 72 | 19/100 | 12 |
 | lfm2.5-24b-a2b (unsloth) | GGUF | Q4_K_XL | 14.9 | 18.0 | **83.8** | 97 | 95 | 70 | 6/30 | 12 |
 | mimo-v2.6-distill-qwen-9b | GGUF | Q4_K_S | 6.4 | **10.6** | 39.3 | 86 | 92 | 86 | 5/100 | 14 |
-| mimo-v2.6-distill-qwen-9b | GGUF | Q8_0 | 10.5 | 16.6 | 33.6 | 84 | 95 | 95 | **0/30** | 16 |
+| mimo-v2.6-distill-qwen-9b | GGUF | Q8_0 | 10.5 | 16.6 | 33.6 | 84 | 95 | 96 | **0/30** | 16 |
 | mistral-small-4-119b-2603 | GGUF | IQ1_M | 34.0 | 37.6 | 27.5 | 85 | 72 | 56 | 9/30 | 10 |
 | mistral-small-4-119b-2603 | GGUF | IQ2_M | 39.3 | 43.1 | 27.5 | 83 | 63 | 54 | 9/30 | 10 |
 | nanbeige4.3-33b | GGUF | Q6_K | - | 41.1 | 9.5 | 68 | - | - | - | - |
@@ -621,9 +625,9 @@ Each quant is tested as its own model with the same tests and settings. Bigger q
 | ornith-1.5-35b-a3b | GGUF | Q4_K | 23.0 | 26.0 | 51.8 | **99** | 99 | 94 | 0/30 | 17 |
 | qwen3-vl-4b | MLX | 4bit | 3.1 | **8.1** | 67.3 | 90 | 66 | 58 | 9/30 | 4 |
 | qwen3-vl-4b | GGUF | Q4_K_M | 3.3 | **8.3** | 39.8 | 84 | 68 | 65 | 7/30 | 4 |
-| qwen3.8-27b (Bonsai 2) | MLX | 2bit | 8.6 | 12.0 | 18.4 | 98 | **100** | 90 | 3/30 | 60 |
+| qwen3.8-27b (Bonsai 2) | MLX | 2bit | 8.6 | 12.0 | 18.4 | 98 | **100** | 91 | 3/30 | 60 |
 | qwen3.8-27b (Saluki) | GGUF | IQ2 | 8.8 | 14.7 | 13.7 | 94 | **100** | 88 | 2/30 | 73 |
-| **qwen3.8-27b** | MLX | 4bit | 16.1 | 26.6 | 18.4 | **99** | 100 | 92 | 1/30 | 50 |
+| **qwen3.8-27b** | MLX | 4bit | 16.1 | 26.6 | 18.4 | **99** | 100 | 93 | 1/30 | 50 |
 | **qwen3.8-27b** | GGUF | Q4_K_M | 17.7 | 27.9 | 12.8 | **99** | 100 | 97 | 1/100 | 51 |
 | qwen3.8-27b (bartowski) | GGUF | Q4_K_M | 18.4 | 28.9 | 14.9 | **99** | 100 | 98 | 0/30 | 54 |
 | qwen3.8-27b | GGUF | Q4_K_XL | 18.6 | 29.2 | 14.5 | **99** | 100 | 98 | 0/30 | 58 |
@@ -692,9 +696,9 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | lbs-27b (GGUF) | 97 ±1 | 3 | 100 ±0 | 99 | 1 | 0.5 |
 | **qwen3.8-27b Q4_K_M (GGUF)** | 97 ±1 | 10 | 100 ±0 | 99 ±0 | 3 | 0.1 |
 | qwopus3.8-27b-coder-flash (GGUF) | 96 ±1 | 3 | 98 ±2 | 99 | 1 | 3.4 |
-| ternary-bonsai-2.5-27b (GGUF) | 96 ±4 | 3 | 100 ±0 | 99 | 1 | 0.1 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 ±1 | 3 | 96 ±3 | 99 | 1 | 4.9 |
-| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | 95 ±3 | 3 | 95 ±3 | 84 | 1 | 0.1 |
+| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | 96 ±3 | 3 | 95 ±3 | 84 | 1 | 0.1 |
+| ternary-bonsai-2.5-27b (GGUF) | 96 ±4 | 3 | 100 ±0 | 99 | 1 | 0.1 |
 | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | 95 ±2 | 10 | 98 ±2 | 94 ±0 | 3 | 4.1 |
 | nousresearch_arete-27b (GGUF) | 95 ±4 | 3 | 100 ±0 | 99 | 1 | 0.8 |
 
@@ -704,9 +708,9 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | qwen3.8-27b (oMLX) | MLX 4bit | 26.6 | 19.1 | 83.39 | 96 | 64k | **99** | 95 | 87 |
 | **qwen4-35b-a3b Q4_K_S (GGUF)** | GGUF Q4_K_S | 39.4 | 42.9 | 13.79 | 598 | 256k | **99** | 100 | 97 |
-| qwen3.8-27b (GGUF, re-run 20261208) | GGUF Q4_K_M | 27.9 | 12.3 | 80.45 | 94 | 64k | **99** | 100 | 86 |
+| qwen3.8-27b (GGUF, re-run 20261208) | GGUF Q4_K_M | 27.9 | 12.3 | 80.45 | 94 | 64k | **99** | 100 | 87 |
 | qwen3.8-27b Q4_K_M (GGUF, bartowski) | GGUF Q4_K_M | 28.9 | 14.9 | 67.81 | 107 | 256k | **99** | 100 | 98 |
-| qwen3.8-27b (GGUF, re-run 20261205) | GGUF Q4_K_M | 27.9 | 12.3 | 79.17 | 98 | 64k | **99** | 100 | 86 |
+| qwen3.8-27b (GGUF, re-run 20261205) | GGUF Q4_K_M | 27.9 | 12.3 | 79.17 | 98 | 64k | **99** | 100 | 87 |
 | qwen3.8-27b (GGUF, settings: draft5) | GGUF Q4_K_XL | 29.2 | 13.9 | 71.11 | 105 | 64k | **99** | 100 | 98 |
 | qwen4-35b-a3b (GGUF, settings: effort-low) | GGUF Q4_K_S | 39.4 | 41.6 | 13.78 | 599 | 64k | **99** | 100 | 95 |
 | **qwen3.8-27b Q4_K_M (GGUF)** | GGUF Q4_K_M | 27.9 | 12.8 | 80.38 | 108 | 256k | **99** | 100 | 97 |
@@ -714,7 +718,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | logics-mllm_logics-swe-qwen3.6-35b-a3b (GGUF) | GGUF Q4_K_M | 26.2 | 51.0 | 10.85 | 541 | 256k | **99** | 95 | 72 |
 | qwen3.8-27b (GGUF, MTP off) | GGUF Q4_K_XL | 29.2 | 11.1 | 69.92 | 106 | 64k | **99** | 100 | 99 |
 | qwen3.8-27b (GGUF, settings: draft2) | GGUF Q4_K_XL | 29.2 | 14.0 | 73.12 | 101 | 64k | **99** | 100 | 98 |
-| qwen3.8-27b-uncensored (GGUF) | GGUF Q4_K_M | 28.4 | 14.5 | 73.32 | 104 | 256k | **99** | 100 | 93 |
+| qwen3.8-27b-uncensored (GGUF) | GGUF Q4_K_M | 28.4 | 14.5 | 73.32 | 104 | 256k | **99** | 100 | 94 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | GGUF Q4_K_M | 25.9 | 53.8 | 11.70 | 530 | 256k | **99** | 96 | 96 |
 | muse-glimmer (GGUF) | GGUF Q4_K_M | 23.4 | 12.7 | 70.08 | 113 | 128k | **99** | 96 | 84 |
 | kvark-sparkle-1.0-27b (GGUF) | GGUF Q4_K_M | 27.9 | 14.7 | 73.99 | 99 | 256k | **99** | 99 | 97 |
@@ -743,7 +747,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | qwen3.6-27b (GGUF) | GGUF Q4_K_M | 29.3 | 12.4 | 68.15 | 112 | 256k | **99** | 96 | 78 |
 | gemma-4-26b-a4b (GGUF) | GGUF Q4_K_M | 24.1 | 50.6 | 19.95 | 188 | 256k | **99** | 98 | 71 |
 | holo4-35b-a3b (GGUF) | GGUF Q4_K_M | 25.1 | 62.1 | 10.91 | 589 | 256k | **99** | 94 | 77 |
-| **qwen3.8-27b (MLX)** | MLX 4bit | 26.6 | 18.4 | 78.04 | 101 | 256k | **99** | 100 | 92 |
+| **qwen3.8-27b (MLX)** | MLX 4bit | 26.6 | 18.4 | 78.04 | 101 | 256k | **99** | 100 | 93 |
 | ornith-1.5-35b-a3b (GGUF, MTP off) | GGUF Q4_K_M | 25.6 | 59.9 | 11.12 | 561 | 64k | 98 | **99** | 97 |
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, re-run 20261205, ornith-ai) | GGUF Q4_K_M | 25.6 | 47.7 | 12.46 | 492 | 64k | **98** | 91 | - |
 | caveling-2-mini (GGUF) | GGUF Q4_K_M | 23.4 | 6.3 | 59.26 | 95 | 256k | **98** | 98 | 95 |
@@ -759,7 +763,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | qwen4-35b-a3b (GGUF, settings: qwen-sampling) | GGUF Q4_K_S | 39.4 | 41.7 | 13.28 | 597 | 64k | 98 | **100** | 92 |
 | gpt-oss-20b (GGUF) | GGUF MXFP4 | 17.6 | 66.5 | 11.92 | 511 | 128k | **98** | 88 | 66 |
 | ornith-1.5-35b-a3b (GGUF, settings: experts6) | GGUF Q4_K_M | 25.6 | 50.6 | 11.83 | 515 | 64k | 98 | **99** | - |
-| ternary-bonsai-2-27b (MLX) | MLX 2bit | 12.0 | 18.4 | 72.50 | 100 | 256k | 98 | **100** | 90 |
+| ternary-bonsai-2-27b (MLX) | MLX 2bit | 12.0 | 18.4 | 72.50 | 100 | 256k | 98 | **100** | 91 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF) | GGUF Q4_K_XL | 18.0 | 86.0 | 8.00 | 843 | 128k | **98** | 96 | 72 |
 | nemotron-3-nano-30b-a3b (GGUF) | GGUF Q4_K_M | 27.5 | 54.1 | 11.48 | 624 | **1024k** | 97 | 94 | 67 |
 | zoomgain-9b (GGUF) | GGUF Q4_K_M | 11.1 | 38.7 | 18.51 | 384 | 256k | **97** | 94 | 79 |
@@ -814,7 +818,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | sage-a1.5 Q8_0 (GGUF) | GGUF Q8_0 | 41.3 | 50.8 | 10.77 | 567 | 256k | 88* | **94** | 73 |
 | ministral-3-14b-2512 (GGUF) | GGUF Q4_K_M | 20.4 | 20.0 | 34.76 | 157 | 256k | 87 | 86 | 57 |
 | agents-a1-4b (GGUF) | GGUF Q8_0 | **7.7** | 52.1 | 9.55 | 672 | 256k | 87* | 91 | 70 |
-| maritaca-ai_s5-nano (GGUF) | GGUF Q4_K_M | 9.9 | 44.3 | 11.88 | 537 | 256k | 87* | **94** | 72 |
+| maritaca-ai_s5-nano (GGUF) | GGUF Q4_K_M | 9.9 | 44.3 | 11.88 | 537 | 256k | 87* | **94** | 73 |
 | mimo-v2.6-distill-qwen-9b (GGUF, re-run 20261208) | GGUF Q4_K_S | 10.6 | 35.8 | 18.56 | 395 | 64k | 87 | 89 | **89** |
 | lfm2.5-2.6b (GGUF) | GGUF Q8_0 | 5.5 | 90.1 | 5.96 | **1,138** | 128k | 86* | 83 | 61 |
 | mimo-v2.6-distill-qwen-9b (GGUF, re-run 20261205) | GGUF Q4_K_S | 10.6 | 37.2 | 18.78 | 394 | 64k | 86 | 89 | **89** |
@@ -822,7 +826,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | zwz2-9b (GGUF) | GGUF Q4_K_M | 10.8 | 38.7 | 19.28 | 382 | 256k | 86 | **92** | 76 |
 | mistral-small-4-119b-2603 IQ1_M (GGUF) | GGUF IQ1_M | 37.6 | 27.5 | 34.00 | 109 | **1024k** | 85 | 72 | 56 |
 | qwen3.5-4b-3d-coder (GGUF) | GGUF Q4_K_M | **6.1** | 55.9 | 11.17 | 569 | 256k | 85* | 80 | 59 |
-| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | GGUF Q8_0 | 16.6 | 33.6 | 16.33 | 437 | 256k | 84 | 95 | **95** |
+| mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) | GGUF Q8_0 | 16.6 | 33.6 | 16.33 | 437 | 256k | 84 | 95 | **96** |
 | underdog-woof-4b-1.1 (MLX) | MLX 4bit | **3.3** | 83.5 | 12.69 | 595 | 256k | 84* | 86 | 65 |
 | qwen3-vl-4b (GGUF) | GGUF Q4_K_M | **8.3** | 39.8 | 14.55 | 272 | 256k | 84 | 68 | 65 |
 | twil-lm3-pro (GGUF) | GGUF Q4_K_M | **7.4** | 55.2 | 12.04 | 365 | 128k | 84 | 90 | 68 |
