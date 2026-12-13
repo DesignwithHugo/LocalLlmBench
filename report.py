@@ -135,8 +135,8 @@ def same_model(key):
 
 
 def ran_on_omlx(m):
-    """An MLX row loaded while LM Studio's MLX engine was still set to oMLX (Oct 31 2026, before the bench switched engines
-    per row): its agent and real-case runs describe oMLX, not the engine the row is named for."""
+    """An MLX row whose load record says LM Studio's MLX engine was oMLX when the model loaded: its runs describe oMLX, not
+    the engine the row is named for. Only load records that read the engine at load time can say this (engine_str)."""
     return str(m.get("engine") or "").startswith("oMLX") and not str(m["key"]).lower().endswith("@omlx")
 
 
@@ -181,12 +181,20 @@ def load():
     return rows
 
 
-def engine_str(eng, fmt):
-    """'llama.cpp 2.63.0' / 'MLX 1.13.1' for the engine a model ran on."""
+def engine_str(eng, fmt, key="", live=False):
+    """'llama.cpp 2.63.0' / 'MLX 1.13.1' / 'oMLX 0.1.0' for the engine a row ran on. Since Oct 30 2026 the bench switches LM
+    Studio's MLX engine before every MLX load (oMLX for '@omlx' rows, mlx-llm for the rest). Until Dec 13 2026 its load records
+    kept the engine list read once at bench start (live False), which can predate that switch: for an MLX row, a start-time
+    entry that names the other engine is stale, so only the engine kind the row was loaded on is known, not its version."""
+    mlx = "MLX" in (fmt or "")
+    want_omlx = str(key).lower().endswith("@omlx")
     for e in eng or []:
-        if isinstance(e, dict) and e.get("model_format") == ("safetensors" if "MLX" in (fmt or "") else "gguf"):
+        if isinstance(e, dict) and e.get("model_format") == ("safetensors" if mlx else "gguf"):
             name = e.get("name", "")
-            return ("oMLX " if name.startswith("omlx") else "MLX " if "mlx" in name else "llama.cpp ") + str(e.get("version", ""))
+            kind = "oMLX" if name.startswith("omlx") else "MLX" if "mlx" in name else "llama.cpp"
+            if mlx and not live and (kind == "oMLX") != want_omlx:
+                return "oMLX" if want_omlx else "MLX"
+            return f"{kind} {e.get('version', '')}"
     return None
 
 
@@ -258,8 +266,8 @@ def aggregate(rows):
                       "mem_measured_gb": pos(l0.get("mem_model_gb")),
                       "mem_gpu_gb": pos(l0.get("gpu_model_gb")),
                       "estimate": l0.get("estimate")})
-            eng = (l0.get("env") or {}).get("engines")
-            a["engine"] = engine_str(eng, fmt)
+            env0 = l0.get("env") or {}
+            a["engine"] = engine_str(env0.get("engines"), fmt, key, live=bool(env0.get("engines_live")))
             if ran_on_omlx(a) and a["name"].endswith(")"):
                 a["name"] = a["name"][:-1] + ", agent runs on oMLX)"
         lr = recs("load_repeat")
@@ -1572,6 +1580,29 @@ def noise_sections(pickable):
     return L
 
 
+def moe_speed_sentence(pickable):
+    """MLX against GGUF generation speed for the MoE models that have both a 4-bit MLX build and 4-bit K-quant GGUF builds
+    (median over the GGUF uploads), computed so the guide never repeats a number the data no longer shows."""
+    fams = {}
+    for m in pickable:
+        if m.get("tg_d8k") and re.search(r"-a\d+(?:\.\d+)?b\b", quant_family(m).lower()):
+            fams.setdefault(quant_family(m), []).append(m)
+    pairs = []
+    for name, xs in sorted(fams.items()):
+        mx = [m["tg_d8k"] for m in xs if "MLX" in (m.get("format") or "") and "4bit" in (m.get("quant") or "")]
+        gg = [m["tg_d8k"] for m in xs if "GGUF" in (m.get("format") or "") and re.search(r"Q4_K", m.get("quant") or "")]
+        if mx and gg:
+            pairs.append((name, med(mx), med(gg)))
+    if not pairs:
+        return ""
+    r = [a / b for _, a, b in pairs]
+    verdict = ("faster" if min(r) >= 1.05 else "as fast or faster" if min(r) >= 0.95 and max(r) >= 1.05
+               else "about as fast" if min(r) >= 0.95 else "faster for some models and slower for others")
+    each = ", ".join(f"{n}: {a:.0f} vs {b:.0f} tok/s" for n, a, b in pairs)
+    return (f"MLX builds of the MoE models generate {verdict} than their 4-bit GGUF builds at 8k ({each}), "
+            + ("so for pure chat they are fine. " if min(r) >= 0.95 else "so check the model before choosing MLX for speed. "))
+
+
 def guide_sections(ok, pickable, agents, env, K):
     """The practical guide: how to choose a model for this kind of Mac, written from the data, plus the owner's own setup and the limits."""
     fdone = [m for m in pickable if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) and m.get("tg_d8k")]
@@ -1632,6 +1663,8 @@ def guide_sections(ok, pickable, agents, env, K):
     text_gg = sum(1 for m in gg if m.get("agent_text_calls"))
     # 5. warm model: load times
     loads = [m.get("load_first_s") for m in fdone if m.get("load_first_s")]
+    cl_gg = [m["cachel_warm"] for m in pickable if m.get("cachel_warm") and "GGUF" in (m.get("format") or "")]
+    warm_gg = med(cl_gg) if cl_gg else None
     # the owner's setup, from the picks
     def picked(label):
         return next((m for m in pickable if label in PICKED.get(m["key"], [])), None)
@@ -1666,10 +1699,12 @@ def guide_sections(ok, pickable, agents, env, K):
     out += ["**4. GGUF first, MLX when it is the only build or for vision.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a "
             f"follow-up turn on the same long prefix started {f(cg, 0)}x faster than cold on GGUF and {f(cmx, 0)}x on MLX (medians). "
             f"{text_mlx} of {len(mx)} MLX rows sometimes wrote tool calls as plain text that the server could not parse, against {text_gg} of {len(gg)} GGUF rows. "
-            "MLX builds of the MoE models generate faster (Ornith 35B: 62 vs 52 tok/s), so for pure chat they are fine. oMLX, LM Studio's third engine, "
-            "is covered in its own section below: it did not pay off here.", "",
-            "**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a 55k-token "
-            "prefix already read, the next question on the same material starts in under a second on GGUF (see [Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), "
+            + moe_speed_sentence(pickable) + "oMLX, LM Studio's third engine, is covered in its own section below: it did not pay off here.", "",
+            "**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a "
+            f"{CFG.get('cache_long_tokens', 55000) // 1000}k-token prefix already read, the next question on the same material starts in "
+            + (f"{'under a second' if warm_gg <= 1 else f'about {warm_gg:.0f} s'} on GGUF (median of {len(cl_gg)} models, see "
+               if cl_gg else "seconds on GGUF (see ")
+            + "[Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), "
             f"while a cold load takes {f(med(loads), 0)} s (median first load here) plus reading the prefix again. So the practical unit is not \"the best "
             "model\" but \"the best model I can leave loaded all day next to my apps\"."
             + (f" On 64 GB that is {nm(tier_ev[64])} ({f(need_gb(tier_ev[64]))} GB at 64k) plus the embedding model" if tier_ev.get(64) else "")
@@ -1748,12 +1783,28 @@ def fullctx_sections(ok):
         single = all((o.get("field_runs") or 0) <= len(A.FIELD_TASKS) for o, _ in pairs)
         rc = (f"On the real cases it scored higher than the MLX engine for {up} of {len(pairs)} models and lower for {len(pairs) - up}"
               + (" (single runs, so noisy)" if single else "") + ". ") if pairs else ""
+        both = [(o, b) for o, b in ((o, rows.get(str(o["key"]).lower()[:-len("@omlx")])) for o in om) if b and not ran_on_omlx(b)]
+        sp = [(b["name"].split(" (")[0], o["tg_d8k"], b["tg_d8k"]) for o, b in both if o.get("tg_d8k") and b.get("tg_d8k")]
+        speed = ("Generation at 8k against the normal MLX engine: " + ", ".join(f"{n} {a:.0f} vs {c:.0f} tok/s" for n, a, c in sp) + ". ") if sp else ""
+        tc_o, tc_b = (sum(x.get("agent_text_calls") or 0 for x in xs) for xs in zip(*both)) if both else (0, 0)
+        tools = (f"It parsed MLX models' tool calls better than the normal MLX engine ({tc_o} tool calls written as plain text against {tc_b}). "
+                 if tc_o < tc_b else "")
+        pre = ""
+        for o, b in both:
+            gg = [m for m in ok if m.get("cachel_warm") and "GGUF" in (m.get("format") or "") and not is_variant_row(m)
+                  and same_model(o["key"]).startswith(same_model(m["key"]))]
+            if o.get("cachel_warm") and gg:
+                g = min(gg, key=lambda m: m["cachel_warm"])
+                pre = (f"with a {(o.get('cachel_tokens') or 0) // 1000}k-token prefix a new question waited about {f(o['cachel_warm'], 0)} s on oMLX"
+                       + (f", {f(b['cachel_warm'], 1)} s on the normal MLX engine" if b.get("cachel_warm") else "")
+                       + f" and {f(g['cachel_warm'], 1)} s on llama.cpp ({same_model(g['key'])})")
+                break
         F += ["## oMLX, tried and set aside", "",
               f"LM Studio's oMLX engine was run on {len(om)} MLX models (rows marked \"(oMLX)\" above) and then dropped from the bench. "
-              "It parsed MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B. " + rc +
+              + tools + speed + rc +
               "But it wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until "
-              "LM Studio restarted, and reused far less of a real agent prefix: with a 55k-token prefix a new question waited about 14 s on oMLX "
-              "against 0.3 s on llama.cpp. For an agent that stays loaded all day, that last number decides it. The rows stay as a record.", ""]
+              "LM Studio restarted, and reused far less of a real agent prefix" + (f": {pre}" if pre else "") + ". "
+              "For an agent that stays loaded all day, that last number decides it. The rows stay as a record.", ""]
     cl = [m for m in ok if m.get("cachel_cold")]
     if cl:
         F += ["## Prompt cache with a long prefix (picks)", "",
@@ -2359,9 +2410,9 @@ views:
     _ev = {}
     for e in engines:
         n, _, v = e.rpartition(" ")
-        _ev.setdefault(n or e, []).append(v)
+        _ev.setdefault(n or e, []).extend([v] if n else [])  # "MLX" alone: engine known, version not recorded (engine_str)
     _vk = lambda v: [int(x) if x.isdigit() else 0 for x in re.split(r"[.\-]", v)]
-    engines = [f"{n} {vs[0]}" if len(vs) == 1 else f"{n} {min(vs, key=_vk)} to {max(vs, key=_vk)} ({len(vs)} versions, updated during the runs)"
+    engines = [n if not vs else f"{n} {vs[0]}" if len(vs) == 1 else f"{n} {min(vs, key=_vk)} to {max(vs, key=_vk)} ({len(vs)} versions, updated during the runs)"
                for n, vs in _ev.items()]
     fnd = findings(ok, agents)
     # the short version: what to run for what, and a compact leaderboard sorted by the hardest tier
