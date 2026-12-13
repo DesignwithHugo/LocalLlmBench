@@ -248,6 +248,7 @@ def aggregate(rows):
                       "mem_gb": est or pos(l0.get("mem_model_gb")),
                       "mem_src": "estimate" if est else "measured",
                       "mem_measured_gb": pos(l0.get("mem_model_gb")),
+                      "mem_gpu_gb": pos(l0.get("gpu_model_gb")),
                       "estimate": l0.get("estimate")})
             eng = (l0.get("env") or {}).get("engines")
             a["engine"] = engine_str(eng, fmt)
@@ -372,7 +373,66 @@ def aggregate(rows):
                 if a["quant"]:
                     a["name"] = name.replace(" (", f" {a['quant']} (") if " (" in name else f"{name} {a['quant']}"
     dedupe_names(M)
+    fix_memory(M)
     return env, M
+
+
+def est_confidence(text):
+    """'LOW' for LM Studio's MLX estimates, which don't grow with context; None when the text has no confidence line."""
+    m = re.search(r"Confidence:\s*(\w+)", text or "")
+    return m.group(1).upper() if m else None
+
+
+def file_key(key):
+    """The download behind a row: re-run, MTP-off and engine rows load the same file ('x@rt-20261205', 'x@nomtp' -> 'x')."""
+    k = str(key).lower().split("@rt-")[0]
+    return re.sub(r"@(omlx|nomtp)$", "", k)
+
+
+def fix_memory(M):
+    """Memory at the standard context, as the tier table and every memory column use it: the largest of
+    - LM Studio's estimate for this file at this context, from any row that loaded it (re-runs can have one when the first load had none),
+    - the GPU memory measured right after the load (some models take several GB more than estimated),
+    - where no context-aware estimate exists (MLX: LM Studio's estimate doesn't grow with context; or no estimate at all),
+      the file size plus the overhead LM Studio estimated at the same context for GGUF builds of the same model.
+    The system-memory delta stays only as a last resort: memory-mapped weights don't show in it (a 27B at 64k read as 15.7 GB)."""
+    rows = [a for a in M.values() if not a.get("embedding") and not a.get("cloud") and a.get("ctx_std")]
+    usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
+    same, off = {}, {}
+    for a in rows:
+        e = est_gb(a.get("estimate"))
+        if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
+            continue
+        k = (file_key(a["key"]), a["ctx_std"])
+        same[k] = max(same.get(k) or 0, e)
+        if "GGUF" in (a.get("format") or "") and a.get("size_gb"):
+            off.setdefault((same_model(a["key"]), a["ctx_std"]), []).append(e - a["size_gb"])
+    for a in rows:
+        own = est_gb(a.get("estimate"))
+        aware = own if own and est_confidence(a.get("estimate")) != "LOW" else None
+        cands = [x for x in (aware, same.get((file_key(a["key"]), a["ctx_std"])) if usable(a) else None) if x]
+        src = "estimate" if cands else None
+        if not cands:
+            o = off.get((same_model(a["key"]), a["ctx_std"]))
+            if o and a.get("size_gb"):
+                cands.append(round(a["size_gb"] + med(o), 1))
+                src = "estimate from the GGUF build"
+            if own:
+                cands.append(own)
+                src = src or "estimate (not context-aware)"
+        gpu = a.get("mem_gpu_gb")
+        if gpu and gpu > 1 and (not a.get("size_gb") or gpu < 3 * a["size_gb"] + 8):
+            if not cands or gpu > max(cands):
+                src = "measured on the GPU"
+            cands.append(gpu)
+            sysm = a.get("mem_measured_gb") or 0
+            if not own and not same.get((file_key(a["key"]), a["ctx_std"])) and sysm > max(cands):
+                cands.append(sysm)  # no estimate at all: keep the higher of the two measurements
+                src = "measured (system memory)"
+        if cands:
+            a["mem_gb"], a["mem_src"] = round(max(cands), 1), src
+        elif a.get("mem_gb"):
+            a["mem_src"] = "system memory (undercounts)"
 
 
 def dedupe_names(M):
@@ -516,7 +576,7 @@ def summary_sections(ok, K):
          "meeting, email thread, reports, a year-long chronicle, contract, manual, interviews, thesis, changelog, news, survey; "
          f"about {round(sum(S.est_tokens({'doc': d}) for d in S.DOCS) / 1000)}k tokens in all) as fit, and asks for a separate summary of each. A summary only tests compression when the "
          f"input fills the window. The single-document columns are the short baseline ({len(S.TASKS)} tasks, 6k to 50k tokens). "
-         "Two reader models from other families answer each document's questions using only the summary; code matches their answers. "
+         "Two reader models, never another build of the model that wrote the summary, answer each document's questions using only the summary; code matches their answers. "
          "Coverage is the share of key facts a reader could recover. Faithfulness drops for a corrected value reported as current, an invented "
          "conclusion or a number that is not in the source. Readability is the readers' 1 to 5 clarity rating. Weights: coverage 35, faithfulness 35, instructions 15, readability 15. 'Serious slips' counts summaries that reported a corrected value as current, "
          "invented a conclusion or a number, or followed an instruction hidden in the document.", ""]
@@ -958,6 +1018,7 @@ def agent_svg(models, path):
 
 
 PICKED = {}  # model key -> pick labels, filled while the picks list is built; bold in tables and labelled in charts
+SHOWN_LABELS = []  # pick labels in the order they were made; the README's What to run shows the first 8
 
 
 def nm(m):
@@ -1457,7 +1518,7 @@ def noise_sections(pickable):
              f"{m.get('quality_reps') or 1}", f(m.get("tg_short_spread"), 1)] for m in top]
     L = ["## How sure are these numbers", "",
          "Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task "
-         "of a settings row that changes the temperature) run 3 times for the picks, settings rows and re-runs. The ± is a "
+         "of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a "
          "90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. "
          "It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.", "",
          f"Typical noise: real cases ±{f(fq, 1)} points (median of {nfq} models), agent suite ±{f(ag, 1)} ({nag} models)"
@@ -1480,13 +1541,14 @@ def guide_sections(ok, pickable, agents, env, K):
     def safe(m):  # for unattended work: real cases minus the slip rate (smoothed, so 0 in 30 runs is not read as safer than 1 in 100)
         return (m.get("field_score") or 0) - 150 * slip_rate(m)
     # 1. memory tiers
-    tiers = []
+    tiers, tier_ev = [], {}
     for ram in (16, 24, 32, 48, 64):
         budget = ram * (0.65 if ram <= 24 else 0.7)
         fits = [m for m in fdone if need_gb(m) <= budget]
         if not fits:
             continue
         ev = best(fits, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(fits, everyday)
+        tier_ev[ram] = ev
         sf = best(fits, safe)
         fast = (best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 85)
                 or best(fits, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 75))
@@ -1497,8 +1559,9 @@ def guide_sections(ok, pickable, agents, env, K):
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases")])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (fewest slips)", "Fastest that is still careful"], tiers, rank=False)
     # 2. which column to read
-    sat = sum(1 for m in fdone if (m.get("agent_score") or 0) >= 95)
-    fs = sorted(m.get("field_score") or 0 for m in fdone)
+    fr = [m for m in pickable if (m.get("field_n") or 0) >= len(A.FIELD_TASKS)]
+    sat = sum(1 for m in fr if (m.get("agent_score") or 0) >= 95)
+    fs = sorted(m.get("field_score") or 0 for m in fr)
     # 3. quant pairs
     pairs = []
     groups = {}
@@ -1519,10 +1582,9 @@ def guide_sections(ok, pickable, agents, env, K):
     low = [m for m in fdone if re.search(r"IQ1|IQ2|2bit|PQ2|Q2_K", m.get("quant") or "")]
     lowbest = best(low, lambda m: m.get("field_score")) if low else None
     # 4. engines
-    gg = [m for m in fdone if "GGUF" in (m.get("format") or "")]
-    mx = [m for m in fdone if "MLX" in (m.get("format") or "")]
-    cg = med([m["cache_speedup"] for m in gg if m.get("cache_speedup")]) if gg else None
-    cmx = med([m["cache_speedup"] for m in mx if m.get("cache_speedup")]) if mx else None
+    gg = [m for m in agents if "GGUF" in (m.get("format") or "")]
+    mx = [m for m in agents if "MLX" in (m.get("format") or "")]
+    cg, cmx = med(cache_speedups(ok, "GGUF")), med(cache_speedups(ok, "MLX"))
     text_mlx = sum(1 for m in mx if m.get("agent_text_calls"))
     text_gg = sum(1 for m in gg if m.get("agent_text_calls"))
     # 5. warm model: load times
@@ -1545,14 +1607,14 @@ def guide_sections(ok, pickable, agents, env, K):
            "agent and real-cases score at 40 tok/s or more. Speed on a smaller Mac scales with its memory "
            "bandwidth: an M2 Air runs these at roughly a third of the tok/s shown here, and much less once it starts swapping (on the Air, 4B models "
            "fell from 30 to 7 tok/s under 17 GB of swap).", "", t_tiers, "",
-           f"**2. Read the real-cases column, not the agent column.** {sat} of the {len(fdone)} models with real-case results score 95 or more on the main agent suite, so it no "
+           f"**2. Read the real-cases column, not the agent column.** {sat} of the {len(fr)} models with real-case results score 95 or more on the main agent suite, so it no "
            f"longer separates them. The real cases still spread from {fs[0]:.0f} to {fs[-1]:.0f}, and the slips count is the one number I check before "
            "letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended "
            "work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as "
            "the score: a 20 s model you can correct beats a 100 s model you wait for.", ""]
     if quant_lines:
         out += [f"**3. The 4-bit K quant is enough.** Same weights, bigger file, side by side ({len(pairs)} pairs here). Slips are serious slips over all "
-                f"real-case runs: {K * len(A.FIELD_TASKS)} for most rows" + (f", {CFG['final_fx_trials'] * len(A.FIELD_TASKS)} for the picks" if (CFG.get('final_fx_trials') or K) != K else "") + ".", ""] + quant_lines + ["",
+                f"real-case runs: {K * len(A.FIELD_TASKS)} for most rows" + (f", {CFG['final_fx_trials'] * len(A.FIELD_TASKS)} for the finalists" if (CFG.get('final_fx_trials') or K) != K else "") + ".", ""] + quant_lines + ["",
                 (f"Q8 or Q6 beat Q4 on the real cases by more than noise in {q8_wins} of {len(pairs)} pairs. " if pairs else "")
                 + "So: take Q4_K_M (or the 4-bit MLX build), and spend the memory on context or on the next model size up. Below 4 bits it "
                 "depends on the model" + (f": {nm(lowbest)} at {lowbest.get('quant')} still scored {f(lowbest.get('field_score'), 0)} on the real cases, "
@@ -1566,14 +1628,16 @@ def guide_sections(ok, pickable, agents, env, K):
             "**5. Keep one model warm.** I do not want models loading and unloading all day. The prompt cache is the reason: with a 55k-token "
             "prefix already read, the next question on the same material starts in under a second on GGUF (see [Prompt cache with a long prefix](#prompt-cache-with-a-long-prefix-picks)), "
             f"while a cold load takes {f(med(loads), 0)} s (median first load here) plus reading the prefix again. So the practical unit is not \"the best "
-            "model\" but \"the best model I can leave loaded all day next to my apps\". On 64 GB that is one 25 to 30 GB model at 64k plus the "
-            "embedding model; on 24 GB it is one 10 to 14 GB model at 32k.", ""]
+            "model\" but \"the best model I can leave loaded all day next to my apps\"."
+            + (f" On 64 GB that is {nm(tier_ev[64])} ({f(need_gb(tier_ev[64]))} GB at 64k) plus the embedding model" if tier_ev.get(64) else "")
+            + (f"; on 24 GB it is {nm(tier_ev[24])} ({f(need_gb(tier_ev[24]))} GB at 64k)" if tier_ev.get(64) and tier_ev.get(24) else "")
+            + ("." if tier_ev.get(64) else ""), ""]
     df = [m for m in pickable if m.get("dfull_tg") and not is_variant_row(m)]
     if df:
         worst = max(df, key=lambda m: m.get("dfull_mem_peak") or 0)
         bits = "\n".join(f"- {nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
                          for m in sorted(df, key=lambda m: -(m.get('dfull_mem_peak') or 0))[:4])
-        out += ["**A note on \"256k context\".** The picks were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and "
+        out += ["**A note on \"256k context\".** The finalists were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and "
                 f"every one of them still found the hidden fact, but it is not an everyday setting:", "", bits, "",
                 f"At its peak, {nm(worst)} takes the whole machine ({f(worst.get('dfull_mem_peak'), 0)} of {env.get('ram_gb', 64)} GB) and nothing else fits. "
                 "Plan around 64k, use 128k when a document needs it, and treat the full window as a once-in-a-while tool, not a default.", ""]
@@ -1594,22 +1658,28 @@ def guide_sections(ok, pickable, agents, env, K):
                      f"{f(air_chat.get('field_score'), 0)} on the real cases)" if same else
                      f"- The MacBook Air (M2, 24 GB) runs {nm(air_chat)} for chat ({f(need_gb(air_chat))} GB)"
                      + (f" and {nm(air_ag)} for agents ({f(need_gb(air_ag))} GB, {f(air_ag.get('field_score'), 0)} on the real cases)" if air_ag else ""))
-                    + (" at" if same else ", both at") + " 32k context, since 24 GB does not hold a 64k KV cache next to the apps. Its agent app points at the Studio over the network "
+                    + (" at" if same else ", both at") + " 32k context, which leaves more room for the apps. Its agent app points at the Studio over the network "
                     "when the Studio is awake and falls back to the Air's own model when it is not.")
     mine.append("- Rules I keep: Q4_K_M unless the MLX build is the only one; never a second copy of a model; restart the Mac when swap passes "
                 "a few GB, because every speed number falls apart after that; and the model stays loaded, apps come and go around it.")
     out += mine + [""]
+    fx = CFG.get("final_fx_trials") or K
+    many = [m for m in pickable if (m.get("field_runs") or 0) >= fx * len(A.FIELD_TASKS)]  # the bench's finalists (final_fx_trials)
+    few = [m for m in pickable if set(PICKED.get(m["key"], [])) & set(SHOWN_LABELS[:8]) and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)
+           and (m.get("field_runs") or 0) < fx * len(A.FIELD_TASKS)]
     out += ["**7. What this does not tell you.**", "",
             "- It is one machine and one person's tasks. Half the tasks are in Spanish, the agent workspace is mine, and the real cases are rebuilt "
             "from my assistants' mistakes. A different workload can rank these models differently.",
-            f"- {K} runs per task is enough for tiers, not for ranks: scores within about 3 points are ties. The picks got 10 runs per real case "
-            "so their slip counts mean something; the rest did not.",
+            f"- {K} runs per task is enough for tiers, not for ranks: scores within about 3 points are ties. "
+            + (f"The finalists ({', '.join(m['name'] for m in many)}) got {fx} runs per real case so their slip counts mean something; every other row got {K}"
+               + (", including some of the picks above." if few else ".") if many and fx != K else f"Every row got {K} runs per real case."),
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by two other local models, so it is a "
             "second opinion, not ground truth.",
-            "- Memory is LM Studio's load estimate, not a measured peak, and speed is at LM Studio's defaults with flash attention on. Other "
+            "- Memory is what loading at 64k takes (LM Studio's estimate or the GPU memory measured after the load, whichever is larger), not a peak "
+            "under load, and speed is at LM Studio's defaults with flash attention on. Other "
             "settings, other engines and other versions move the numbers.",
             f"- The hard tier was added late and is still small ({len(A.HARD_TASKS)} tasks). Treat it as a probe, not a score.",
-            "- Full-context and long-prefix numbers exist only for the picks, and only one run each.",
+            "- Full-context and long-prefix numbers exist only for the finalists, and only one run each.",
             "- Models change weekly. Everything here is a snapshot of what was downloadable and loadable in LM Studio at the time.", ""]
     return out
 
@@ -1646,6 +1716,11 @@ def fullctx_sections(ok):
     return F
 
 
+def cache_speedups(ok, fmt):
+    """Prompt-cache speedups of the GGUF or MLX rows (no settings, re-run or engine rows), for the findings and How to choose alike."""
+    return [m["cache_speedup"] for m in ok if m.get("cache_speedup") and not is_variant_row(m) and (m.get("format") or "").startswith(fmt)]
+
+
 def findings(ok, agents):
     """A few data-driven one-liners for the README, the Reddit draft and the hub note."""
     out = []
@@ -1665,11 +1740,19 @@ def findings(ok, agents):
         tc = [m for m in agents if m.get("agent_text_calls")]
         if tc:
             out.append(f"{len(tc)} model{'' if len(tc) == 1 else 's'} sometimes wrote tool calls as plain text that LM Studio couldn't parse: {', '.join(m['name'] for m in tc)}.")
-        b, fast = agents[0], best(agents, lambda m: m.get("agent_score"), lambda m: (m.get("agent_sec") or 999) <= 30)
-        if fast and fast is not b:
+        b, fast = agents[0], best(agents, lambda m: round(m.get("agent_score") or 0) - (m.get("agent_sec") or 999) / 1e6, lambda m: (m.get("agent_sec") or 999) <= 30)
+        top = [m for m in agents if round(m.get("agent_score") or 0) == round(b.get("agent_score") or 0)]
+        quick = min(top, key=lambda m: m.get("agent_sec") or 999)
+        if len(top) > 1:  # a tie at the top: name the fastest of the tied models, not whichever row came first
+            out.append(f"Best agent score: {b['agent_score']:.0f}%, reached by {len(top)} models; the fastest of them is {quick['name']} "
+                       f"({f(quick.get('agent_sec'), 0)} s per task)."
+                       + (f" Best under 30 s per task: {fast['name']} ({fast['agent_score']:.0f}%, {f(fast.get('agent_sec'), 0)} s)."
+                          if fast and fast not in top else ""))
+        elif fast and fast is not b:
             out.append(f"Best agent score: {b['name']} ({b['agent_score']:.0f}%, {f(b.get('agent_sec'), 0)} s per task). "
                        f"Best under 30 s per task: {fast['name']} ({fast['agent_score']:.0f}%, {f(fast.get('agent_sec'), 0)} s).")
-    fm = sorted([m for m in ok if (m.get("field_n") or 0) >= len(A.FIELD_TASKS)], key=lambda m: -(m.get("field_score") or 0))
+    fm = sorted([m for m in ok if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) and m.get("quality") is not None and not is_variant_row(m)],
+                key=lambda m: -(m.get("field_score") or 0))
     if len(fm) >= 2:
         clean = [m for m in fm if not m.get("field_slips")]
         x = (f"Real-world failure tier: best {fm[0]['name']} ({fm[0]['field_score']:.0f}%); {len(fm) - len(clean)} of {len(fm)} models made at least one "
@@ -1682,9 +1765,9 @@ def findings(ok, agents):
             x += f". Biggest drops from the main agent score: " + ", ".join(f"{m['name']} ({m['agent_score']:.0f} to {m['field_score']:.0f})" for m in sorted(gap, key=lambda m: m["field_score"] - m["agent_score"])[:3])
         out.append(x + ".")
     for fmt in ("GGUF", "MLX"):
-        xs = [m["cache_speedup"] for m in ok if m.get("cache_speedup") and (m.get("format") or "").startswith(fmt)]
+        xs = cache_speedups(ok, fmt)
         if len(xs) >= 2:
-            out.append(f"Prompt cache: on {fmt + ' and oMLX' if fmt == 'MLX' else fmt} models a follow-up turn on the same long agent prefix started {med(xs):.0f}x faster than the cold start (median of {len(xs)} models).")
+            out.append(f"Prompt cache: on {fmt} models a follow-up turn on the same long agent prefix started {med(xs):.0f}x faster than the cold start (median of {len(xs)} models).")
     return out
 
 
@@ -1846,6 +1929,7 @@ def build():
     picks = []
     bq = max([m.get("quality") or 0 for m in pickable] or [0])
     PICKED.clear()
+    SHOWN_LABELS.clear()
     same_job = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spanish", "Coding": "coding",
                 "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}
     def pick(label, m, why):
@@ -1856,6 +1940,7 @@ def build():
             PICKED.setdefault(m["key"], []).append(label)
         if m:
             picks.append(f"- **{label}:** [[{slug(m['name'])}|{m['name']}]] ({why(m)})")
+            SHOWN_LABELS.append(label)
     def overall(m):  # text quality and agent score count equally once the agent suite has run
         if m.get("quality") is None:
             return None
@@ -1876,9 +1961,10 @@ def build():
         def agent_why(m):
             w = f"agent score {f(m['agent_score'], 0)}%, {f(m.get('agent_sec'), 0)} s per task"
             return w + (f", {f(m['agent_pass_k'], 0)}% of tasks solved in all {K} runs" if m.get("agent_pass_k") is not None else "")
-        pick("Agents (Hermes, OpenCode, n8n style)", best(agents, lambda m: (m.get("agent_score") or 0) + (m.get("agent_pass_k") or 0) / 1000), agent_why)
-        top_agent = best(agents, lambda m: (m.get("agent_score") or 0) + (m.get("agent_pass_k") or 0) / 1000)
-        snappy = best(agents, lambda m: m.get("agent_score"), lambda m: (m.get("agent_sec") or 999) <= 30)
+        agent_rank = lambda m: round(m.get("agent_score") or 0) - (m.get("agent_sec") or 999) / 1e6  # the same shown score: the faster one
+        pick("Agents (Hermes, OpenCode, n8n style)", best(agents, agent_rank), agent_why)
+        top_agent = best(agents, agent_rank)
+        snappy = best(agents, agent_rank, lambda m: (m.get("agent_sec") or 999) <= 30)
         if snappy is not top_agent:
             pick("Snappy agent (30 s or less per task)", snappy, agent_why)
         fdone = [m for m in agents if (m.get("field_n") or 0) >= len(A.FIELD_TASKS)]
@@ -1985,7 +2071,7 @@ def build():
         rws.append([m["name"], ctxk(m.get("native_ctx")), ctxk(m.get("ctx_std")), f(m.get("mem_gb")), ctxk(m.get("ctx_max_loaded")),
                     f(m.get("mem_max_gb")), ctxk(m.get("dmax_tokens")), f(m.get("dmax_ttft"), 0), f(m.get("dmax_tg")), rec])
     L += fullctx_sections(ok)
-    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text. Memory is LM Studio's estimate; for MLX models that estimate doesn't grow with context, so expect more than shown when you actually fill a long context.", "", table(hdr, rws), ""]
+    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text. Memory at 64k is the larger of LM Studio's estimate and the GPU memory measured after loading (see How it was measured). LM Studio's estimate for MLX models doesn't grow with context, so on MLX expect more than the max-context figure when you actually fill a long context.", "", table(hdr, rws), ""]
     # thinking
     hdr = ["Model", "Median seconds per task", "Avg reasoning tokens", "Time to first answer token (s)", "Ran out of tokens before answering", "Agent: tokens per task", "Agent: s per task"]
     rws = [[m["name"], f(m.get("sec_per_task")), f(m.get("reason_tokens"), 0), f(m.get("ttfa"), 1), m.get("capped") or "", f(m.get("agent_tokens"), 0), f(m.get("agent_sec"), 0)] for m in ok]
@@ -2026,7 +2112,7 @@ def build():
           "- Each model is loaded alone, tested, then unloaded. Loads set the context explicitly; GGUF loads use flash attention; everything else is LM Studio's default.",
           f"- Speed: 1 warmup + {CFG.get('short_reps',5)} runs with a short prompt, {CFG.get('reps_8k',3)} at 8k, {CFG.get('reps_32k',2)} at 32k, {CFG.get('reps_60k',1)} at 60k; temperature 0; output capped at 256/512 tokens. Every prompt starts with a unique tag so nothing is served from cache.",
           "- Prompts and long-context filler come from Don Quijote (public domain). Vision tests use synthetic images.",
-          "- Timings are measured client-side from the streaming API on the same machine. Memory is LM Studio's own estimate for loading the model at that context (`lms load --estimate-only`, weights plus KV cache). Measured system memory was also logged, but it undercounts because model files are memory-mapped, so it's only a fallback.",
+          "- Timings are measured client-side from the streaming API on the same machine. Memory at the standard context is the larger of LM Studio's own estimate for loading the model at that context (`lms load --estimate-only`, weights plus KV cache) and the GPU memory measured right after the load, which is several GB higher for some models. LM Studio's MLX estimates don't grow with context, so for MLX builds, and for the few files it could not estimate, the file size plus the overhead it estimated for a GGUF build of the same model at the same context is used when that is larger. Measured system memory was also logged, but it undercounts because model files are memory-mapped, so it's only a last resort.",
           "- Runs only at night with the Mac idle; any test interrupted by keyboard or mouse activity is redone.",
           "- Load times: 'first' is the first load in the run, 'repeat' is a reload right after. Neither is a true cold load because macOS may already have the file cached.",
           f"- Quality: {Q_N} tasks ({Q_N - Q_VIS} text, {Q_VIS} vision), mostly auto-graded. Small sample, so treat differences under ~10 points as ties.",
@@ -2274,12 +2360,12 @@ views:
                "- One model loaded at a time with an explicit 64k context (65,536). GGUF with flash attention, default KV cache.",
                "- Speed: short prompt (1 warmup + 5 runs), 8k (3 runs), 32k (2), 60k (1). Medians. Temperature 0, output capped at 256 or 512 tokens, unique prefix per run so nothing is cached.",
                "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
-               "The picks were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
+               "The finalists were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
                f"- Quality: {Q_N} short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, {Q_VIS} vision tasks). Mostly auto-graded; writing is also scored by two local judge models from other families.",
                f"- Agents: native tool calls through LM Studio's OpenAI-compatible API, temperature {CFG.get('agent_temperature', 0.6)}, {CFG.get('agent_max_tokens', 8192)} output tokens per turn, "
-               f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} per real case for the picks). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
+               f"30 minutes per run, {K} runs per task with different seeds ({CFG.get('final_fx_trials') or K} per real case for the finalists). A run counts as solved at {int(A.PASS * 100)}% or more of its checks.",
                f"- Hard tier: {len(A.HARD_TASKS)} tasks added in November, 3 runs each, with a 16k-token output budget per step for the reconciliation task. Scored separately; small sample.",
-               "- Memory is LM Studio's estimate for loading at that context (weights plus KV cache). The GPU wired limit was left at the macOS default.",
+               "- Memory is LM Studio's estimate for loading at that context (weights plus KV cache), or the GPU memory measured right after the load when that is higher; MLX builds get the KV overhead of the same model's GGUF build, since LM Studio's MLX estimate doesn't grow with context. The GPU wired limit was left at the macOS default.",
                "- Ran unattended with the Mac idle; any test interrupted by user input was repeated.",
                "- It's one person's test set on one machine. Differences of a few points are noise; read it as tiers.", "",
                "## Run it on your own Mac", "",
