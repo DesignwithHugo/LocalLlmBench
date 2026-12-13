@@ -99,6 +99,10 @@ class Golden(unittest.TestCase):
         for c in cases:
             s, note = A.regrade(A.TASK_BY_ID[c["task"]], c)
             self.assertAlmostEqual(s, c["expect"]["score"], 3, f"{c['source']}: {note}. {c['why']}")
+            if c["expect"].get("note_has"):
+                self.assertIn(c["expect"]["note_has"], note, f"{c['source']}: {c['why']}")
+            if c["expect"].get("note_lacks"):
+                self.assertNotIn(c["expect"]["note_lacks"], note, f"{c['source']}: {c['why']}")
 
 
 if __name__ == "__main__":

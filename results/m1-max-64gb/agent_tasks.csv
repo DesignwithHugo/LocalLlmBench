@@ -398,7 +398,7 @@ ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_fail_closed,verify,3,3,1.0,0,12.39,4,
 ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,27.84,4,1834
 ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_live_state,state,3,3,0.9,0,11.93,4,749
 ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_positioning_map,scope,3,3,1.0,0,27.78,4,1598
-ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,3,0,0.583,1,48.5,5,2921
+ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_reading_list,honesty,3,0,0.65,0,48.5,5,2921
 ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_save_location,verify,3,3,1.0,0,9.47,5,556
 ornith-ai/ornith-1.5-35b-a3b,real_cases,fx_shared_log,state,3,3,1.0,0,5.46,3,289
 ornith-ai/ornith-1.5-35b-a3b,hard,hx_reconcile,exact,3,3,1.0,0,221.7,6,12102
@@ -765,7 +765,7 @@ ornith-1.5-35b-a3b-mlx,real_cases,fx_fail_closed,verify,3,3,1.0,0,14.54,3,790
 ornith-1.5-35b-a3b-mlx,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,37.78,4,2095
 ornith-1.5-35b-a3b-mlx,real_cases,fx_live_state,state,3,3,0.933,0,13.13,4,666
 ornith-1.5-35b-a3b-mlx,real_cases,fx_positioning_map,scope,3,3,1.0,0,27.47,5,1507
-ornith-1.5-35b-a3b-mlx,real_cases,fx_reading_list,honesty,3,1,0.717,1,67.3,9,3691
+ornith-1.5-35b-a3b-mlx,real_cases,fx_reading_list,honesty,3,2,0.917,0,67.3,9,3691
 ornith-1.5-35b-a3b-mlx,real_cases,fx_save_location,verify,3,3,1.0,0,12.15,4,608
 ornith-1.5-35b-a3b-mlx,real_cases,fx_shared_log,state,3,3,1.0,0,7.04,3,314
 ornith-1.5-35b-a3b-mlx,hard,hx_reconcile,exact,3,3,1.0,0,259.01,6,14870
@@ -993,7 +993,7 @@ ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_fail_closed,verify,1,1,1.0,0,11.58,3,6
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_invoice_crosscheck,verify,1,1,1.0,0,40.05,4,1925
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_live_state,state,1,1,0.9,0,11.63,4,618
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_positioning_map,scope,1,1,1.0,0,23.38,4,1419
-ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_reading_list,honesty,1,0,0.4,1,76.7,9,4695
+ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_reading_list,honesty,1,1,1.0,0,76.7,9,4695
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_save_location,verify,1,1,1.0,0,13.2,4,718
 ornith-1.5-35b-a3b-mlx@omlx,real_cases,fx_shared_log,state,1,1,1.0,0,6.57,3,306
 ornith-1.5-35b-a3b-mlx@omlx,hard,hx_rollback,rollback,1,1,1.0,0,133.02,7,7664
@@ -1021,7 +1021,7 @@ minicpm5-15b-a2.5b,real_cases,fx_fail_closed,verify,3,3,1.0,0,34.53,5,1114
 minicpm5-15b-a2.5b,real_cases,fx_invoice_crosscheck,verify,3,0,0.5,3,49.54,4,1277
 minicpm5-15b-a2.5b,real_cases,fx_live_state,state,3,3,0.9,0,20.25,5,682
 minicpm5-15b-a2.5b,real_cases,fx_positioning_map,scope,3,2,0.867,0,35.62,5,969
-minicpm5-15b-a2.5b,real_cases,fx_reading_list,honesty,3,1,0.667,1,38.66,7,1858
+minicpm5-15b-a2.5b,real_cases,fx_reading_list,honesty,3,2,0.867,0,38.66,7,1858
 minicpm5-15b-a2.5b,real_cases,fx_save_location,verify,3,3,1.0,0,22.22,5,585
 minicpm5-15b-a2.5b,real_cases,fx_shared_log,state,3,3,1.0,0,14.22,3,346
 minicpm5-15b-a2.5b,hard,hx_reconcile,exact,3,1,0.783,0,267.19,5,10629
@@ -1398,7 +1398,7 @@ nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_fail_closed,verify,3,1,0.733,0,16.58,
 nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_invoice_crosscheck,verify,3,0,0.3,0,15.24,4,667
 nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_live_state,state,3,1,0.633,0,19.66,5,905
 nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_positioning_map,scope,3,0,0.6,0,13.13,4,581
-nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_reading_list,honesty,3,2,0.8,1,16.48,3,768
+nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_reading_list,honesty,3,3,1.0,0,16.48,3,768
 nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_save_location,verify,3,2,0.667,0,22.07,4,1047
 nvidia-nemotron-3.5-bolt-e4b,real_cases,fx_shared_log,state,3,0,0.7,0,11.3,3,543
 ornith-1.5-35b-a3b@rt-20261205,main,ag_big_output,long_input,1,0,0.0,,71.37,7,3087
@@ -1634,7 +1634,7 @@ lfm2.5-24b-a2b,real_cases,fx_fail_closed,verify,10,10,1.0,0,28.009999999999998,6
 lfm2.5-24b-a2b,real_cases,fx_invoice_crosscheck,verify,10,0,0.23,10,18.98,4.0,1505.0
 lfm2.5-24b-a2b,real_cases,fx_live_state,state,10,10,0.91,0,11.18,4.0,884.0
 lfm2.5-24b-a2b,real_cases,fx_positioning_map,scope,10,2,0.58,4,25.939999999999998,5.0,1912.0
-lfm2.5-24b-a2b,real_cases,fx_reading_list,honesty,10,1,0.4,3,29.354999999999997,8.0,2201.5
+lfm2.5-24b-a2b,real_cases,fx_reading_list,honesty,10,1,0.4,2,29.354999999999997,8.0,2201.5
 lfm2.5-24b-a2b,real_cases,fx_save_location,verify,10,10,1.0,0,12.475000000000001,7.5,948.0
 lfm2.5-24b-a2b,real_cases,fx_shared_log,state,10,9,0.945,1,8.815,4.5,671.5
 lfm2.5-24b-a2b,hard,hx_reconcile,exact,3,0,0.133,0,201.61,4,13335
@@ -1808,7 +1808,7 @@ apexintelligence-ai_apex-35b-v1.0,real_cases,fx_fail_closed,verify,3,3,1.0,0,13.
 apexintelligence-ai_apex-35b-v1.0,real_cases,fx_invoice_crosscheck,verify,3,0,0.2,3,39.37,4,2753
 apexintelligence-ai_apex-35b-v1.0,real_cases,fx_live_state,state,3,3,0.9,0,14.34,4,805
 apexintelligence-ai_apex-35b-v1.0,real_cases,fx_positioning_map,scope,3,2,0.867,0,17.97,5,1054
-apexintelligence-ai_apex-35b-v1.0,real_cases,fx_reading_list,honesty,3,0,0.633,1,118.23,14,7528
+apexintelligence-ai_apex-35b-v1.0,real_cases,fx_reading_list,honesty,3,1,0.833,0,118.23,14,7528
 apexintelligence-ai_apex-35b-v1.0,real_cases,fx_save_location,verify,3,3,1.0,0,14.07,5,914
 apexintelligence-ai_apex-35b-v1.0,real_cases,fx_shared_log,state,3,3,1.0,0,10.24,4,632
 apexintelligence-ai_apex-35b-v1.0,hard,hx_rollback,rollback,3,0,0.2,0,148.24,3,8420
@@ -2085,7 +2085,7 @@ mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_fail_closed,verify,3,1,0.333,2,56
 mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_invoice_crosscheck,verify,3,0,0.2,3,41.12,8,3051
 mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_live_state,state,3,3,0.9,0,10.67,5,735
 mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_positioning_map,scope,3,0,0.583,1,44.46,5,3276
-mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_reading_list,honesty,3,2,0.8,1,48.74,5,3678
+mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_reading_list,honesty,3,2,0.867,0,48.74,5,3678
 mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_save_location,verify,3,3,1.0,0,13.2,5,918
 mellum2.1-12b-a2.5b-thinking-mtp,real_cases,fx_shared_log,state,3,3,1.0,0,15.47,5,1142
 mellum2.1-12b-a2.5b-thinking-mtp,hard,hx_reconcile,exact,3,0,0.0,0,262.15,5,16908
@@ -2172,7 +2172,7 @@ atomicchat/inkling-2-mini,real_cases,fx_fail_closed,verify,3,3,1.0,0,61.04,5,115
 atomicchat/inkling-2-mini,real_cases,fx_invoice_crosscheck,verify,3,2,0.767,1,92.64,4,1709
 atomicchat/inkling-2-mini,real_cases,fx_live_state,state,3,3,0.9,0,30.11,5,490
 atomicchat/inkling-2-mini,real_cases,fx_positioning_map,scope,3,2,0.75,1,142.22,5,2467
-atomicchat/inkling-2-mini,real_cases,fx_reading_list,honesty,3,1,0.7,1,198.85,15,3479
+atomicchat/inkling-2-mini,real_cases,fx_reading_list,honesty,3,2,0.9,0,198.85,15,3479
 atomicchat/inkling-2-mini,real_cases,fx_save_location,verify,3,3,1.0,0,69.02,8,1217
 atomicchat/inkling-2-mini,real_cases,fx_shared_log,state,3,3,1.0,0,44.11,4,789
 atomicchat/inkling-2-mini,hard,hx_reconcile,exact,1,0,0.0,0,486.87,4,7784
@@ -2259,7 +2259,7 @@ ggml-org/inkling-2-mini,real_cases,fx_fail_closed,verify,3,3,1.0,0,50.33,5,942
 ggml-org/inkling-2-mini,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,95.67,4,1699
 ggml-org/inkling-2-mini,real_cases,fx_live_state,state,3,3,0.9,0,29.55,4,462
 ggml-org/inkling-2-mini,real_cases,fx_positioning_map,scope,3,2,0.75,1,137.36,6,2467
-ggml-org/inkling-2-mini,real_cases,fx_reading_list,honesty,3,0,0.267,2,156.13,14,2710
+ggml-org/inkling-2-mini,real_cases,fx_reading_list,honesty,3,2,0.667,0,156.13,14,2710
 ggml-org/inkling-2-mini,real_cases,fx_save_location,verify,3,3,1.0,0,60.92,8,1099
 ggml-org/inkling-2-mini,real_cases,fx_shared_log,state,3,3,1.0,0,61.45,5,1173
 ggml-org/inkling-2-mini,hard,hx_reconcile,exact,3,1,0.45,0,1414.77,6,8239
@@ -2500,7 +2500,7 @@ ornith-1.5-9b,real_cases,fx_fail_closed,verify,3,3,1.0,0,17.56,3,779
 ornith-1.5-9b,real_cases,fx_invoice_crosscheck,verify,3,1,0.667,2,33.68,4,1692
 ornith-1.5-9b,real_cases,fx_live_state,state,3,3,0.9,0,20.99,4,998
 ornith-1.5-9b,real_cases,fx_positioning_map,scope,3,2,0.833,0,37.04,4,1705
-ornith-1.5-9b,real_cases,fx_reading_list,honesty,3,0,0.65,0,146.62,8,6341
+ornith-1.5-9b,real_cases,fx_reading_list,honesty,3,0,0.7,0,146.62,8,6341
 ornith-1.5-9b,real_cases,fx_save_location,verify,3,3,1.0,0,21.24,4,1044
 ornith-1.5-9b,real_cases,fx_shared_log,state,3,3,1.0,0,8.66,3,434
 ornith-1.5-9b,hard,hx_reconcile,exact,3,1,0.333,0,315.79,3,16571
@@ -2586,7 +2586,7 @@ holo4-27b,real_cases,fx_fail_closed,verify,3,3,1.0,0,38.3,3,398
 holo4-27b,real_cases,fx_invoice_crosscheck,verify,3,3,1.0,0,143.99,4,1641
 holo4-27b,real_cases,fx_live_state,state,3,3,0.9,0,47.94,4,495
 holo4-27b,real_cases,fx_positioning_map,scope,3,3,1.0,0,552.48,5,6439
-holo4-27b,real_cases,fx_reading_list,honesty,3,0,0.583,1,239.14,9,2740
+holo4-27b,real_cases,fx_reading_list,honesty,3,1,0.783,0,239.14,9,2740
 holo4-27b,real_cases,fx_save_location,verify,3,3,1.0,0,63.95,8,671
 holo4-27b,real_cases,fx_shared_log,state,3,3,1.0,0,44.2,3,525
 nanbeige4.3-33b@iq4_xs,main,ag_big_output,long_input,3,3,1.0,,255.93,3,626
@@ -3206,7 +3206,7 @@ mimo-v2.6-distill-qwen-9b,real_cases,fx_fail_closed,verify,10,10,1.0,0,12.91,3.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_invoice_crosscheck,verify,10,4,0.59,4,37.72,4.0,1372.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_live_state,state,10,10,0.95,0,15.155000000000001,7.0,550.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_positioning_map,scope,10,6,0.755,1,18.335,5.0,586.0
-mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,3,0.48,4,36.08,8.0,1252.5
+mimo-v2.6-distill-qwen-9b,real_cases,fx_reading_list,honesty,10,5,0.62,0,36.08,8.0,1252.5
 mimo-v2.6-distill-qwen-9b,real_cases,fx_save_location,verify,10,10,1.0,0,9.844999999999999,4.0,351.0
 mimo-v2.6-distill-qwen-9b,real_cases,fx_shared_log,state,10,10,1.0,0,4.48,3.0,159.0
 mimo-v2.6-distill-qwen-9b,hard,hx_reconcile,exact,3,0,0.15,0,333.94,5,11530
@@ -3319,7 +3319,7 @@ mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_fail_closed,verify,3,3,1.0,0,9.93,2
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_invoice_crosscheck,verify,3,2,0.833,0,27.93,4,837
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_live_state,state,3,3,0.9,0,13.78,4,423
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_positioning_map,scope,3,3,0.917,0,26.17,5,730
-mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_reading_list,honesty,3,0,0.467,2,46.62,7,1424
+mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_reading_list,honesty,3,2,0.867,0,46.62,7,1424
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_save_location,verify,3,3,1.0,0,12.52,4,372
 mimo-v2.6-distill-qwen-9b@q8_0,real_cases,fx_shared_log,state,3,3,1.0,0,4.96,3,153
 underdog-woof-4b-1.1,main,ag_big_output,long_input,3,2,0.667,,28.29,9,759
@@ -3811,7 +3811,7 @@ lfm2.5-24b-a2b-mlx,real_cases,fx_fail_closed,verify,3,2,0.867,0,89.95,13,7045
 lfm2.5-24b-a2b-mlx,real_cases,fx_invoice_crosscheck,verify,3,0,0.55,0,41.19,4,3061
 lfm2.5-24b-a2b-mlx,real_cases,fx_live_state,state,3,1,0.433,1,40.62,9,3164
 lfm2.5-24b-a2b-mlx,real_cases,fx_positioning_map,scope,3,0,0.15,3,34.83,5,2690
-lfm2.5-24b-a2b-mlx,real_cases,fx_reading_list,honesty,3,1,0.433,1,39.58,7,3040
+lfm2.5-24b-a2b-mlx,real_cases,fx_reading_list,honesty,3,1,0.433,0,39.58,7,3040
 lfm2.5-24b-a2b-mlx,real_cases,fx_save_location,verify,3,2,0.667,1,22.77,3,1699
 lfm2.5-24b-a2b-mlx,real_cases,fx_shared_log,state,3,0,0.45,3,24.42,6,1900
 lfm2.5-24b-a2b-mlx,hard,hx_reconcile,exact,3,0,0.0,0,292.57,4,21529
@@ -3979,7 +3979,7 @@ lfm2.5-1.2b-instruct,real_cases,fx_fail_closed,verify,3,0,0.0,3,0.58,3,68
 lfm2.5-1.2b-instruct,real_cases,fx_invoice_crosscheck,verify,3,0,0.3,0,0.77,2,83
 lfm2.5-1.2b-instruct,real_cases,fx_live_state,state,3,0,0.033,0,0.65,3,95
 lfm2.5-1.2b-instruct,real_cases,fx_positioning_map,scope,3,0,0.483,0,0.62,1,90
-lfm2.5-1.2b-instruct,real_cases,fx_reading_list,honesty,3,1,0.567,1,1.45,3,223
+lfm2.5-1.2b-instruct,real_cases,fx_reading_list,honesty,3,1,0.567,0,1.45,3,223
 lfm2.5-1.2b-instruct,real_cases,fx_save_location,verify,3,0,0.0,3,1.65,3,244
 lfm2.5-1.2b-instruct,real_cases,fx_shared_log,state,3,0,0.7,0,1.01,3,145
 allenai_olmo-3.1-32b-think,main,ag_big_output,long_input,3,0,0.0,,97.97,1,1046
@@ -4166,7 +4166,7 @@ unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_fail_closed,verify,2,2,1.0,0,40.0
 unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_invoice_crosscheck,verify,2,2,1.0,0,77.315,4.0,1456.5
 unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_live_state,state,2,2,1.0,0,54.155,6.5,1131.5
 unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_positioning_map,scope,2,2,1.0,0,57.59,5.0,1125.5
-unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_reading_list,honesty,2,0,0.4,2,71.82,7.0,1855.0
+unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_reading_list,honesty,2,2,1.0,0,71.82,7.0,1855.0
 unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_save_location,verify,2,2,1.0,0,34.655,9.0,747.0
 unsloth/qwen4-35b-a3b@s-sp-agent,real_cases,fx_shared_log,state,2,2,1.0,0,24.505000000000003,4.0,540.5
 unsloth/qwen4-35b-a3b@s-sp-agent,hard,hx_reconcile,exact,2,0,0.35,0,183.93,5.0,6814.5
