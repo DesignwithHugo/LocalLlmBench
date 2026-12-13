@@ -346,6 +346,9 @@ def aggregate(rows):
     eng_tl = sorted((r["ts"], (r.get("env") or {}).get("engines"), bool((r.get("env") or {}).get("engines_live")))
                     for r in rows if r.get("ts") and (r.get("env") or {}).get("engines"))
     eng_ts = [t for t, _, _ in eng_tl]
+    base_tl = sorted((r["ts"], r["gpu_base_gb"]) for r in rows if r.get("ts") and str(r.get("test", "")).startswith("load")
+                     and r.get("gpu_base_gb") is not None and r.get("ok", True))  # GPU memory before each load, of any model
+    base_ts = [t for t, _ in base_tl]
     M = {}
     for key, tests in by.items():
         mt = meta.get(key, {})
@@ -397,12 +400,19 @@ def aggregate(rows):
             # standard context: about 1 GB above the after-load reading (Dec 13 board review: 16.2 vs 15.0 GB). fix_memory
             # leaves out runs where something else held the GPU, against the file's after-load reading.
             gb = l0.get("gpu_base_gb")
+            # each run subtracts the GPU baseline read at the latest load before it, of any model: the bench loads one model at a
+            # time, so a run after another model's load ran in a later session whose own load record was superseded (round 11:
+            # 9 runs of 25 Nov used the row's 23 Nov 0.51 GB baseline; the load right before them read 0.06)
+            def base_at(ts):
+                i = bisect.bisect_right(base_ts, ts or "") - 1
+                return base_tl[i][1] if i >= 0 and ts else gb
             if gb is not None:
                 def eng_at(ts):
                     i = bisect.bisect_right(eng_ts, ts or "") - 1
                     return engine_str(eng_tl[i][1], fmt, key, live=eng_tl[i][2]) if i >= 0 else None
-                xs = [(t, round(v["gpu_peak_gb"] - gb, 2), eng_at(v.get("ts")), v.get("ts")) for t in INUSE_DEPTHS for v in recs(t)
-                      if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx")) and v["gpu_peak_gb"] - gb > 0]
+                xs = [(t, round(v["gpu_peak_gb"] - base_at(v.get("ts")), 2), eng_at(v.get("ts")), v.get("ts")) for t in INUSE_DEPTHS
+                      for v in recs(t) if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx"))
+                      and v["gpu_peak_gb"] - base_at(v.get("ts")) > 0]
                 a["gpu_inuse"] = [r[1] for r in xs]
                 a["gpu_inuse_runs"] = xs
             env0 = l0.get("env") or {}
@@ -652,6 +662,11 @@ def step_sentence():
     s = STEP_SEEN
     if not s:
         return ""
+    mlx = s.get("mlx") or 0
+    mlx_txt = (f"; {mlx} MLX run{'' if mlx == 1 else 's'} more than {STEP_GB} GB over the lowest at the same prompt length "
+               f"{'is' if mlx == 1 else 'are'} left out the same way") if mlx else ""
+    if not s.get("n"):
+        return mlx_txt
     day = lambda d: datetime.fromisoformat(d).strftime("%b %-d")  # noqa: E731
     ds = s["days"]
     span = (f"from {day(ds[0])} to {day(ds[-1])}" if ds[0] != ds[-1] else f"on {day(ds[0])}") if ds else "in some sessions"
@@ -662,7 +677,7 @@ def step_sentence():
     ver = (", with llama.cpp " + ".".join(map(str, eng[0][:2])) + (" to " + ".".join(map(str, eng[1][:2])) if eng[1][:2] != eng[0][:2] else "")) if eng else ""
     return (f"; {span}{ver}, the GPU often held about {s['gb']:.1f} GB more for a while and then dropped "
             f"back inside one session at the same speed, so a run more than {STEP_GB} GB over the file's lowest run (for MLX, its lowest at "
-            f"the same prompt length) is left out as that, not the model: {s['n']} runs, sized against each file's kept runs")
+            f"the same prompt length) is left out as that, not the model: {s['n']} llama.cpp run{'' if s['n'] == 1 else 's'}, sized against each file's kept runs" + mlx_txt)
 
 
 def fix_memory(M):
@@ -697,12 +712,15 @@ def fix_memory(M):
             for t, x, ts in dropped:
                 base = med([y for u, y, _ in kept if k not in grows or u == t])
                 steps.append((x - base, ts, v, k in grows))
-    gg = [s_ for s_ in steps if not s_[3] and s_[2]]
+    # the sentence describes the llama.cpp step; MLX runs left out at one prompt length are counted apart (round 11: one MLX
+    # d8k run on Oct 20 stretched the window the sentence gave the llama.cpp builds)
+    gg = [s_ for s_ in steps if not s_[3]]
+    vv = [s_[2] for s_ in gg if s_[2]]
     STEP_SEEN.clear()
     if steps:
-        STEP_SEEN.update({"gb": med([s_[0] for s_ in steps]), "n": len(steps),
-                          "days": sorted(s_[1][:10] for s_ in steps if s_[1]),
-                          "llama": (min(s_[2] for s_ in gg), max(s_[2] for s_ in gg)) if gg else None})
+        STEP_SEEN.update({"gb": med([s_[0] for s_ in gg]) if gg else None, "n": len(gg), "mlx": len(steps) - len(gg),
+                          "days": sorted(s_[1][:10] for s_ in gg if s_[1]),
+                          "llama": (min(vv), max(vv)) if vv else None})
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -1768,6 +1786,13 @@ SLIP_RULE = (f"Unattended picks rank real cases minus {SLIP_PENALTY} times the s
              "model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score.")
 
 
+def cell_slips(m):
+    """', 3 serious slips in 30 runs' for a tier cell whose pick slips (round 11: the 32 GB everyday and fastest pick stamped an
+    invoice despite a mismatch in 3 of 3 runs, and neither cell said so); nothing when it has none."""
+    n = (m or {}).get("field_slips") or 0
+    return f", {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs" if n else ""
+
+
 def need_gb(m):
     """Memory a model really needs at the standard context: LM Studio's estimate, or the file size plus a little when the estimate is lower than the file."""
     est, size = m.get("mem_gb") or 0, m.get("size_gb") or 0
@@ -2064,9 +2089,9 @@ def guide_sections(ok, pickable, agents, env, K):
                 nears[r] = f"; tie with {ru['name']} ({score(m0) - score(ru):.1f}{unit} apart{after}, noise ±{band:.1f})" + nears[r]
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
-                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
+                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases{cell_slips(ev)}, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
                       cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs" + nears["sf"]),
-                      cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases" + nears["fast"])])
+                      cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases{cell_slips(fast)}" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
     t_tiers += "\n\n" + SLIP_RULE
     tier_note = regrade_note(tier_ms, "These picks")

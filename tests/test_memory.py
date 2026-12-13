@@ -82,6 +82,23 @@ class InUseMemory(unittest.TestCase):
         self.assertIn("about 8.3 GB more", txt)
         self.assertIn("on Nov 16, with llama.cpp 2.76, the GPU", txt)
 
+    def test_step_window_counts_llama_cpp_runs_only(self):
+        # round 11: one MLX d8k run on Oct 20 stretched the window the sentence gives the llama.cpp builds
+        self.fix(row("g", 13.1, [("short", 13.8, "llama.cpp 2.76.0", "2026-11-16T10:00:00")] * 6
+                     + [("d32k", 22.1, "llama.cpp 2.76.0", "2026-11-16T10:05:00")], engine="llama.cpp 2.76.0"),
+                 row("x", 7.0, [("d8k", 7.0, "MLX 1.13.1", "2026-10-20T10:00:00")] * 5 + [("d8k", 17.9, "MLX 1.13.1", "2026-10-20T10:09:00")],
+                     engine="MLX 1.13.1", format="MLX 4bit"))
+        txt = report.step_sentence()
+        self.assertIn("on Nov 16, with llama.cpp 2.76", txt)
+        self.assertNotIn("Oct 20", txt)
+        self.assertIn("1 llama.cpp run,", txt)
+        self.assertIn("1 MLX run more than", txt)
+
+    def test_tier_cell_names_slips(self):
+        self.assertEqual(report.cell_slips({"field_slips": 3, "field_runs": 30}), ", 3 serious slips in 30 runs")
+        self.assertEqual(report.cell_slips({"field_slips": 1, "field_runs": 30}), ", 1 serious slip in 30 runs")
+        self.assertEqual(report.cell_slips({"field_slips": 0, "field_runs": 30}), "")
+
     def test_mtp_off_rows_kept_apart(self):
         # round 10: MTP-on runs (29.3 GB) and @nomtp runs (25.5 GB) in one group let a 0.02 GB difference pick the figure
         M = self.fix(row("m", 29.0, [29.3] * 6), row("m@nomtp", 25.0, [25.5] * 6))

@@ -48,10 +48,10 @@
 <circle class="dot" cx="306.1" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b Q4_K: 99% quality, 51.8 tok/s, 26.2 GB at 64k</title></circle>
 <circle class="dot" cx="316.0" cy="164.3" r="3.6"><title>clover-35b-a3b-preview IQ4_XS: 99% quality, 53.8 tok/s, 23.2 GB at 64k</title></circle>
 <circle class="dot" cx="114.0" cy="164.3" r="3.6"><title>baai_arex-2: 99% quality, 12.6 tok/s, 26.9 GB at 64k</title></circle>
-<circle class="dot" cx="123.0" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_XL: 99% quality, 14.5 tok/s, 29.3 GB at 64k</title></circle>
+<circle class="dot" cx="123.0" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_XL: 99% quality, 14.5 tok/s, 29.6 GB at 64k</title></circle>
 <circle class="dot" cx="131.7" cy="164.3" r="3.6"><title>ternary-bonsai-2.5-27b: 99% quality, 16.2 tok/s, 16.1 GB at 64k</title></circle>
 <circle class="dot" cx="150.6" cy="164.3" r="3.6"><title>ornith-1.5-122b: 99% quality, 20.1 tok/s, 45.7 GB at 64k</title></circle>
-<circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 99% quality, 62.0 tok/s, 29.9 GB at 64k</title></circle>
+<circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 99% quality, 62.0 tok/s, 30.0 GB at 64k</title></circle>
 <circle class="dot" cx="110.6" cy="164.3" r="3.6"><title>lbs-27b: 99% quality, 11.9 tok/s, 28.5 GB at 64k</title></circle>
 <circle class="dot" cx="122.2" cy="164.3" r="3.6"><title>qwopus3.8-27b-coder-flash: 99% quality, 14.3 tok/s, 29.3 GB at 64k</title></circle>
 <circle class="dot" cx="110.8" cy="164.3" r="3.6"><title>nousresearch_arete-27b: 99% quality, 12.0 tok/s, 28.5 GB at 64k</title></circle>
@@ -89,7 +89,7 @@
 <circle class="dot" cx="151.0" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_XS (atomicchat): 95% quality, 20.2 tok/s, 26.1 GB at 64k</title></circle>
 <circle class="dot" cx="154.8" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_NL: 95% quality, 20.9 tok/s, 28.8 GB at 64k</title></circle>
 <circle class="dot" cx="152.5" cy="185.6" r="3.6"><title>inkling-2-mini IQ4_XS: 95% quality, 20.5 tok/s, 26.3 GB at 64k</title></circle>
-<circle class="dot" cx="140.8" cy="185.6" r="3.6"><title>qwopus3.8-27b-flash-v2: 95% quality, 18.1 tok/s, 29.3 GB at 64k</title></circle>
+<circle class="dot" cx="140.8" cy="185.6" r="3.6"><title>qwopus3.8-27b-flash-v2: 95% quality, 18.1 tok/s, 29.6 GB at 64k</title></circle>
 <circle class="dot" cx="319.8" cy="190.9" r="3.6"><title>nvidia-nemotron-3.5-lightning-30b-a3b: 94% quality, 54.6 tok/s, 28.2 GB at 64k</title></circle>
 <circle class="dot" cx="352.1" cy="190.9" r="3.6"><title>qwen3.6-35b-a3b: 94% quality, 61.2 tok/s, 26.6 GB at 64k</title></circle>
 <circle class="dot" cx="325.2" cy="190.9" r="3.6"><title>ternary-bonsai-2-9b: 94% quality, 55.7 tok/s, 24.8 GB at 64k</title></circle>
