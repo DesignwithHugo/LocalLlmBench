@@ -1460,7 +1460,8 @@ def use_case_sections(pickable, agents, ok):
         ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
          lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents; key facts covered "
                    f"{f(m.get('smax_coverage'), 0)}, faithfulness {f(m.get('smax_faith'), 0)}), "
-                   f"{m.get('smax_slips', 0)} serious slip{'' if m.get('smax_slips', 0) == 1 else 's'} in {m.get('smax_n')} runs"),
+                   f"{m.get('smax_slips', 0)} serious slip{'' if m.get('smax_slips', 0) == 1 else 's'} in {m.get('smax_n')} runs"
+                   + (f", {f(m['smax_sec'] / 60, 0)} min per run" if m.get("smax_sec") else "")),
     ]
     rows, blocks = [], []
     for use, label, pool, fn, why in uses:
