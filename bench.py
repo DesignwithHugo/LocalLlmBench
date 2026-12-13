@@ -2044,7 +2044,7 @@ def run_judges(models, rejudge=None):
     for j, items in work.items():
         check_pause()
         log(f"== judging with {j}: {len(items)} answers")
-        c = Ctx({"key": j, "format": next((m.get("format") for m in models if m["key"] == j), ""), "path": ""})
+        c = Ctx(judge_ctx_model(next((m for m in models if m["key"] == j), {"key": j})))
         if not c.ensure(32768):
             log(f"  judge {j} failed to load"); continue
         for a in items:
@@ -2060,6 +2060,14 @@ def run_judges(models, rejudge=None):
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score,
                     "note": (ans or err or "")[:300], "final": True, "test": f"judge:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
         L.unload_all()
+
+
+def judge_ctx_model(m):
+    """What a judge's Ctx needs from its listed model: the key plus the id LM Studio loads it by. A key kept by alias_keys
+    (e.g. 'unsloth/qwen4-35b-a3b' once LM Studio lists 'qwen4-35b-a3b@q4_k_s') only loads through load_key (Dec 13:
+    the panel's Qwen4 judge failed to load without it)."""
+    return {"key": m["key"], "load_key": m.get("load_key"), "alt_keys": m.get("alt_keys") or [],
+            "format": m.get("format") or "", "path": m.get("path") or ""}
 
 
 LISTED = [[]]  # every model LM Studio lists, set by main() each pass (judges may sit outside --only or a hold)
@@ -2112,7 +2120,7 @@ def run_panel_judges(models, res, panel, rejudge=None):
     for jb, jobs in loads.items():
         check_pause()
         log(f"== judging with {jb} (panel {panel['tag']}): {len(jobs)} grades, {left} panel grades still to do")
-        c = Ctx({"key": jb, "format": (pool[jb].get("format") or ""), "path": ""})
+        c = Ctx(judge_ctx_model(pool[jb]))
         if not c.ensure(32768):
             JUDGE_LOAD_FAILED[jb] = time.time()
             log(f"  judge {jb} failed to load; its grades wait 6 h, the rest of the panel goes on"); continue
