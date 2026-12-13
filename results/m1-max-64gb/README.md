@@ -771,7 +771,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | zoomgain-9b (GGUF) | GGUF Q4_K_M | 11.5 | 38.7 | 18.51 | 384 | 256k | **97** | 94 | 79 |
 | twil-8b (GGUF) | GGUF Q4_K_M | 18.2 | 26.4 | 26.20 | 189 | 128k | **97** | 86 | 76 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, unsloth) | GGUF Q4_K_XL | 18.0 | 83.8 | 8.25 | 828 | 128k | **97** | 95 | 70 |
-| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.3 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
+| kwaipilot_kat-coder-v2.5-dev (GGUF) | GGUF Q4_K_M | 24.8 | 58.6 | 11.08 | 578 | 256k | **97** | 94 | 84 |
 | apexintelligence-ai_apex-35b-v1.0 (GGUF) | GGUF Q4_K_M | 26.7 | 53.0 | 11.08 | 565 | 256k | 97 | **98** | 87 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF, re-run 20261205, unsloth) | GGUF Q4_K_XL | 18.0 | 80.0 | 8.18 | 833 | 64k | **97** | 96 | 66 |
 | flint Q6_K (GGUF) | GGUF Q6_K | 37.3 | 53.8 | 12.22 | 485 | 256k | **97** | 97 | 78 |
@@ -790,7 +790,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | **inkling-2-mini Q4_K_M (GGUF)** | GGUF Q4_K_M | 28.9 | 21.1 | 61.04 | 100 | 256k | 95 | 98 | **99** |
 | inkling-2-mini IQ4_NL (GGUF) | GGUF IQ4_NL | 28.8 | 20.9 | 60.25 | 102 | 256k | 95 | **96** | 93 |
 | inkling-2-mini IQ4_XS (GGUF) | GGUF IQ4_XS | 26.3 | 20.5 | 61.98 | 100 | 64k | **95** | - | - |
-| qwopus3.8-27b-flash-v2 (GGUF) | GGUF Q4_K_M | 29.6 | 18.1 | 71.68 | 104 | 256k | 95 | **97** | 80 |
+| qwopus3.8-27b-flash-v2 (GGUF) | GGUF Q4_K_M | 29.7 | 18.1 | 71.68 | 104 | 256k | 95 | **97** | 80 |
 | nvidia-nemotron-3.5-lightning-30b-a3b (GGUF) | GGUF Q4_K_M | 28.2 | 54.6 | 11.38 | 630 | **1024k** | 94 | 96 | 73 |
 | qwen3.6-35b-a3b (GGUF) | GGUF Q4_K_M | 26.6 | 61.2 | 11.25 | 561 | 256k | 94 | **95** | 75 |
 | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | GGUF Q4_K_M | 26.5 | 52.4 | 11.76 | 528 | 256k | 94 | **98** | 95 |

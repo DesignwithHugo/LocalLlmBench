@@ -1,8 +1,10 @@
 """Planted cases for report.fix_memory's in-use GPU figure (board review rounds 7 to 9): one figure per file, from the newest
 engine build with enough speed runs (by the engine each run ran on), without the November ~9 GB step, at the longest prompt
 for MLX."""
+import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -126,6 +128,46 @@ class InUseMemory(unittest.TestCase):
         M = self.fix(row("m", 7.0, []), row("m@omlx", 7.0, [9.5] * 6))
         self.assertEqual(M["m"]["mem_gb"], 8.0)
         self.assertEqual(M["m@omlx"]["mem_gb"], 9.5)
+
+
+
+def runs_rows(extra_loads):
+    """A row loaded on 23 Nov (baseline 0.5 GB) whose six short runs come from a later session (25 Nov 04:50) with no load
+    record of its own, plus other models' loads around them."""
+    rows = [{"type": "meta", "model": "m", "test": "meta", "final": False, "ts": "2026-11-23T09:59:00",
+             "meta": {"key": "m", "format": "gguf", "size_bytes": 5e9, "quant": "Q4_K_M"}},
+            {"model": "m", "test": "load_std", "rep": 0, "ok": True, "final": True, "ctx": 65536, "gpu_base_gb": 0.5,
+             "gpu_after_gb": 8, "gpu_model_gb": 7.5, "ts": "2026-11-23T10:00:00",
+             "env": {"engines": [{"model_format": "gguf", "name": "llama.cpp-mac", "version": "2.81.0"}]}}]
+    rows += [{"model": "m", "test": "short", "rep": i, "ok": True, "final": True, "ctx": 65536, "gpu_peak_gb": 9.0,
+              "ts": f"2026-11-25T04:5{i}:00"} for i in range(6)]
+    return rows + [{"model": k, "test": "load_std", "rep": 0, "ok": True, "final": True, "ctx": 65536, "gpu_base_gb": b, "ts": ts}
+                   for k, b, ts in extra_loads]
+
+
+class RunBaseline(unittest.TestCase):
+    """Round 11 and 12: each run subtracts the idle GPU baseline read at the load nearest in time, of any model."""
+
+    def test_nearest_idle_load_wins(self):
+        rows = runs_rows([("x", 0.20, "2026-11-24T22:28:00"), ("x@mtp", 0.06, "2026-11-25T04:57:00"),
+                          ("y", 8.5, "2026-11-25T04:56:30")])  # y started with another model on the GPU: skipped
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "results.jsonl")
+            with open(path, "w") as fh:
+                fh.write("\n".join(json.dumps(r) for r in rows) + "\n")
+            old = report.RESULTS
+            report.RESULTS = path
+            try:
+                loaded = report.load()  # drops the @mtp row, keeps its baseline
+                self.assertFalse(any(r["model"].endswith("@mtp") for r in loaded))
+                _, M = report.aggregate(loaded)
+            finally:
+                report.RESULTS = old
+        self.assertEqual(M["m"]["gpu_inuse"], [8.94] * 6)
+
+    def test_without_other_loads_the_rows_own_baseline(self):
+        _, M = report.aggregate(runs_rows([]))
+        self.assertEqual(M["m"]["gpu_inuse"], [8.5] * 6)
 
 
 if __name__ == "__main__":
