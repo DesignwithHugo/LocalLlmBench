@@ -52,6 +52,10 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
             add(key, label, "memory", "error", f"memory {mem} GB is below the file size {size} GB (a model can't use less than its weights)")
         if mem and mem > ram_gb:
             add(key, label, "memory", "error", f"memory {mem} GB is more than this Mac's {ram_gb} GB")
+        fids = m.get("fids") or []
+        if len(fids) > 1:
+            add(key, label, "file", "warn", f"its runs come from {len(fids)} versions of the model file (replaced or re-downloaded "
+                                            "mid-run): invalidate the older runs or re-run the pick")
         if (m.get("agent_n") or 0) and (m.get("field_n") or 0) < field_tasks:
             add(key, label, "incomplete", "warn", f"real cases {m.get('field_n') or 0}/{field_tasks} tasks done")
         # latest re-run on a newer runtime: the same file should score about the same. Only the latest round counts, and the
@@ -91,7 +95,7 @@ def section(findings, names=None):
     """Markdown for the core report."""
     names = names or {}
     if not findings:
-        return ["## Pick checks", "", "Every pick passed the automatic checks (engine, memory, ranges, completeness, re-run drift, agreement).", ""]
+        return ["## Pick checks", "", "Every pick passed the automatic checks (engine, file, memory, ranges, completeness, re-run drift, agreement).", ""]
     order = {"error": 0, "warn": 1, "info": 2}
     rows = sorted(findings, key=lambda x: (order.get(x["severity"], 3), x["pick"]))
     L = ["## Pick checks", "", "Automatic re-check of every pick on each build. Errors mean the pick or its numbers can't be trusted yet.", "",

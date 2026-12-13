@@ -11,6 +11,8 @@ DELETERS = {
     ("bench.py", "clear_omlx_cache"): "empties LM Studio's oMLX prompt cache, never model files",
     ("bench.py", "delete_when_done"): "the only model deleter: entries the user listed in data/delete_when_done.json",
     ("bench.py", "main"): "removes the previous smoke-test results file",
+    ("bench.py", "write_json"): "removes its own temporary copy when a state-file write fails",
+    ("bench.py", "backup_results"): "removes its own results backups in data/backup/ beyond the newest seven",
 }
 DELETE_CALLS = {"os.remove", "os.unlink", "os.rmdir", "os.removedirs", "shutil.rmtree", "shutil.move"}
 

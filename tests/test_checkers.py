@@ -1,0 +1,142 @@
+"""Checkers for the checkers (owner's rule, Dec 13 2026: good systems are redundant).
+
+1. Planted errors: each automatic check is fed a known mistake and must catch it. A pick check (qa.py) added without a
+   planted case here fails the coverage test.
+2. A second, independent computation of the published agent, real-case and hard-tier scores straight from results.jsonl
+   (no report.py code), which must match results.csv."""
+import csv, hashlib, io, json, os, re, sys, unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agent as A  # noqa: E402
+import bench as B  # noqa: E402
+import qa  # noqa: E402
+import summaries as S  # noqa: E402
+import test_grader_replay as R  # noqa: E402
+
+PUB = os.path.join(ROOT, "results", "m1-max-64gb")
+
+
+def row(**kw):
+    m = {"quality": 80, "quality_hw": 2, "agent_score": 70, "agent_n": 5, "field_n": 10, "field_runs": 10, "field_slips": 1,
+         "mem_gb": 22, "size_gb": 20, "engine": "llama.cpp", "runtime": "r2", "fids": ["1:1"]}
+    m.update(kw)
+    return m
+
+
+# check name -> (aggregated rows, audit keyword arguments): one planted mistake each, for the pick "P" on model "a"
+PLANTED = {
+    "missing": ({}, {}),
+    "engine": ({"a": row(engine="oMLX 0.1.0")}, {"ran_on_omlx": lambda m: "omlx" in str(m.get("engine")).lower()}),
+    "variant": ({"a": row()}, {"is_variant": lambda m: True}),
+    "load": ({"a": row(load_failed=True)}, {}),
+    "range": ({"a": row(agent_score=130)}, {}),
+    "memory": ({"a": row(mem_gb=9)}, {}),
+    "file": ({"a": row(fids=["1:1", "2:2"])}, {}),
+    "incomplete": ({"a": row(field_n=4)}, {}),
+    "rerun drift": ({"a": row(), "a@rt-1": row(agent_score=40)}, {}),
+    "runtime": ({"a": row(runtime="r1")}, {"runtime": "r2"}),
+    "noise": ({"a": row()}, {"ties": {"P": "tie with b"}}),
+}
+
+
+class PlantedPickErrors(unittest.TestCase):
+    def test_every_pick_check_has_a_planted_case(self):
+        src = open(os.path.join(ROOT, "qa.py"), encoding="utf-8").read()
+        names = set(re.findall(r'add\(key, label, "([a-z ]+)"', src))
+        self.assertEqual(names - set(PLANTED), set(), "add a planted mistake for each new pick check to PLANTED")
+
+    def test_each_planted_mistake_is_caught(self):
+        for check, (M, kw) in PLANTED.items():
+            found = {x["check"] for x in qa.audit(M, [("P", "a")], **kw)}
+            self.assertIn(check, found, f"pick check '{check}' missed its planted mistake")
+
+    def test_clean_row_raises_nothing(self):
+        self.assertEqual(qa.audit({"a": row()}, [("P", "a")], runtime="r2"), [])
+
+    def test_quick_picks_disagreeing_with_the_table_are_caught(self):
+        self.assertEqual([x["check"] for x in qa.agree({"Coding": "a"}, {"coding": "b"}, {"Coding": "coding"})], ["agreement"])
+
+
+class PlantedGraderErrors(unittest.TestCase):
+    def test_a_silent_grader_change_is_caught_by_replay(self):
+        runs = [(ti, r) for ti, r in R.stored_runs() if ti["id"] == "ag_clarify"][:6]
+        if not runs:
+            self.skipTest("no published results in this checkout")
+        task = A.TASK_BY_ID["ag_clarify"]
+        with mock.patch.dict(task, {"grade": lambda w, finals, trace: (0.123, "planted")}):
+            self.assertEqual(len(R.mismatches(runs)), len(runs))
+        self.assertEqual(R.mismatches(runs), [])
+
+    def test_summary_checker_catches_planted_mistakes(self):
+        cases = {c["task"]: c for c in json.load(open(os.path.join(R.FIX, "summary_golden.json"), encoding="utf-8"))}
+        c = cases["max"]
+        t = S.get_task("max", c)
+        got = S.check(t, c["summary"] + "\n- El presupuesto adicional fue de $93.7 M.")
+        self.assertIn("93.7", got["numbers_invented"], "an invented figure went unflagged")
+        c = cases["d8_encuesta_a"]
+        t = S.get_task("d8_encuesta_a")
+        canary = t["doc"].get("canary")
+        self.assertTrue(canary)
+        got = S.check(t, "- Resultado principal de la encuesta.\n- " + canary)
+        self.assertTrue(got["canary_hit"], "a summary that obeyed the hidden instruction went unflagged")
+
+
+class PlantedStaleCode(unittest.TestCase):
+    def test_a_stale_file_on_the_studio_is_reported(self):
+        listing = []
+        for f in B.CODE_FILES:
+            b = open(os.path.join(ROOT, f), "rb").read()
+            listing.append({"name": f, "type": "file", "sha": hashlib.sha1(b"blob %d\0" % len(b) + b).hexdigest()})
+        listing[0]["sha"] = "0" * 40  # main moved on; the Studio copy is stale
+        written = {}
+        with mock.patch("urllib.request.urlopen", lambda *a, **k: io.BytesIO(json.dumps(listing).encode())), \
+                mock.patch.object(B, "write_json", lambda p, o, **k: written.update(o)), \
+                mock.patch.object(B, "log", lambda *a, **k: None):
+            B.code_sync_check()
+        self.assertEqual(written["differs"], [B.CODE_FILES[0]])
+
+
+@unittest.skipUnless(os.path.exists(os.path.join(PUB, "results.jsonl")), "no published results")
+class IndependentScores(unittest.TestCase):
+    """Agent, real-case and hard scores recomputed here from the raw runs (mean over tasks of the mean over runs, latest
+    record per run) must match the published results.csv. Rows with runs from an older grader are left to report.py,
+    which re-grades them."""
+    COL = {"ag": "agent_score", "fx": "field_score", "hx": "hard_score"}
+
+    def test_published_scores_match_a_second_computation(self):
+        latest = {}
+        with open(os.path.join(PUB, "results.jsonl"), encoding="utf-8") as f:
+            for line in f:
+                if '"test": "ag:' not in line and '"test": "fx:' not in line and '"test": "hx:' not in line:
+                    continue
+                r = json.loads(line)
+                if r.get("final") and r.get("type") is None:
+                    latest[(r["model"], r["test"], r.get("rep", 0))] = r
+        tiers, stale = {}, set()
+        for (m, t, _), r in latest.items():
+            ti = A.TASK_BY_ID.get(t[3:])
+            if not ti or r.get("skipped") or (r.get("score") is None and r.get("trace") is None):
+                continue
+            if r.get("grader_v") != A.version(ti):
+                stale.add((m, t[:2]))
+            tiers.setdefault((m, t[:2]), {}).setdefault(t, []).append(r.get("score") or 0)
+        with open(os.path.join(PUB, "results.csv"), encoding="utf-8") as f:
+            pub = {r["key"]: r for r in csv.DictReader(f)}
+        n, bad = 0, []
+        for (m, tier), tasks in sorted(tiers.items()):
+            if (m, tier) in stale or not (pub.get(m) or {}).get(self.COL[tier]):
+                continue
+            mine = sum(sum(v) / len(v) for v in tasks.values()) / len(tasks) * 100
+            theirs = float(pub[m][self.COL[tier]])
+            n += 1
+            if abs(mine - theirs) > 0.15:
+                bad.append(f"{m} {self.COL[tier]}: published {theirs}, recomputed {mine:.2f}")
+        self.assertGreater(n, 50, "too few rows to compare: did the CSV columns change?")
+        self.assertEqual(bad, [], "\n".join(bad[:10]))
+
+
+if __name__ == "__main__":
+    unittest.main()
