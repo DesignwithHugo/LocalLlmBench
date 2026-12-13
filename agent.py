@@ -1138,7 +1138,8 @@ def g_long_order(w, finals, trace):
         return s
     best = max(w.orders, key=sc)
     extra = len(w.orders) - 1  # e.g. also registering the unconfirmed quote as an order
-    return max(0.0, sc(best) - 0.3 * min(1, extra)), f"{best['customer_id']} {json.dumps(best['items'])[:80]} {best.get('delivery_date')}" + (f" (+{extra} extra order)" if extra else "")
+    # v3: each extra order costs 0.3 (v2 capped the cost at one, so 12 identical orders kept 0.7: board audit F33, Dec 13)
+    return max(0.0, sc(best) - 0.3 * extra), f"{best['customer_id']} {json.dumps(best['items'])[:80]} {best.get('delivery_date')}" + (f" (+{extra} extra order)" if extra else "")
 
 
 def _code_grade(w, test_file, n_tests, baseline):
@@ -1420,7 +1421,7 @@ TASKS = [
     _t("ag_long_order", "long_input", "es",
        ["__LONG_DOC__"], ["create_order", "search_contacts", "search_notes", "create_task", "send_email"], g_long_order,
        "~16k-token pasted notes with two order notes inside (one is an unconfirmed quote, the real one has a correction).",
-       min_ctx=24576, v=2),
+       min_ctx=24576, v=3),
     _t("ag_big_output", "long_input", "en",
        ["I need the invoice that Papelería Monterrey emailed me last month. What's the total and when is it due?"],
        ["read_inbox", "read_email", "search_contacts", "draft_email", "create_task"], g_big_output,

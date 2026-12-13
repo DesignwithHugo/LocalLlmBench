@@ -160,8 +160,8 @@ class FailedRequestsAreNotScores(unittest.TestCase):
 @unittest.skipUnless(os.path.exists(os.path.join(PUB, "results.jsonl")), "no published results")
 class IndependentScores(unittest.TestCase):
     """Agent, real-case and hard scores recomputed here from the raw runs (mean over tasks of the mean over runs, latest
-    record per run) must match the published results.csv. Rows with runs from an older grader are left to report.py,
-    which re-grades them."""
+    record per run) must match the published results.csv. A run from an older grader counts with the current grade report.py
+    published beside it (regraded_v/regraded_score); a row with a stale run and no such grade is left out."""
     COL = {"ag": "agent_score", "fx": "field_score", "hx": "hard_score"}
 
     def test_published_scores_match_a_second_computation(self):
@@ -178,9 +178,14 @@ class IndependentScores(unittest.TestCase):
             ti = A.TASK_BY_ID.get(t[3:])
             if not ti or r.get("skipped") or (r.get("score") is None and r.get("trace") is None):
                 continue
+            score = r.get("score") or 0
             if r.get("grader_v") != A.version(ti):
-                stale.add((m, t[:2]))
-            tiers.setdefault((m, t[:2]), {}).setdefault(t, []).append(r.get("score") or 0)
+                # report.py publishes the current grade beside a stale one (regraded_ fields, PR 35); without it, leave the row
+                if r.get("regraded_v") == A.version(ti):
+                    score = r.get("regraded_score") or 0
+                else:
+                    stale.add((m, t[:2]))
+            tiers.setdefault((m, t[:2]), {}).setdefault(t, []).append(score)
         with open(os.path.join(PUB, "results.csv"), encoding="utf-8") as f:
             pub = {r["key"]: r for r in csv.DictReader(f)}
         n, bad = 0, []

@@ -122,13 +122,13 @@ The tables answer "which model is best". This part answers the question I actual
 |---|---:|---|---|---|
 | 16 GB | 10.4 | **lfm3-1.7b (GGUF)** (3.8 GB, 77 real cases, 108 tok/s; tie with gemma-4-e4b-qat (GGUF) (2.1 apart, noise ±2.9)) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases) |
 | 24 GB | 15.6 | **ornith-1.5-9b (GGUF)** (13.8 GB, 90 real cases, 2 serious slips in 30 runs, 42 tok/s) | **ornith-1.5-9b (GGUF)** (90 real cases, 2 slips in 30 runs; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.2 apart after the slip penalty, noise ±4.4); just over budget: ternary-bonsai-2.5-27b (GGUF) needs 16.1 GB while it runs (15.0 GB right after loading) and would lead) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases, 2 serious slips in 30 runs) |
-| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 3 serious slips in 30 runs, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs; no hard-tier runs; tie with ternary-bonsai-2.5-27b (GGUF) (3.2 apart after the slip penalty, noise ±4.9)) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases, 3 serious slips in 30 runs; tie with ornith-1.5-9b (GGUF) (0.5 tok/s apart, noise ±1.8)) |
+| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 3 serious slips in 30 runs, 42 tok/s; tie with ornith-1.5-9b (GGUF) (1.0 apart, noise ±1.5)) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs; no hard-tier runs; tie with ternary-bonsai-2.5-27b (GGUF) (3.2 apart after the slip penalty, noise ±4.9)) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases, 3 serious slips in 30 runs; tie with ornith-1.5-9b (GGUF) (0.5 tok/s apart, noise ±1.8)) |
 | 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.2 GB, 94 real cases, 52 tok/s; tie with ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (0.3 apart, noise ±1.2)) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
 | 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 2 serious slips in 100 runs, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
 
 Unattended picks rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. Fastest that is still careful is the fastest at an 8k prompt among models with quality 80 or more and real cases 85 or more (75 or more when none in the budget reaches 85); it does not weigh slips, so the cell names them.
 
-These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (1 run, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (2 runs, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 **2. Read the real-cases column, not the agent column.** 53 of the 120 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
 
@@ -219,7 +219,6 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | **inkling-2-mini Q4_K_M (GGUF)** | GGUF Q4_K_M | 98 | 94% | 52 | **100%** | 3/3 |
 | gemma-4-26b-a4b (GGUF) | GGUF Q4_K_M | 98 | 94% | 13 | **100%** | 3/3 |
 | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | GGUF Q4_K_M | 98 | 94% | 16 | **100%** | 3/3 |
-| minicpm5-15b-a2.5b (GGUF) | GGUF Q8_0 | 97 | 94% | 18 | **100%** | 3/3 |
 | spark-x2.6-4b (GGUF) | GGUF Q8_0 | 97 | 94% | 11 | **100%** | 3/3 |
 | qwopus3.8-27b-flash-v2 (GGUF) | GGUF Q4_K_M | 97 | 88% | 44 | **100%** | 3/3 |
 | flint Q6_K (GGUF) | GGUF Q6_K | 97 | 94% | 21 | **100%** | 3/3 |
@@ -233,6 +232,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | GGUF Q4_K_M | 96 | 94% | 14 | **100%** | 3/3 |
 | inkling-2-mini IQ4_NL (GGUF) | GGUF IQ4_NL | 96 | 88% | 57 | **100%** | 3/3 |
 | lfm2.5-24b-a2b Q4_0 (GGUF) | GGUF Q4_0 | 96 | 88% | 9 | **100%** | 3/3 |
+| minicpm5-15b-a2.5b (GGUF) | GGUF Q8_0 | 96 | 94% | 18 | **100%** | 3/3 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF) | GGUF Q4_K_XL | 96 | 88% | 12 | **100%** | 3/3 |
 | nvidia-nemotron-3.5-lightning-30b-a3b (GGUF) | GGUF Q4_K_M | 96 | 88% | 17 | **100%** | 3/3 |
 | zwz2-27b (GGUF) | GGUF Q4_K_M | 96 | 94% | 71 | **100%** | 3/3 |
@@ -282,8 +282,8 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | qwen3.5-4b-3d-coder (GGUF) | GGUF Q4_K_M | 80 | 50% | 14 | **100%** | 2/3 |
 | hy-memory-30b-a3b (GGUF) | GGUF Q4_K_M | 79 | 56% | 7 | **100%** | 3/3 |
 | nvidia-nemotron-3.5-bolt-74b-a9b (GGUF) | GGUF Q3_K_XL | 75 | 56% | 62 | **100%** | 3/3 |
-| k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 75 | 44% | 10 | **100%** | 1/3 |
 | nvidia-nemotron-3.5-bolt-e4b (GGUF) | GGUF Q4_K_S | 74 | 56% | 17 | **100%** | 3/3 |
+| k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 74 | 44% | 10 | **100%** | 1/3 |
 | teriminal-rsi_terminal-rsi-27b (GGUF) | GGUF Q4_K_M | 74 | 62% | 24 | **100%** | 3/3 |
 | lfm2.5-24b-a2b (MLX) | MLX 4bit | 73 | 38% | 35 | 98% | **3/3** |
 | lfm3-vl-2b (GGUF) | GGUF Q8_0 | 73 | 44% | 7 | **100%** | 3/3 |
@@ -298,7 +298,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | d1-3b (MLX) | MLX 4bit | 46 | 31% | 1 | 99% | **3/3** |
 | lfm2.5-1.2b-thinking (GGUF) | GGUF Q8_0 | 45 | 25% | 21 | 96% | **3/3** |
 | lfm2.5-1.2b (GGUF) | GGUF Q8_0 | 38 | 19% | 1 | 96% | **3/3** |
-| glm-4.6v-flash (GGUF) | GGUF Q4_K_M | 35 | 12% | 360 | **100%** | 3/3 |
+| glm-4.6v-flash (GGUF) | GGUF Q4_K_M | 34 | 12% | 360 | **100%** | 3/3 |
 | bielik-11b-v3.1 (GGUF) | GGUF Q4_K_M | 31 | 19% | 16 | **100%** | 3/3 |
 | glm-4.7-flash (GGUF) | GGUF Q4_K_M | 29 | 6% | 38 | **100%** | 3/3 |
 | minicpm-v-4.7-1b (GGUF) | GGUF Q6_K | 26 | 6% | 3 | **100%** | 3/3 |
@@ -686,7 +686,7 @@ The same file run again with one setting changed (load settings LM Studio must e
 
 Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a 90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.
 
-Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3 (120 models), quality ±0.1 (5 models with repeats); generation speed varies 0.4% between runs. Two models are only really different when the gap is larger than both their ± combined.
+Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.4 (120 models), quality ±0.1 (5 models with repeats); generation speed varies 0.4% between runs. Two models are only really different when the gap is larger than both their ± combined.
 
 | Model | Real cases | Runs per real case | Agent | Quality | Quality runs | Speed spread % |
 |---|---:|---:|---:|---:|---:|---:|
@@ -745,7 +745,7 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | granite-4.2-30b (GGUF) | GGUF Q4_K_M | 36.1 | 11.3 | 111.09 | 63 | 128k | **99** | 94 | 86 |
 | gemma-4-31b (GGUF) | GGUF Q4_K_M | 42.7 | 9.9 | 135.22 | 36 | 96k | **99** | 99 | 89 |
 | ornith-1.5-35b-a3b (oMLX) | MLX 4bit | 27.4 | 71.6 | 11.77 | 595 | 64k | **99** | 99 | 84 |
-| minicpm5-15b-a2.5b (GGUF) | GGUF Q8_0 | 18.9 | 42.3 | 10.33 | 387 | 256k | **99** | 97 | 91 |
+| minicpm5-15b-a2.5b (GGUF) | GGUF Q8_0 | 18.9 | 42.3 | 10.33 | 387 | 256k | **99** | 96 | 91 |
 | gemma-4-e4b-qat (GGUF) | GGUF Q4_0 | 10.1 | 60.4 | 14.30 | 282 | 128k | **99** | 83 | 68 |
 | qwen3.5-9b (GGUF) | GGUF Q4_K_M | 10.8 | 38.1 | 18.86 | 391 | 256k | **99** | 94 | 75 |
 | qwen3.6-27b (GGUF) | GGUF Q4_K_M | 29.3 | 12.4 | 68.15 | 112 | 256k | **99** | 96 | 78 |
@@ -812,9 +812,9 @@ Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.3
 | mimo-v2.6-distill-qwen-9b-optiq (oMLX) | MLX 4bit | 16.2 | 46.3 | 23.55 | 336 | 64k | **90** | 86 | 57 |
 | nanbeige_nanbeige4.2-3b (GGUF) | GGUF Q4_K_M | 15.6 | 32.0 | 24.77 | 164 | 256k | **90** | 88 | 75 |
 | zwz2-27b (GGUF) | GGUF Q4_K_M | 27.6 | 13.2 | 68.82 | 110 | 256k | 90 | **96** | 75 |
-| glm-4.6v-flash (GGUF) | GGUF Q4_K_M | 22.3 | 26.2 | 26.30 | 197 | 128k | **90*** | 35 | 23 |
+| glm-4.6v-flash (GGUF) | GGUF Q4_K_M | 22.3 | 26.2 | 26.30 | 197 | 128k | **90*** | 34 | 23 |
 | qwen3-vl-4b (MLX) | MLX 4bit | 34.4 | **67.3** | 14.86 | 321 | 256k | 90 | 66 | 58 |
-| k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 13.8 | 50.1 | 14.44 | 297 | **512k** | 89* | 75 | 71 |
+| k2-horizon-3.7b (GGUF) | GGUF Q4_K_M | 13.8 | 50.1 | 14.44 | 297 | **512k** | 89* | 74 | 71 |
 | teriminal-rsi_terminal-rsi-27b (GGUF) | GGUF Q4_K_M | 29.2 | 15.3 | 72.19 | 101 | 256k | **89** | 74 | 50 |
 | hy-memory-30b-a3b (GGUF) | GGUF Q4_K_M | 25.6 | 47.1 | 15.89 | 250 | 256k | 89 | 79 | **83** |
 | devstral-small-2-24b-2512 (GGUF) | GGUF Q4_K_M | 29.2 | 12.9 | 75.79 | 85 | **384k** | 89 | 84 | 72 |
