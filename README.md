@@ -2,7 +2,7 @@
 
 An unattended benchmark for every model in your LM Studio library on an Apple Silicon Mac. It loads one model at a time, measures speed, memory and context, runs a small quality set, then puts each model to work as an **agent** in a simulated workspace and grades what actually happened. Python standard library only. Nothing leaves your Mac; the only network use is the optional download queue, which asks LM Studio to fetch models.
 
-**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 157 rows (105 distinct models plus quant, engine and MTP variants), 120 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
+**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 157 rows (105 distinct models plus quant, engine and MTP variants), 119 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
 ![Quality against generation speed at 8k context, one dot per model; rose dots are the best trade-offs, amber rings the current picks](results/m1-max-64gb/charts/speed_vs_quality.svg)
 

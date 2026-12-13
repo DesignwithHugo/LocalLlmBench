@@ -2393,10 +2393,12 @@ ternary-bonsai-2.5-27b@rt-20261212b,main,ag_reschedule,dialog,1,1,1.0,,52.36,6,6
 ternary-bonsai-2.5-27b@rt-20261212b,main,ag_room_recovery,recovery,1,1,1.0,,84.35,2,1313
 ternary-bonsai-2.5-27b@rt-20261212b,main,ag_sales_calc,data,1,1,1.0,,55.73,3,822
 ternary-bonsai-2.5-27b@rt-20261212b,main,ag_tool_down,recovery,1,1,1.0,,24.72,3,324
+ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_class_announcement,scope,1,1,1.0,0,110.71,4,1722
 ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_invoice_crosscheck,verify,1,1,1.0,0,125.71,4,1989
 ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_live_state,state,1,1,0.9,0,52.64,4,746
 ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_positioning_map,scope,1,1,1.0,0,78.0,4,1165
 ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_save_location,verify,1,1,1.0,0,58.44,4,841
+ternary-bonsai-2.5-27b@rt-20261212b,real_cases,fx_shared_log,state,1,1,1.0,0,30.7,3,408
 ternary-bonsai-2-9b-mlx,main,ag_big_output,long_input,3,2,0.667,,23.2,5,888
 ternary-bonsai-2-9b-mlx,main,ag_big_toolset,tool_choice,3,3,0.8,,20.2,2,484
 ternary-bonsai-2-9b-mlx,main,ag_clarify,dialog,3,0,0.5,,24.75,5,1034

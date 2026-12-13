@@ -50,7 +50,7 @@
 <circle class="dot" cx="694.7" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_XL: 100% agent, 58 s per task, 98% real cases</title></circle>
 <circle class="dot" cx="696.8" cy="159.0" r="3.6"><title>ternary-bonsai-2.5-27b: 100% agent, 58 s per task, 96% real cases</title></circle>
 <circle class="dot" cx="652.4" cy="163.2" r="3.6"><title>ornith-1.5-122b: 99% agent, 43 s per task, 96% real cases</title></circle>
-<circle class="dot" cx="526.6" cy="188.7" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 93% agent, 17 s per task, 92% real cases</title></circle>
+<circle class="dot" cx="526.6" cy="188.7" r="3.6"><title>ornith-1.5-35b-a3b (MLX, agent runs on oMLX): 93% agent, 17 s per task, 92% real cases</title></circle>
 <circle class="dot" cx="729.8" cy="159.0" r="3.6"><title>lbs-27b: 100% agent, 74 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="691.9" cy="167.5" r="3.6"><title>qwopus3.8-27b-coder-flash: 98% agent, 56 s per task, 96% real cases</title></circle>
 <circle class="dot" cx="729.7" cy="159.0" r="3.6"><title>nousresearch_arete-27b: 100% agent, 74 s per task, 94% real cases</title></circle>

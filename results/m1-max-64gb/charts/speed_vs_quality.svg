@@ -51,7 +51,7 @@
 <circle class="dot" cx="123.0" cy="164.3" r="3.6"><title>qwen3.8-27b Q4_K_XL: 99% quality, 14.5 tok/s, 29.2 GB at 64k</title></circle>
 <circle class="dot" cx="131.7" cy="164.3" r="3.6"><title>ternary-bonsai-2.5-27b: 99% quality, 16.2 tok/s, 15.8 GB at 64k</title></circle>
 <circle class="dot" cx="150.6" cy="164.3" r="3.6"><title>ornith-1.5-122b: 99% quality, 20.1 tok/s, 45.7 GB at 64k</title></circle>
-<circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 99% quality, 62.0 tok/s, 27.3 GB at 64k</title></circle>
+<circle class="dot" cx="356.2" cy="164.3" r="3.6"><title>ornith-1.5-35b-a3b (MLX, agent runs on oMLX): 99% quality, 62.0 tok/s, 27.3 GB at 64k</title></circle>
 <circle class="dot" cx="110.6" cy="164.3" r="3.6"><title>lbs-27b: 99% quality, 11.9 tok/s, 28.5 GB at 64k</title></circle>
 <circle class="dot" cx="122.2" cy="164.3" r="3.6"><title>qwopus3.8-27b-coder-flash: 99% quality, 14.3 tok/s, 29.3 GB at 64k</title></circle>
 <circle class="dot" cx="110.8" cy="164.3" r="3.6"><title>nousresearch_arete-27b: 99% quality, 12.0 tok/s, 28.5 GB at 64k</title></circle>
