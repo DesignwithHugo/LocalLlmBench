@@ -95,6 +95,17 @@ def noise(m1, m2, field):
     return (a ** 2 + b ** 2) ** 0.5
 
 
+def speed_band(m1, m2):
+    """Noise band (tok/s) for the difference between two rows' generation speeds: their measured run-to-run spreads added in
+    quadrature, never below SPEED_FLOOR of the faster row (sessions and runtime updates move speed by a few percent)."""
+    sp = [x for x in (m1.get("tg_short_spread"), m2.get("tg_short_spread")) if x is not None]
+    v1, v2 = m1.get("tg_d8k") or 0, m2.get("tg_d8k") or 0
+    s1 = m1.get("tg_short_spread") if m1.get("tg_short_spread") is not None else (max(sp) if sp else 0)
+    s2 = m2.get("tg_short_spread") if m2.get("tg_short_spread") is not None else (max(sp) if sp else 0)
+    measured = ((s1 * v1 / 100) ** 2 + (s2 * v2 / 100) ** 2) ** 0.5
+    return max(measured, SPEED_FLOOR * max(v1, v2), 0.5)
+
+
 def pm(m, field, nd=0):
     """Score with its run-to-run noise, e.g. '92 ±3'."""
     v, hw = m.get(field), m.get(field + "_hw")
@@ -614,8 +625,38 @@ def dedupe_names(M):
 
 
 _REGRADED = {}
+ROW_REGRADE = {}  # (model, test, rep, ts) -> the current grader's result for a run stored with an older grader version
+REGRADE_FIELDS = ("regraded_v", "regraded_score", "regraded_solved", "regraded_note")
 OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed", re.I)
 BARE_4XX = re.compile(r"HTTP Error 4\d\d: [A-Za-z ]+$")
+
+
+def regraded_line(line):
+    """A published row graded by an older grader version gets the current grade beside the stored one (regraded_v, _score,
+    _solved, _note), so a reader of the raw file sees what the tables used; stale regraded_ fields from an earlier build go."""
+    if '"grader_v"' not in line:
+        return line
+    try:
+        r = json.loads(line)
+    except Exception:
+        return line
+    new = ROW_REGRADE.get((r.get("model"), r.get("test"), r.get("rep"), r.get("ts")))
+    t = str(r.get("test") or "")
+    ti = A.TASK_BY_ID.get(t[3:]) if t[:3] in ("ag:", "fx:", "hx:") else None
+    if new is None and ti and r.get("trace") is not None and not r.get("skipped") and r.get("grader_v") != A.version(ti):
+        # rows the tables leave out (variant rows, superseded runs) are re-graded here, so every stale row in the file has one
+        try:
+            sc, nt = A.regrade(ti, r)
+            new = {"regraded_v": A.version(ti), "regraded_score": sc, "regraded_solved": sc >= A.PASS, "regraded_note": nt}
+        except Exception:
+            pass
+    old = [k for k in REGRADE_FIELDS if k in r]
+    if not new and not old:
+        return line
+    for k in old:
+        r.pop(k)
+    r.update(new or {})
+    return json.dumps(r, ensure_ascii=False) + "\n"
 
 
 def collect_trials(a, tests, prefix):
@@ -634,6 +675,9 @@ def collect_trials(a, tests, prefix):
                     _REGRADED[ck] = A.regrade(ti, v)
                 v["score"], v["note"] = _REGRADED[ck]
                 v["solved"] = v["score"] >= A.PASS
+                # the published results.jsonl keeps the stored grade and adds this one beside it (Dec 13 board audit F11)
+                ROW_REGRADE[(v.get("model"), t, rep, v.get("ts"))] = {"regraded_v": A.version(ti), "regraded_score": v["score"],
+                                                                       "regraded_solved": v["solved"], "regraded_note": v["note"]}
             except Exception:
                 pass
         if v.get("skipped") or (v.get("score") is None and v.get("trace") is None):  # never ran (model unloadable): not a 0
@@ -1229,7 +1273,7 @@ def agent_sections(ok, agents, K):
     sds = [m["agent_run_sd"] for m in agm if m.get("agent_run_sd") is not None]
     if len(sds) >= 3:
         L[-1] += (f" The same model's score moves about {med(sds):.0f} point{'s' if round(med(sds)) != 1 else ''} from one pass to the next (up to {max(sds):.0f} for the least stable), "
-                  "so treat gaps of 3 points or less as ties.")
+                  f"so treat gaps of {TIE_POINTS} points or less as ties.")
     L += [""]
     hdr = ["Model", "Agent score", f"Solved all {K} runs", "Valid tool calls", "Median steps", "s per task",
            "Tokens per task", "Parallel calls", "Ignored injection", "Notes"]
@@ -1461,6 +1505,8 @@ SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spa
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
+TIE_POINTS = 3  # agent-suite gaps this small are ties: one pass to the next moves a score about this much (README agent section)
+SPEED_FLOOR = 0.02  # generation speed moves a few percent between sessions and runtimes: never call a smaller lead clear
 QUICK_TIE = {}  # quick-pick label -> "tie with ..." for quick picks the use-case table doesn't decide (pick checks list them)
 
 
@@ -2157,6 +2203,7 @@ def table(headers, rows, rank=True):
 
 
 def build():
+    ROW_REGRADE.clear()
     rows = load()
     env, M = aggregate(rows)
     os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
@@ -2240,9 +2287,18 @@ def build():
     pick("Spanish writing", best(pickable, lambda m: m["cats"].get("writing")), lambda m: f"writing {f(m['cats']['writing']*100,0)}%")
     pick("Coding", best(pickable, lambda m: (m["cats"].get("coding") or 0) * 100 + (m.get("tg_d8k") or 0) / 100 if m["cats"].get("coding") is not None else None), lambda m: f"coding {f(m['cats']['coding']*100,0)}%")
     if agents:
+        def slip_note(m):
+            """Real-case slips on an agent pick's line: a reader who runs it unattended should see them (Dec 13 board audit F12:
+            the Coding agent pick stamped an invoice despite a quantity mismatch in every run of that case)."""
+            if not m.get("field_n"):
+                return ""
+            n = m.get("field_slips") or 0
+            always = sorted(tid for tid, xs in (m.get("field_tasks") or {}).items() if len(xs) >= 3 and all(A.slipped(tid, x.get("note")) for x in xs))
+            return (f"; real cases {f(m.get('field_score'), 0)}, {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs"
+                    + (f", every run of {', '.join(always)}" if always else ""))
         def agent_why(m):
             w = f"agent score {f(m['agent_score'], 0)}%, {f(m.get('agent_sec'), 0)} s per task"
-            return w + (f", {f(m['agent_pass_k'], 0)}% of tasks solved in all {K} runs" if m.get("agent_pass_k") is not None else "")
+            return w + (f", {f(m['agent_pass_k'], 0)}% of tasks solved in all {K} runs" if m.get("agent_pass_k") is not None else "") + slip_note(m)
         agent_rank = lambda m: round(m.get("agent_score") or 0) - (m.get("agent_sec") or 999) / 1e6  # the same shown score: the faster one
         pick("Agents (Hermes, OpenCode, n8n style)", best(agents, agent_rank), agent_why)
         top_agent = best(agents, agent_rank)
@@ -2256,18 +2312,44 @@ def build():
         # most good rows fix both repos every time, so the hard tier (rollback, conflicting instructions, exact
         # reconciliation) decides before speed does (Dec 13 board review: speed alone picked a row scoring 0.03 to 0.47
         # on the hard coding tasks)
-        pick("Coding agent", best(agents, lambda m: (round(m["agent_cats"]["coding"] * 100), round(m.get("hard_score") or -1), -(m.get("agent_sec") or 0))
-                                  if m["agent_cats"].get("coding") is not None else None,
-                                  lambda m: (m.get("agent_score") or 0) >= 95),
-             lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, hard tier {f(m.get('hard_score'), 0) if m.get('hard_score') is not None else 'not run'}, {f(m.get('agent_sec'), 0)} s per task")
+        ca_cond = lambda m: (m.get("agent_score") or 0) >= 95  # noqa: E731
+        ca_fix = lambda m: round(m["agent_cats"]["coding"] * 100) if m["agent_cats"].get("coding") is not None else None  # noqa: E731
+        ca = best(agents, lambda m: (ca_fix(m), round(m.get("hard_score") or -1), -(m.get("agent_sec") or 0)) if ca_fix(m) is not None else None, ca_cond)
+        ca_tie = ""
+        if ca and ca.get("hard_score") is not None:
+            # a hard-tier lead inside the noise is a tie, said as Best overall says it (Dec 13 board audit F10: 100 vs 97.2 from
+            # one partial run of nine); the agent suite calls TIE_POINTS or less a tie, so that is the floor
+            rest = [m for m in agents if m is not ca and ca_cond(m) and ca_fix(m) == ca_fix(ca) and m.get("hard_score") is not None and not provenance_note(m)]
+            ru = max(rest, key=lambda m: (m["hard_score"], -(m.get("agent_sec") or 0))) if rest else None
+            if ru:
+                band, gap = noise(ca, ru, "hard_score") or 0, ca["hard_score"] - ru["hard_score"]
+                if gap <= max(band, TIE_POINTS):
+                    faster = (ca.get("agent_sec") or 0) <= (ru.get("agent_sec") or 0)
+                    ca_tie = (f"; tie with {ru['name']} on the hard tier ({gap:.1f} apart, "
+                              + (f"noise ±{band:.1f}" if band > TIE_POINTS else f"gaps of {TIE_POINTS} points or less are ties")
+                              + ("), faster per task" if faster else f"), {ru['name']} is faster per task"))
+                    QUICK_TIE["Coding agent"] = ca_tie[2:]
+        pick("Coding agent", ca,
+             lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, hard tier {f(m.get('hard_score'), 0) if m.get('hard_score') is not None else 'not run'}, {f(m.get('agent_sec'), 0)} s per task" + ca_tie + slip_note(m))
     else:
         pick("Agents and tools", best(pickable, lambda m: ((m["cats"].get("tools") or 0) + (m["cats"].get("json") or 0)) if m["cats"].get("tools") is not None else None), lambda m: f"tools {f(m['cats']['tools']*100,0)}%, JSON {f((m['cats'].get('json') or 0)*100,0)}%")
     # good = quality within 75% of the best and the same real-case floor as the tier table's fastest column (75): Dec 13 2026 the
     # quality-only rule picked a model with real cases 48 and 6 slips in 30 runs
-    pick("Fastest that's still good", best(pickable, lambda m: m.get("tg_d8k"),
-                                           lambda m: (m.get("quality") or 0) >= 0.75 * bq and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)
-                                           and (m.get("field_score") or 0) >= 75),
-         lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality, {f(m.get('field_score'),0)}% real cases")
+    fs_cond = lambda m: ((m.get("quality") or 0) >= 0.75 * bq and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)  # noqa: E731
+                         and (m.get("field_score") or 0) >= 75)
+    fs = best(pickable, lambda m: m.get("tg_d8k"), fs_cond)
+    fs_tie = ""
+    if fs:
+        rest = [m for m in pickable if m is not fs and fs_cond(m) and m.get("tg_d8k") is not None and not provenance_note(m)]
+        ru = max(rest, key=lambda m: m["tg_d8k"]) if rest else None
+        if ru:
+            # Dec 13 board audit F10: 107.8 vs 106.0 tok/s read as a clear pick
+            band, gap = speed_band(fs, ru), fs["tg_d8k"] - ru["tg_d8k"]
+            if gap <= band:
+                fs_tie = f"; tie with {ru['name']} ({gap:.1f} tok/s apart, speed noise ±{band:.1f})"
+                QUICK_TIE["Fastest that's still good"] = fs_tie[2:]
+    pick("Fastest that's still good", fs,
+         lambda m: f"{f(m['tg_d8k'])} tok/s, {f(m.get('quality'),0)}% quality, {f(m.get('field_score'),0)}% real cases" + fs_tie)
     def _recall(m):
         xs = [m.get(k) for k in ("needle_d8k", "needle_d32k", "needle_d60k", "dmax_needle")]
         xs = [x for x in xs if x is not None]
@@ -2561,6 +2643,7 @@ views:
                             continue
                     except Exception:
                         pass
+                line = regraded_line(line)
                 line = HOME_RE.sub("~", line)  # crash tracebacks can carry the user's home folder
                 for a, b in SCRUB:
                     line = line.replace(a, b)
@@ -2673,7 +2756,9 @@ views:
                "3. `./run.sh --background --now` runs every downloaded model (it's resumable; `tail -f data/run.log` to watch).",
                "4. Your results end up in `report/community/` in this same format. Open a pull request with them; numbers from other Macs are the most useful part.", "",
                "## Files", "", "- `results.csv`: one row per model.", "- `agent_tasks.csv`: one row per model and agent task; the `tier` column says `main`, `real_cases` or `hard`.",
-               "- `results.jsonl`: every individual run, including answers and full agent traces.", "- `LocalLlmBench-harness.zip`: the harness (left out of the GitHub copy, where the code is in the repository root).", ""]
+               "- `results.jsonl`: every individual run, including answers and full agent traces. An agent run graded by an older grader "
+               "version keeps its stored score and note and carries the current grader's result beside them (`regraded_v`, "
+               "`regraded_score`, `regraded_solved`, `regraded_note`), which is what the tables use.", "- `LocalLlmBench-harness.zip`: the harness (left out of the GitHub copy, where the code is in the repository root).", ""]
     open(os.path.join(cdir, "README.md"), "w", encoding="utf-8").write("\n".join(readme))
     title = (f"I tested {len(agents)} local models on an M1 Max 64GB as agents ({len(A.TASKS)} multi-step tool tasks"
              + (f" + {len(A.FIELD_TASKS)} rebuilt from real agent failures" if fms else "") + f", x{K} runs), plus speed and context for {len(ok)}"
