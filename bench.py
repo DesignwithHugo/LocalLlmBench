@@ -2605,6 +2605,16 @@ def pick_diff(old, new):
     n = {p["label"]: p for p in new}
     out = [{"label": lab, "old": o.get(lab), "new": p["key"], "sure": p.get("sure", "")} for lab, p in n.items() if o.get(lab) != p["key"]]
     out += [{"label": lab, "old": k, "new": None, "sure": ""} for lab, k in o.items() if lab not in n]
+    # a label that report.py renamed, still naming the same model, is not news (Dec 13: "Unattended agents (fewest
+    # serious slips)" -> "(real cases after the slip penalty)" read as one pick gone and one new pick)
+    gone = [c for c in out if c["new"] is None]
+    came = [c for c in out if c["old"] is None]
+    for g in gone:
+        stem = g["label"].split(" (")[0]  # renames keep the use case name and change the bracket
+        twin = [c for c in came if c["new"] == g["old"] and c["label"].split(" (")[0] == stem]
+        if len(twin) == 1 and len([x for x in gone if x["old"] == g["old"]]) == 1:
+            out = [c for c in out if c is not g and c is not twin[0]]
+            came.remove(twin[0])
     return sorted(out, key=lambda x: x["label"])
 
 
