@@ -1,6 +1,5 @@
-"""Planted cases for report.fix_memory's in-use GPU figure (board review rounds 7 and 8): the run cutoff is anchored on the
-file's best after-load reading, so a row whose own reading failed keeps its good runs, and a run with another model on the
-GPU is left out and counted."""
+"""Planted cases for report.fix_memory's in-use GPU figure (board review rounds 7 to 9): one figure per file, from the newest
+engine build with enough speed runs, the larger of their median and the median at the longest prompt."""
 import os
 import sys
 import unittest
@@ -11,9 +10,11 @@ import report  # noqa: E402
 EST = "Estimated Total Memory: 7.45 GiB"  # 8.0 GB
 
 
-def row(key, gpu, runs, **kw):
+def row(key, gpu, runs, engine="llama.cpp 2.86.1", **kw):
+    """runs: [(test, GB)] or a list of GB (short prompts)."""
+    runs = [r if isinstance(r, tuple) else ("short", r) for r in runs]
     a = {"key": key, "name": key, "ctx_std": 65536, "format": "GGUF", "size_gb": 5.5, "estimate": EST,
-         "mem_gpu_gb": gpu, "gpu_inuse": runs}
+         "mem_gpu_gb": gpu, "gpu_inuse": [x for _, x in runs], "gpu_inuse_runs": runs, "engine": engine}
     a.update(kw)
     return a
 
@@ -25,19 +26,38 @@ class InUseMemory(unittest.TestCase):
         return M
 
     def test_failed_reading_keeps_the_files_runs(self):
-        # the re-run's after-load reading failed (0.21 GB); its runs still count against the file's 8.0 GB reading
+        # the re-run's after-load reading failed (0.21 GB); the file's runs still give both rows their figure
         M = self.fix(row("m", 8.0, [8.7] * 6), row("m@rt-20261212", 0.21, [8.7] * 6))
         for k in ("m", "m@rt-20261212"):
             self.assertEqual(M[k]["mem_gb"], 8.7, k)
-            self.assertEqual(M[k]["mem_src"], "measured in use (GPU, median of runs)", k)
-            self.assertEqual(M[k]["inuse_dropped"], 0, k)
+            self.assertEqual(M[k]["mem_src"], "measured in use (GPU)", k)
 
-    def test_run_with_another_model_on_the_gpu_is_dropped(self):
-        over = 8.0 + report.INUSE_SLACK_GB + 1
-        M = self.fix(row("m", 8.0, [8.7] * 6 + [over] * 5))
+    def test_failed_reading_does_not_hide_runs_above_the_estimate(self):
+        # round 9: nanbeige4.2-3b listed at its 7.2 GB estimate while all 12 runs held 15.6 to 15.8 GB
+        M = self.fix(row("m", 0.1, [15.6] * 6 + [15.8] * 6))
+        self.assertEqual(M["m"]["mem_gb"], 15.7)
+
+    def test_newest_engine_with_enough_runs(self):
+        M = self.fix(row("m", 8.0, [8.7] * 12, engine="llama.cpp 2.61.0"), row("m@rt-1", 8.0, [11.0] * 6))
+        self.assertEqual(M["m"]["mem_gb"], 11.0)
+        self.assertEqual(M["m"]["inuse_engine"], "2.86.1")
+        self.assertEqual(M["m"]["inuse_older"], 12)
+
+    def test_newest_engine_with_too_few_runs_falls_back(self):
+        M = self.fix(row("m", 8.0, [8.7] * 12, engine="llama.cpp 2.61.0"), row("m@rt-1", 8.0, [11.0] * 3))
         self.assertEqual(M["m"]["mem_gb"], 8.7)
-        self.assertEqual(M["m"]["inuse_n"], 6)
-        self.assertEqual(M["m"]["inuse_dropped"], 5)
+        self.assertEqual(M["m"]["inuse_engine"], "2.61.0")
+
+    def test_versions_compare_as_numbers(self):
+        M = self.fix(row("m", 8.0, [8.7] * 6, engine="llama.cpp 2.9.0"), row("m@rt-1", 8.0, [11.0] * 6, engine="llama.cpp 2.10.0"))
+        self.assertEqual(M["m"]["mem_gb"], 11.0)
+
+    def test_cache_that_grows_uses_the_long_prompt(self):
+        # round 9: ternary-bonsai-2-9b MLX held 7.1, 10.4, 17.0 and 24.8 GB from a short prompt to 60k
+        runs = [7.1] * 6 + [("d8k", 10.4), ("d32k", 17.0), ("d60k", 24.8)]
+        M = self.fix(row("m", 7.0, runs))
+        self.assertEqual(M["m"]["mem_gb"], 24.8)
+        self.assertEqual(M["m"]["inuse_depth"], "d60k")
 
     def test_too_few_runs_keep_the_estimate(self):
         M = self.fix(row("m", 7.0, [8.7] * (report.INUSE_MIN_RUNS - 1)))
@@ -45,7 +65,7 @@ class InUseMemory(unittest.TestCase):
         self.assertEqual(M["m"]["mem_src"], "estimate")
 
     def test_settings_rows_do_not_feed_the_file(self):
-        M = self.fix(row("m", 7.0, [], ), row("m@s-draft2", 7.0, [12.0] * 6))
+        M = self.fix(row("m", 7.0, []), row("m@s-draft2", 7.0, [12.0] * 6))
         self.assertEqual(M["m"]["mem_gb"], 8.0)
 
     def test_engines_kept_apart(self):
@@ -53,12 +73,6 @@ class InUseMemory(unittest.TestCase):
         M = self.fix(row("m", 7.0, []), row("m@omlx", 7.0, [9.5] * 6))
         self.assertEqual(M["m"]["mem_gb"], 8.0)
         self.assertEqual(M["m@omlx"]["mem_gb"], 9.5)
-
-    def test_no_after_load_reading_anchors_on_the_estimate(self):
-        # MLX-style: after-load GPU reading implausible (0.2), runs within slack of the 8.0 estimate count
-        M = self.fix(row("m", 0.2, [9.0] * 6 + [30.0]))
-        self.assertEqual(M["m"]["mem_gb"], 9.0)
-        self.assertEqual(M["m"]["inuse_dropped"], 1)
 
 
 if __name__ == "__main__":
