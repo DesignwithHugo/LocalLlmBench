@@ -764,17 +764,21 @@ def plan(m):
         return p
     if "rerun" in m:
         # runtime re-run row (rerun_variants): speed, every quality task and one run of each agent, real-case and hard task
+        # a round's "tests" can narrow it to tiers: speed (load, speed and memory readings), quality, agent (all three tiers)
         k = int(CFG.get("rerun_trials") or 1)
+        tiers = set(m["rerun"].get("tests") or ["speed", "quality", "agent"])
         p += [("d8k", r) for r in range(CFG["reps_8k"])]
         if std_ctx(m) >= 40000:
             p += [("d32k", r) for r in range(CFG["reps_32k"])]
         if std_ctx(m) >= 65536:
             p += [("d60k", r) for r in range(CFG["reps_60k"])]
-        p += q_tests(m, is_vision(m))
+        if "quality" in tiers:
+            p += q_tests(m, is_vision(m))
         p += [("load_repeat", 0)]
-        p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
-        p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
-        p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
+        if "agent" in tiers:
+            p += [("ag:" + t["id"], r) for t in A.TASKS for r in range(k)]
+            p += [("fx:" + t["id"], r) for t in A.FIELD_TASKS for r in range(k)]
+            p += [("hx:" + t["id"], r) for t in A.HARD_TASKS for r in range(k)]
         return p
     if "sweep" in m:
         # settings sweep row: same file, other settings. Speed, every quality task and `trials` runs of each agent,
