@@ -1,6 +1,6 @@
 """Builds the Obsidian report (hub note, per-model notes, base, chart) and the community package
 from data/results.jsonl. Pure standard library; safe to run any time on partial data."""
-import csv, json, os, random, re, shutil, statistics as st, zipfile
+import bisect, csv, json, os, random, re, shutil, statistics as st, zipfile
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -341,6 +341,11 @@ def aggregate(rows):
     for r in rows:
         if r.get("type") == "sxread" and r.get("final") and r.get("grade"):
             reads.setdefault((r["model"], r["task"], r.get("rep", 0)), {})[r["reader"]] = r["grade"]
+    # the engines installed at each moment (every load record carries them), so a speed run from a later session with no load
+    # record of its own is credited to the engine it ran on, not the row's first load (Dec 13 board review round 9)
+    eng_tl = sorted((r["ts"], (r.get("env") or {}).get("engines"), bool((r.get("env") or {}).get("engines_live")))
+                    for r in rows if r.get("ts") and (r.get("env") or {}).get("engines"))
+    eng_ts = [t for t, _, _ in eng_tl]
     M = {}
     for key, tests in by.items():
         mt = meta.get(key, {})
@@ -393,9 +398,12 @@ def aggregate(rows):
             # leaves out runs where something else held the GPU, against the file's after-load reading.
             gb = l0.get("gpu_base_gb")
             if gb is not None:
-                xs = [(t, round(v["gpu_peak_gb"] - gb, 2)) for t in INUSE_DEPTHS for v in recs(t)
+                def eng_at(ts):
+                    i = bisect.bisect_right(eng_ts, ts or "") - 1
+                    return engine_str(eng_tl[i][1], fmt, key, live=eng_tl[i][2]) if i >= 0 else None
+                xs = [(t, round(v["gpu_peak_gb"] - gb, 2), eng_at(v.get("ts"))) for t in INUSE_DEPTHS for v in recs(t)
                       if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx")) and v["gpu_peak_gb"] - gb > 0]
-                a["gpu_inuse"] = [x for _, x in xs]
+                a["gpu_inuse"] = [x for _, x, _ in xs]
                 a["gpu_inuse_runs"] = xs
             env0 = l0.get("env") or {}
             a["engine"] = engine_str(env0.get("engines"), fmt, key, live=bool(env0.get("engines_live")))
@@ -607,22 +615,31 @@ def engine_ver(engine):
     return tuple(int(x) for x in m.group(1).split(".")) if m else ()
 
 
-def inuse_figure(by_ver):
-    """GPU memory a file holds while it works, from its speed runs [(test, GB)] grouped by engine version.
-    - Newest engine build with at least INUSE_MIN_RUNS runs (engines change memory: llama.cpp 2.76 to 2.82 sessions often
-      jumped 4 to 9 GB partway through, none of 20 sessions on 2.85 and 2.86 did); with none that large, every build pooled.
-    - The larger of the median over those runs and the median of the longest prompt they reached: memory is what running at
-      64k takes, and a cache that grows as it fills (MLX) only shows it on the long prompts.
-    Returns (GB, runs used, version, longest prompt, runs from older builds left out), or None under INUSE_MIN_RUNS runs."""
+def inuse_figure(by_ver, grows=False):
+    """GPU memory a file holds while it works, from its speed runs [(test, GB)] grouped by the engine version they ran on.
+    - Newest engine build with at least INUSE_MIN_RUNS runs (engines change memory); with none that large, every build pooled.
+    - A run more than STEP_GB over the lowest run at the same prompt length is left out: from Nov 8 to 25 (llama.cpp 2.71
+      to 2.82) the GPU often held about 9 GB more for a while and then dropped back, inside one session, at the same speed
+      (devstral short runs 29.2, 37.3, 37.5, 29.1, 38.1 GB), so a fixed allocation came and went beside the model.
+    - llama.cpp allocates the whole 64k cache at load, so its runs are one group whatever the prompt; an MLX cache grows as it
+      fills, so for MLX the figure is the larger of the median and the median at the longest prompt (memory means 64k).
+    Returns (GB, runs used, version, longest prompt, runs from older builds left out, step runs left out), or None."""
     vers = sorted(by_ver, reverse=True)
     v = next((x for x in vers if len(by_ver[x]) >= INUSE_MIN_RUNS), None)
     runs = by_ver[v] if v is not None else [r for x in vers for r in by_ver[x]]
     if len(runs) < INUSE_MIN_RUNS:
         return None
-    depth = max((t for t, _ in runs), key=INUSE_DEPTHS.index)
-    gb = max(med([x for _, x in runs]), med([x for t, x in runs if t == depth]))
+    group = (lambda t: t) if grows else (lambda t: "all")
+    low = {}
+    for t, x in runs:
+        low[group(t)] = min(low.get(group(t), x), x)
+    kept = [(t, x) for t, x in runs if x <= low[group(t)] + STEP_GB]
+    depth = max((t for t, _ in kept), key=INUSE_DEPTHS.index)
+    gb = med([x for _, x in kept])
+    if grows:
+        gb = max(gb, med([x for t, x in kept if t == depth]))
     older = sum(len(by_ver[x]) for x in vers if v is not None and x < v)
-    return round(gb, 2), len(runs), ".".join(map(str, v)) if v else None, depth, older
+    return round(gb, 2), len(kept), ".".join(map(str, v)) if v else None, depth, older, len(runs) - len(kept)
 
 
 def fix_memory(M):
@@ -636,7 +653,7 @@ def fix_memory(M):
     load of the file at that context is used, not one load's reading (Dec 13 board review)."""
     rows = [a for a in M.values() if not a.get("embedding") and not a.get("cloud") and a.get("ctx_std")]
     usable = lambda a: "@s-" not in str(a["key"]).lower()  # settings rows can change memory (draft model, experts, KV cache)
-    same, off, sysl, inuse = {}, {}, {}, {}
+    same, off, sysl, inuse, grows = {}, {}, {}, {}, set()
     # one file loaded by LM Studio and by oMLX uses memory differently: keep their measurements apart (Dec 13 board review)
     mk = lambda a: (file_key(a["key"]), "@omlx" in str(a["key"]).lower(), a["ctx_std"])  # noqa: E731
     for a in rows:
@@ -644,8 +661,10 @@ def fix_memory(M):
             sysl.setdefault(mk(a), []).append(a["mem_measured_gb"])
         if usable(a) and a.get("gpu_inuse_runs"):
             # no size bound: a small model's cache can hold several times its weights at 60k (qwen3-vl-4b MLX 34 GB)
-            inuse.setdefault(mk(a), {}).setdefault(engine_ver(a.get("engine")), []).extend(a["gpu_inuse_runs"])
-    pick = {k: inuse_figure(v) for k, v in inuse.items()}
+            for t, x, eng in a["gpu_inuse_runs"]:
+                inuse.setdefault(mk(a), {}).setdefault(engine_ver(eng or a.get("engine")), []).append((t, x))
+            grows.add(mk(a)) if "MLX" in (a.get("format") or "") else None
+    pick = {k: inuse_figure(v, k in grows) for k, v in inuse.items()}
     for a in rows:
         e = est_gb(a.get("estimate"))
         if not e or est_confidence(a.get("estimate")) == "LOW" or not usable(a):
@@ -677,11 +696,10 @@ def fix_memory(M):
                 cands.append(sysm)  # no estimate at all: keep the higher of the two measurements
                 src = "measured (system memory, median of loads)"
         # what the model holds while it works, a file-level measurement (so it applies even to a row whose own after-load GPU
-        # reading failed): see inuse_figure. No run is left out as "another model on the GPU": the large mid-session jumps
-        # seen on llama.cpp 2.76 to 2.82 also show in system memory and nothing else was loaded (Dec 13 board review round 9)
+        # reading failed): see inuse_figure (Dec 13 board review rounds 8 and 9)
         fig = pick.get(mk(a))
         if fig:
-            a["inuse_gb"], a["inuse_n"], a["inuse_engine"], a["inuse_depth"], a["inuse_older"] = fig
+            a["inuse_gb"], a["inuse_n"], a["inuse_engine"], a["inuse_depth"], a["inuse_older"], a["inuse_step"] = fig
         if usable(a) and fig and fig[0] > max(cands or [0]):
             cands.append(fig[0])
             src = "measured in use (GPU)"
@@ -1618,6 +1636,7 @@ MEM_SRC_WORDS = {"measured in use (GPU)": "GPU memory in use while it runs",
                  "estimate (not context-aware)": "estimate, not context-aware"}
 INUSE_MIN_RUNS = 6  # speed runs needed before the in-use GPU footprint counts
 INUSE_DEPTHS = ("short", "d8k", "d32k", "d60k")  # speed tests by prompt length, shortest first
+STEP_GB = 4  # a run this far over the lowest run at its prompt length had the November ~9 GB allocation beside the model
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
@@ -2133,9 +2152,10 @@ def guide_sections(ok, pickable, agents, env, K):
             f"- Quality is {Q_N} small tasks and is nearly saturated for the good models. Writing is judged by other local models, so it is a "
             "second opinion, not ground truth.",
             "- Memory is what running at 64k takes: the largest of LM Studio's estimate for the file, the GPU memory measured after the load, "
-            f"the GPU memory in use while it runs (the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them: "
-            "the larger of their median and the median at the longest prompt, since some caches grow as they fill; on llama.cpp 2.76 to 2.82 "
-            "memory often jumped 4 to 9 GB partway through a session, which no session on 2.85 or later showed), "
+            f"the GPU memory in use while it runs (the median of the file's speed runs on the newest engine build with at least {INUSE_MIN_RUNS} of them; "
+            "for MLX, whose cache grows as it fills, at least the median at the longest prompt; from Nov 8 to 25, on llama.cpp 2.71 to 2.82, "
+            f"the GPU often held about 9 GB more for a while and then dropped back inside one session at the same speed, so a run more than {STEP_GB} GB "
+            "over the file's lowest run (for MLX, its lowest at the same prompt length) is left out as that, not the model), "
             "the file size plus the overhead LM Studio estimated for a GGUF build of the same model (MLX builds and rows without an estimate), and, "
             "for rows with no estimate at all, the system memory used by the load (median over every load of the file); `mem_src` in results.csv "
             "names the source for each row. Speed is at LM Studio's defaults with flash attention on. Other "

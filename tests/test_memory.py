@@ -1,5 +1,6 @@
 """Planted cases for report.fix_memory's in-use GPU figure (board review rounds 7 to 9): one figure per file, from the newest
-engine build with enough speed runs, the larger of their median and the median at the longest prompt."""
+engine build with enough speed runs (by the engine each run ran on), without the November ~9 GB step, at the longest prompt
+for MLX."""
 import os
 import sys
 import unittest
@@ -12,9 +13,9 @@ EST = "Estimated Total Memory: 7.45 GiB"  # 8.0 GB
 
 def row(key, gpu, runs, engine="llama.cpp 2.86.1", **kw):
     """runs: [(test, GB)] or a list of GB (short prompts)."""
-    runs = [r if isinstance(r, tuple) else ("short", r) for r in runs]
+    runs = [(r + (engine,) if len(r) == 2 else r) if isinstance(r, tuple) else ("short", r, engine) for r in runs]
     a = {"key": key, "name": key, "ctx_std": 65536, "format": "GGUF", "size_gb": 5.5, "estimate": EST,
-         "mem_gpu_gb": gpu, "gpu_inuse": [x for _, x in runs], "gpu_inuse_runs": runs, "engine": engine}
+         "mem_gpu_gb": gpu, "gpu_inuse": [r[1] for r in runs], "gpu_inuse_runs": runs, "engine": engine}
     a.update(kw)
     return a
 
@@ -52,12 +53,32 @@ class InUseMemory(unittest.TestCase):
         M = self.fix(row("m", 8.0, [8.7] * 6, engine="llama.cpp 2.9.0"), row("m@rt-1", 8.0, [11.0] * 6, engine="llama.cpp 2.10.0"))
         self.assertEqual(M["m"]["mem_gb"], 11.0)
 
-    def test_cache_that_grows_uses_the_long_prompt(self):
+    def test_mlx_cache_that_grows_uses_the_long_prompt(self):
         # round 9: ternary-bonsai-2-9b MLX held 7.1, 10.4, 17.0 and 24.8 GB from a short prompt to 60k
         runs = [7.1] * 6 + [("d8k", 10.4), ("d32k", 17.0), ("d60k", 24.8)]
-        M = self.fix(row("m", 7.0, runs))
+        M = self.fix(row("m", 7.0, runs, engine="MLX 1.13.1", format="MLX 4bit"))
         self.assertEqual(M["m"]["mem_gb"], 24.8)
         self.assertEqual(M["m"]["inuse_depth"], "d60k")
+
+    def test_mlx_step_at_one_prompt_length_is_left_out(self):
+        runs = [7.1] * 5 + [16.1] + [("d60k", 9.0)]
+        M = self.fix(row("m", 7.0, runs, engine="MLX 1.13.1", format="MLX 4bit"))
+        self.assertEqual(M["m"]["mem_gb"], 9.0)
+        self.assertEqual(M["m"]["inuse_step"], 1)
+
+    def test_november_step_is_left_out_for_llama_cpp(self):
+        # round 9: devstral short runs 29.2, 29.1, 29.2, 37.3, 37.4, 37.5, 37.5, 37.4, 29.1, 38.1 GB in run order, same speed;
+        # ornith-1.5-9b: short runs 13.8, its single 32k and 60k runs 22.8 and 22.1 (the cache is allocated at load)
+        M = self.fix(row("m", 13.1, [13.8] * 6 + [("d32k", 22.8), ("d60k", 22.05)], engine="llama.cpp 2.76.0"))
+        self.assertEqual(M["m"]["mem_gb"], 13.8)
+        self.assertEqual(M["m"]["inuse_step"], 2)
+
+    def test_run_credited_to_the_engine_it_ran_on(self):
+        # a later session with no load record of its own: its runs carry their own engine, not the row's first load
+        runs = [8.7] * 6 + [("short", 11.0, "llama.cpp 2.86.1")] * 6
+        M = self.fix(row("m", 8.0, runs, engine="llama.cpp 2.63.0"))
+        self.assertEqual(M["m"]["mem_gb"], 11.0)
+        self.assertEqual(M["m"]["inuse_engine"], "2.86.1")
 
     def test_too_few_runs_keep_the_estimate(self):
         M = self.fix(row("m", 7.0, [8.7] * (report.INUSE_MIN_RUNS - 1)))
