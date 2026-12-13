@@ -2113,7 +2113,8 @@ def guide_sections(ok, pickable, agents, env, K):
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases{cell_slips(ev)}, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
-                      cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs" + nears["sf"]),
+                      cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs"
+                           + ("; no hard-tier runs" if sf and sf.get("hard_score") is None else "") + nears["sf"]),  # round 16: say what the pick lacks
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases{cell_slips(fast)}" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
     t_tiers += "\n\n" + SLIP_RULE + " " + FAST_RULE
