@@ -163,13 +163,36 @@ def invalidated():
     return bad if inv else None
 
 
+SNAPSHOT = [None]  # bytes of results.jsonl that load() read; the published copy stops at the same row
+
+
+def snapshot_lines(path, limit=None):
+    """The complete lines of a JSONL file up to `limit` bytes (default: its size now). The bench appends rows while a build
+    runs (about 150 s), so reading to the end twice could give the README and the published files different rows; a line
+    still being written (no newline yet) is left for the next build."""
+    if limit is None:
+        limit = os.path.getsize(path)
+    used = 0
+    with open(path, "rb") as f:
+        for raw in f:
+            used += len(raw)
+            if used > limit or not raw.endswith(b"\n"):
+                return
+            try:
+                yield raw.decode("utf-8")
+            except UnicodeDecodeError:  # one damaged row must not stop the build (it can't be parsed either way)
+                continue
+
+
 def load():
-    """All result rows, minus the ones listed in data/invalidate.json (tests that were redone)."""
+    """All result rows, minus the ones listed in data/invalidate.json (tests that were redone). Reads a fixed snapshot."""
     rows = []
     bad = invalidated()
     inv = bad is not None
+    SNAPSHOT[0] = None
     if os.path.exists(RESULTS):
-        for line in open(RESULTS, encoding="utf-8"):
+        SNAPSHOT[0] = os.path.getsize(RESULTS)
+        for line in snapshot_lines(RESULTS, SNAPSHOT[0]):
             try:
                 r = json.loads(line)
             except Exception:
@@ -1669,7 +1692,9 @@ def pick_checks(M, env):
                     ran_on_omlx=ran_on_omlx, is_variant=is_variant_row, ties=ties, noise=noise)
     found += Q.agree(quick, {u: m["key"] for u, (m, _) in UC_WIN.items()}, SAME_JOB)
     try:
-        json.dump({"ts": datetime.now().isoformat(timespec="seconds"), "findings": found},
+        sure = {UC_SURE[u][0]: str(UC_SURE[u][1]) for u in UC_SURE}
+        cur = [{"label": lab, "key": k, "sure": sure.get(lab, "")} for lab, k in picks]
+        json.dump({"ts": datetime.now().isoformat(timespec="seconds"), "findings": found, "picks": cur},
                   open(os.path.join(os.path.dirname(RESULTS), "qa.json"), "w"), indent=1)
     except Exception:
         pass
@@ -2494,9 +2519,9 @@ views:
                                 sum(1 for x in xs if A.slipped(tid, x.get("note"))) if tier in ("real_cases", "hard") else "",
                                 med([x.get("t_total") for x in xs]), med([x.get("steps") for x in xs]), med([x.get("completion_tokens") for x in xs])])
     try:
-        with open(RESULTS, encoding="utf-8") as src, open(os.path.join(cdir, "results.jsonl"), "w", encoding="utf-8") as dst:
+        with open(os.path.join(cdir, "results.jsonl"), "w", encoding="utf-8") as dst:
             bad = invalidated()
-            for line in src:
+            for line in snapshot_lines(RESULTS, SNAPSHOT[0]):
                 if bad:  # publish only the rows the report used, so the repo's README can be rebuilt from its own data
                     try:
                         if bad(json.loads(line)):
