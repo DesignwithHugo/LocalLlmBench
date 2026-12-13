@@ -133,10 +133,17 @@ def same_model(key):
     return re.sub(r"-mlx$", "", str(key).split("/")[-1].split("@")[0].lower())
 
 
+def ran_on_omlx(m):
+    """An MLX row loaded while LM Studio's MLX engine was still set to oMLX (Oct 31 2026, before the bench switched engines
+    per row): its agent and real-case runs describe oMLX, not the engine the row is named for."""
+    return str(m.get("engine") or "").startswith("oMLX") and not str(m["key"]).lower().endswith("@omlx")
+
+
 def is_variant_row(m):
-    """Engine and settings rows of a model that is also tested plainly: shown, labelled, never picked or ranked."""
+    """Engine and settings rows of a model that is also tested plainly, and rows that ran on the wrong engine: shown,
+    labelled, never picked or ranked."""
     k = str(m["key"]).lower()
-    return k.endswith(("@omlx", "@nomtp")) or "@s-" in k or "@rt-" in k
+    return k.endswith(("@omlx", "@nomtp")) or "@s-" in k or "@rt-" in k or ran_on_omlx(m)
 
 
 def slug(s):
@@ -252,6 +259,8 @@ def aggregate(rows):
                       "estimate": l0.get("estimate")})
             eng = (l0.get("env") or {}).get("engines")
             a["engine"] = engine_str(eng, fmt)
+            if ran_on_omlx(a) and a["name"].endswith(")"):
+                a["name"] = a["name"][:-1] + ", agent runs on oMLX)"
         lr = recs("load_repeat")
         a["load_repeat_s"] = lr[0].get("load_s") if lr else None
         sh = recs("short", skip_warm=True)
@@ -824,6 +833,7 @@ def _tw(s, px):
 
 
 def chart_name(n):
+    n = n.replace(", agent runs on oMLX)", ")")  # so it still pairs with its (oMLX) row and both keep their engine in the label
     return re.sub(r" \((GGUF|MLX|oMLX), ", " (", re.sub(r" \((GGUF|MLX|oMLX)\)$", "", n))
 
 
@@ -1648,7 +1658,7 @@ def guide_sections(ok, pickable, agents, env, K):
         worst = max(df, key=lambda m: m.get("dfull_mem_peak") or 0)
         bits = "\n".join(f"- {nm(m)} read {(m.get('dfull_tokens') or 0) / 1000:.0f}k tokens in {f((m.get('dfull_ttft') or 0) / 60, 0)} min, then wrote at {f(m.get('dfull_tg'))} tok/s, peak {f(m.get('dfull_mem_peak'), 0)} GB"
                          for m in sorted(df, key=lambda m: -(m.get('dfull_mem_peak') or 0))[:4])
-        out += ["**A note on \"256k context\".** The finalists were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and "
+        out += ["**A note on \"256k context\".** A few of the models I use most were filled to the top of their real window once (see [Full context](#full-context-picks)). It works, and "
                 f"every one of them still found the hidden fact, but it is not an everyday setting:", "", bits, "",
                 f"At its peak, {nm(worst)} takes the whole machine ({f(worst.get('dfull_mem_peak'), 0)} of {env.get('ram_gb', 64)} GB) and nothing else fits. "
                 "Plan around 64k, use 128k when a document needs it, and treat the full window as a once-in-a-while tool, not a default.", ""]
@@ -1690,7 +1700,7 @@ def guide_sections(ok, pickable, agents, env, K):
             "under load, and speed is at LM Studio's defaults with flash attention on. Other "
             "settings, other engines and other versions move the numbers.",
             f"- The hard tier was added late and is still small ({len(A.HARD_TASKS)} tasks). Treat it as a probe, not a score.",
-            "- Full-context and long-prefix numbers exist only for the finalists, and only one run each.",
+            "- Full-context and long-prefix numbers exist only for a few of the models I use most, and only one run each.",
             "- Models change weekly. Everything here is a snapshot of what was downloadable and loadable in LM Studio at the time.", ""]
     return out
 
@@ -1701,7 +1711,7 @@ def fullctx_sections(ok):
     fm = [m for m in ok if m.get("dfull_tg")]
     if fm:
         F += ["## Full context (picks)", "",
-              "The picks, filled to the top of the largest context that actually loads (the whole window minus the answer), instead of the 128k cap above. "
+              "A few of the models I use most, filled to the top of the largest context that actually loads (the whole window minus the answer), instead of the 128k cap above. "
               "Where 'Loaded at' is below 'Native max', the full window did not fit in memory. One run each; memory is the peak during the run.", "",
               table(["Model", "Engine", "Native max", "Loaded at", "Filled to", "First token (s)", "Prefill tok/s", "Gen tok/s", "Found the fact", "Peak mem (GB)", "Swap (MB)"],
                     [[m["name"], m.get("engine") or "-", ctxk(m.get("dfull_native") or m.get("native_ctx")), ctxk(m.get("dfull_ctx")), f"{int(m['dfull_tokens']):,}" if m.get("dfull_tokens") else "-", f(m.get("dfull_ttft"), 0),
@@ -1709,10 +1719,17 @@ def fullctx_sections(ok):
                       f(m.get("dfull_mem_peak")), f(m.get("dfull_swap"), 0)] for m in sorted(fm, key=lambda m: -(m.get("dfull_tokens") or 0))]), ""]
     om = [m for m in ok if str(m["key"]).endswith("@omlx")]
     if om:
+        rows = {str(m["key"]).lower(): m for m in ok}
+        pairs = [(o, rows.get(str(o["key"]).lower()[:-len("@omlx")])) for o in om]
+        pairs = [(o, b) for o, b in pairs if b and not ran_on_omlx(b) and o.get("field_score") is not None and b.get("field_score") is not None]
+        up = sum(1 for o, b in pairs if o["field_score"] > b["field_score"])
+        single = all((o.get("field_runs") or 0) <= len(A.FIELD_TASKS) for o, _ in pairs)
+        rc = (f"On the real cases it scored higher than the MLX engine for {up} of {len(pairs)} models and lower for {len(pairs) - up}"
+              + (" (single runs, so noisy)" if single else "") + ". ") if pairs else ""
         F += ["## oMLX, tried and set aside", "",
-              "LM Studio's oMLX engine was run on four picks (rows marked \"(oMLX)\" above) and then dropped from the bench. "
-              "It parsed MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B. But it scored lower on the "
-              "real cases, wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until "
+              f"LM Studio's oMLX engine was run on {len(om)} MLX models (rows marked \"(oMLX)\" above) and then dropped from the bench. "
+              "It parsed MLX models' tool calls better than the normal MLX engine and was fastest for Ornith 35B. " + rc +
+              "But it wrote its prompt cache to the SSD (tens of GB after a long fill), left the normal MLX engine unable to load until "
               "LM Studio restarted, and reused far less of a real agent prefix: with a 55k-token prefix a new question waited about 14 s on oMLX "
               "against 0.3 s on llama.cpp. For an agent that stays loaded all day, that last number decides it. The rows stay as a record.", ""]
     cl = [m for m in ok if m.get("cachel_cold")]
@@ -2058,6 +2075,11 @@ def build():
     pv = [m for m in ok if provenance_note(m)]
     if pv:
         L += ["", "Source caveat: " + "; ".join(f"{m['name']} {provenance_note(m)}" for m in pv) + "."]
+    wr = [m for m in ok if ran_on_omlx(m)]
+    if wr:
+        L += ["", "Engine caveat: " + ", ".join(m["name"] for m in wr) + (" was" if len(wr) == 1 else " were")
+              + " loaded while LM Studio's MLX engine was still set to oMLX, so its agent and real-case runs describe oMLX, not the MLX "
+              "engine. Shown, but not picked or counted until it is re-run on the MLX engine."]
     L += [""]
     L += agent_sections(ok, agents, K)
     L += field_sections(ok, K)
