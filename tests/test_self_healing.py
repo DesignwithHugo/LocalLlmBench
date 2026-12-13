@@ -211,14 +211,27 @@ class PickChanges(unittest.TestCase):
         self.assertEqual(json.load(open(B.PICKS_LAST))[0]["label"], "Agents (after the slip penalty)")
 
     def test_rename_does_not_hide_a_real_change(self):
-        B.note_pick_changes([{"label": "Agents old", "key": "a", "sure": ""}, {"label": "Coding", "key": "c", "sure": ""}])
-        ch = B.note_pick_changes([{"label": "Agents new", "key": "z", "sure": ""}, {"label": "Coding", "key": "a", "sure": ""}])
+        B.note_pick_changes([{"label": "Agents (old)", "key": "a", "sure": ""}, {"label": "Coding", "key": "c", "sure": ""}])
+        ch = B.note_pick_changes([{"label": "Agents (new)", "key": "z", "sure": ""}, {"label": "Coding", "key": "a", "sure": ""}])
         self.assertEqual([(c["label"], c["old"], c["new"]) for c in ch],
-                         [("Agents new", None, "z"), ("Agents old", "a", None), ("Coding", "c", "a")])
+                         [("Agents (new)", None, "z"), ("Agents (old)", "a", None), ("Coding", "c", "a")])
+
+    def test_swapped_models_under_renamed_labels_are_news(self):
+        old = [{"label": "A (x)", "key": "a"}, {"label": "B (x)", "key": "b"}]
+        new = [{"label": "A (y)", "key": "b"}, {"label": "B (y)", "key": "a"}]
+        self.assertEqual(len(B.pick_diff(old, new)), 4)
+
+    def test_retired_use_case_is_news_even_with_the_same_model(self):
+        self.assertEqual(len(B.pick_diff([{"label": "Vision", "key": "a"}], [{"label": "Agents", "key": "a"}])), 2)
+
+    def test_one_label_lost_two_gained_is_not_paired(self):
+        old = [{"label": "A (x)", "key": "a"}]
+        new = [{"label": "A (y)", "key": "a"}, {"label": "A (z)", "key": "a"}]
+        self.assertEqual(len(B.pick_diff(old, new)), 3)
 
     def test_two_labels_for_one_model_are_not_paired_by_guess(self):
-        old = [{"label": "X", "key": "a"}, {"label": "Y", "key": "a"}]
-        new = [{"label": "Z", "key": "a"}]
+        old = [{"label": "X (1)", "key": "a"}, {"label": "X (2)", "key": "a"}]
+        new = [{"label": "X (3)", "key": "a"}]
         self.assertEqual(len(B.pick_diff(old, new)), 3)
 
     def test_empty_build_is_not_a_verdict(self):

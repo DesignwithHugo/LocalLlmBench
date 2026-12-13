@@ -2610,7 +2610,8 @@ def pick_diff(old, new):
     gone = [c for c in out if c["new"] is None]
     came = [c for c in out if c["old"] is None]
     for g in gone:
-        twin = [c for c in came if c["new"] == g["old"]]
+        stem = g["label"].split(" (")[0]  # renames keep the use case name and change the bracket
+        twin = [c for c in came if c["new"] == g["old"] and c["label"].split(" (")[0] == stem]
         if len(twin) == 1 and len([x for x in gone if x["old"] == g["old"]]) == 1:
             out = [c for c in out if c is not g and c is not twin[0]]
             came.remove(twin[0])
