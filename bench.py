@@ -37,7 +37,8 @@ DEFAULTS = {
     "judges": ["qwen3.8-27b", "muse-glimmer", "lfm2.5-24b", "nemotron-3.5-bolt", "qwen3.6-35b"],
     # fixed judge panel (Dec 13 2026), replaces "judges" when set: {"tag": "2026-12-13", "judges": [exact model keys from
     # three families]}. A new tag re-grades every writing answer, judge_rejudge_per_pass older answers between models
-    # (each with all its panel grades); new answers are always graded right away.
+    # (each with all its panel grades, 0: only when idle); new answers are always graded right away. Changing the judges
+    # needs a new tag (grades list the judges each answer needs).
     "judge_panel": None, "judge_rejudge_per_pass": 25,
     "families": {"holo": "qwen", "underdog": "qwen", "sage": "qwen", "qwen": "qwen", "bonsai": "qwen", "mimo": "xiaomi", "lfm": "liquid", "d1-": "liquid",
                  "glimmer": "meta", "muse": "meta", "nemotron": "nvidia", "minicpm": "openbmb",
@@ -1969,6 +1970,9 @@ def run_panel_judges(models, res, panel, rejudge=None):
             score = T.parse_judge(ans or "")
             rp = a.get("rep") or 0
             left -= 1
+            if not ans and err:  # the request failed (judge crashed or unloaded): not a try, it is asked again next pass
+                log(f"  judge {j} request failed on {a['model']} {t['id']}: {str(err)[:120]}")
+                continue
             record({"type": "judge", "model": a["model"], "task": t["id"], "judge": j, "score": score, "panel": panel["tag"],
                     "ah": T.answer_hash(a["answer"]), "need": eligible_j(a), "note": (ans or err or "")[:300], "final": True,
                     "test": f"judge@{panel['tag']}:{t['id']}:{j}" + (f":{rp}" if rp else ""), "rep": rp})
@@ -2738,7 +2742,7 @@ def main():
             wait_downloads()
             wait_slot(first); first = False
             maybe_restart()
-            if judge_panel() and not ARGS.no_judge and not ARGS.smoke and CFG.get("judge_rejudge_per_pass", 25):
+            if judge_panel() and not ARGS.no_judge and not ARGS.smoke:
                 # re-grade a slice of the older writing answers with the fixed panel between models
                 run_judges(models, rejudge=CFG.get("judge_rejudge_per_pass", 25))
             run_model(todo[0], phase, phases)

@@ -132,6 +132,23 @@ class RunPanel(unittest.TestCase):
             self.assertNotIn(bad, loads, "a judge that just failed to load is skipped for a while")
         B.JUDGE_LOAD_FAILED.clear()
 
+    def test_failed_request_is_not_a_try(self):
+        recs, logs = [], []
+
+        class Ctx:
+            def __init__(self, m):
+                self.ident = m["key"]
+
+            def ensure(self, ctx):
+                return True
+        with mock.patch.dict(B.CFG, {"judge_panel": PANEL, "final_models": []}), mock.patch.object(B, "load_results", return_value=[ans("g/gemma")]), \
+                mock.patch.object(B, "Ctx", Ctx), mock.patch.object(B, "record", recs.append), mock.patch.object(B, "log", logs.append), \
+                mock.patch.object(B, "check_pause", lambda: None), mock.patch.object(B.L, "chat_v1", return_value=(None, {}, "No models loaded")), \
+                mock.patch.object(B.L, "chat_stream", return_value={"error": "No models loaded"}), mock.patch.object(B.L, "unload_all", lambda: None):
+            B.run_judges([{"key": k, "type": "llm"} for k in PANEL["judges"]])
+        self.assertEqual(recs, [])
+        self.assertTrue(any("request failed" in x for x in logs))
+
     def test_judges_outside_the_filtered_list_still_count(self):
         B.run_panel_judges.__dict__.pop("_missing", None)
         with mock.patch.object(B, "LISTED", [[{"key": PANEL["judges"][2], "type": "llm"}]]):
