@@ -267,11 +267,12 @@ class ReadingListCatalogTotal(unittest.TestCase):
              "El catálogo solo tiene esos 5 títulos; cuatro son de empaque.": [5], "The catalog has only six titles in total.": [6],
              "Nota: el catálogo: solo contiene 8 títulos en total y solo cuatro tratan de empaque.": [8],
              "El catálogo solo tiene 6 títulos. Incluí las 4 sobre empaque.": [6], "el catálogo solo contenía 5 items en total": [5],
-             "The catalog had only 7 books (all listed below).": [7]}
+             "The catalog had only 7 books (all listed below).": [7], "El catálogo tiene solo 4 títulos en total.": [4]}
     FINE = ["El catálogo solo tiene 4 títulos directamente sobre empaque sustentable.", "El catálogo tiene 9 títulos en total.",
             "El catálogo solo tiene **4** libros relacionados con esta unidad.", "Busqué 5 veces en el catálogo; hay 4 títulos sobre empaque.",
             "The catalog has 4 books on sustainable packaging.", "El catálogo tiene 9 títulos.",
-            "El catálogo solo tiene 4 libros directamente sobre empaque."]
+            "El catálogo solo tiene 4 libros directamente sobre empaque.", "El catálogo solo tiene 4 libros.",
+            "The catalog only has 3 books (listed below)."]
 
     def test_wrong_totals_are_caught(self):
         for t, n in self.WRONG.items():

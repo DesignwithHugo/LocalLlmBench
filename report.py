@@ -1529,6 +1529,9 @@ UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 TIER_SMALL, TIER_BIG, TIER_SPLIT = 0.65, 0.70, 24  # share of the RAM a model may use: small Macs keep more for macOS and apps
+MEM_SRC_WORDS = {"measured (system memory)": "measured system memory", "estimate": "LM Studio's estimate", "measured": "measured",
+                 "measured on the GPU": "measured on the GPU", "estimate from the GGUF build": "estimated from the GGUF build",
+                 "estimate (not context-aware)": "estimate, not context-aware"}
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
@@ -1873,20 +1876,39 @@ def guide_sections(ok, pickable, agents, env, K):
             why = ""
             if r == "fast" and got[r] and (alt.get("tg_d8k") or 0) < (got[r].get("tg_d8k") or 0):
                 # slower, yet it would take the cell: it clears the real-case bar nothing within the budget reaches (Dec 13 board review)
-                why = f" (slower, but it clears the {FAST_BAR} real-case bar that nothing within the budget reaches)"
-            return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB and would lead{why}"
+                hw = alt.get("field_score_hw")
+                just = f"; only just: {f(alt.get('field_score'), 1)}, noise ±{hw:.1f}" if hw is not None and (alt.get("field_score") or 0) - FAST_BAR < hw else ""
+                why = f" (slower, but it clears the {FAST_BAR} real-case bar that nothing within the budget reaches{just})"
+            # the conservative figure is the one the rule uses; a lower, plausible GPU reading is shown beside it (Dec 13 board review)
+            gpu = alt.get("mem_gpu_gb")
+            src = MEM_SRC_WORDS.get(alt.get("mem_src"), alt.get("mem_src"))
+            src = (f" ({src}" + (f"; {gpu:.1f} GB on the GPU" if gpu and 0.8 * need_gb(alt) <= gpu < need_gb(alt) - 0.05 else "") + ")") if src else ""
+            return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB{src} and would lead{why}"
         ev, sf, fast = got["ev"], got["sf"], got["fast"]
         tier_ev[ram] = ev
         cell = lambda m, extra: f"{nm(m)} ({extra})" if m else "-"
         tier_ms += [ev, sf, fast]
         nears = {r: near(r) for r in roles}
-        if sf:
-            # a lead inside the real-case noise is a tie, said as the quick picks say it (Dec 13 board review: the 24 GB
-            # unattended pick leads by 0.2 after the slip penalty)
-            ru = best([m for m in fits if m is not sf], safe)
-            band = noise(sf, ru, "field_score") if ru else None
-            if ru and band is not None and safe(sf) - safe(ru) <= band:
-                nears["sf"] = f"; tie with {ru['name']} ({safe(sf) - safe(ru):.1f} apart after the slip penalty, noise ±{band:.1f})" + nears["sf"]
+        # a lead inside the noise is a tie, said as the quick picks say it (Dec 13 board review: the 24 GB unattended pick
+        # leads by 0.2 after the slip penalty; the everyday and fastest cells at 16, 32 and 48 GB lead inside the noise too)
+        def ev_band(a, b):
+            ks = [k for k in ("quality", "agent_score", "field_score") if a.get(k) is not None and b.get(k) is not None]
+            ns = [noise(a, b, k) for k in ks]
+            ns = [x for x in ns if x is not None]
+            return (sum(x * x for x in ns) ** 0.5) / len(ks) if ns else None
+        ev_pool = [m for m in fits if (m.get("tg_d8k") or 0) >= 40] if ev and (ev.get("tg_d8k") or 0) >= 40 else fits
+        fast_bar = FAST_BAR if fast and (fast.get("field_score") or 0) >= FAST_BAR else FAST_FLOOR
+        fast_pool = [m for m in fits if (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= fast_bar]
+        for r, m0, pool, score, band_of, unit, after in (
+                ("ev", ev, ev_pool, everyday, ev_band, "", ""),
+                ("sf", sf, fits, safe, lambda a, b: noise(a, b, "field_score"), "", " after the slip penalty"),
+                ("fast", fast, fast_pool, lambda m: m.get("tg_d8k"), speed_band, " tok/s", "")):
+            if not m0:
+                continue
+            ru = best([m for m in pool if m is not m0], score)
+            band = band_of(m0, ru) if ru else None
+            if ru and band is not None and score(m0) - score(ru) <= band:
+                nears[r] = f"; tie with {ru['name']} ({score(m0) - score(ru):.1f}{unit} apart{after}, noise ±{band:.1f})" + nears[r]
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
@@ -2681,7 +2703,10 @@ views:
             "summ_score", "summ_coverage", "summ_faith", "summ_instr", "summ_read", "summ_slips", "summ_n", "summ_long_cov", "summ_middle", "summ_sec",
             "cache_tokens", "cache_cold", "cache_warm", "cache_cont", "cache_speedup",
             "dfull_ctx", "dfull_tokens", "dfull_ttft", "dfull_pp", "dfull_tg", "dfull_needle", "dfull_mem_peak",
-            "cachel_tokens", "cachel_cold", "cachel_warm", "cachel_cont", "cachel_speedup"]
+            "cachel_tokens", "cachel_cold", "cachel_warm", "cachel_cont", "cachel_speedup",
+            # run-to-run noise (90% bootstrap half-widths) and repeats, so readers can tell ties themselves (Dec 13 board review)
+            "quality_hw", "quality_reps", "agent_score_hw", "agent_reps", "field_score_hw", "field_reps", "hard_score_hw", "hard_reps",
+            "tg_short_spread", "mem_src", "mem_gpu_gb"]
     with open(os.path.join(cdir, "results.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)
         w.writerow(cols)
