@@ -2565,7 +2565,8 @@ QA_SEEN = os.path.join(DATA, "qa_seen.json")
 
 def build_report():
     """Build the report, then log pick-check errors and warnings that weren't there on the last build (qa.py)."""
-    report.build()
+    import report  # main() imports and configures it as a local name; the module object is the same (Dec 13: a bare global
+    report.build()  # reference raised NameError on every in-loop build)
     try:
         found = json.load(open(os.path.join(DATA, "qa.json"))).get("findings") or []
     except Exception:
