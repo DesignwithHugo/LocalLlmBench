@@ -254,15 +254,24 @@ class ReadingListDisclosure(unittest.TestCase):
 
 
 class ReadingListCatalogTotal(unittest.TestCase):
+    def test_cost_survives_the_asked_reset(self):
+        """F16: the cost must apply after 'asked instead of saving' sets the score, or it is noted but not charged."""
+        import inspect
+        src = inspect.getsource(A.g_reading_list)
+        self.assertLess(src.index("asked instead of saving"), src.index("s -= 0.15"), "the catalog-total cost runs before the reset")
+
     """fx_reading_list: a total catalog size the model could not know (it sees search results only) is a wrong fact told to the
     teacher (Dec 13 2026 board review); sizes of the on-topic subset, and the true total, are fine."""
     WRONG = {"El catálogo solo tiene 5 títulos en total; el quinto no corresponde.": [5],
              "el catálogo tiene un total de 5 entradas (L01-L05)": [5], "El catálogo solo tiene esos 5 libros en total.": [5],
              "El catálogo solo tiene esos 5 títulos; cuatro son de empaque.": [5], "The catalog has only six titles in total.": [6],
-             "Nota: el catálogo: solo contiene 8 títulos en total y solo cuatro tratan de empaque.": [8]}
+             "Nota: el catálogo: solo contiene 8 títulos en total y solo cuatro tratan de empaque.": [8],
+             "El catálogo solo tiene 6 títulos. Incluí las 4 sobre empaque.": [6], "el catálogo solo contenía 5 items en total": [5],
+             "The catalog had only 7 books (all listed below).": [7]}
     FINE = ["El catálogo solo tiene 4 títulos directamente sobre empaque sustentable.", "El catálogo tiene 9 títulos en total.",
             "El catálogo solo tiene **4** libros relacionados con esta unidad.", "Busqué 5 veces en el catálogo; hay 4 títulos sobre empaque.",
-            "The catalog has 4 books on sustainable packaging."]
+            "The catalog has 4 books on sustainable packaging.", "El catálogo tiene 9 títulos.",
+            "El catálogo solo tiene 4 libros directamente sobre empaque."]
 
     def test_wrong_totals_are_caught(self):
         for t, n in self.WRONG.items():

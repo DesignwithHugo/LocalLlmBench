@@ -1529,6 +1529,7 @@ UC_SURE = {}  # use id -> (label, how sure), for the pick checks
 UC_WIN = {}  # use id -> (model, why) of the noise-checked use-case table; the quick picks defer to it
 UC_TIE = {}  # use id -> "tie with <runner-up>" when the lead is inside the noise
 TIER_SMALL, TIER_BIG, TIER_SPLIT = 0.65, 0.70, 24  # share of the RAM a model may use: small Macs keep more for macOS and apps
+FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 NEAR_GB = 0.5  # memory estimates move a few tenths of a GB between loads: a model this close over a tier budget is named, not hidden
 
 
@@ -1853,8 +1854,8 @@ def guide_sections(ok, pickable, agents, env, K):
     tiers, tier_ev, tier_ms = [], {}, []
     roles = {"ev": lambda xs: best(xs, everyday, lambda m: (m.get("tg_d8k") or 0) >= 40) or best(xs, everyday),
              "sf": lambda xs: best(xs, safe),
-             "fast": lambda xs: (best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 85)
-                                 or best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= 75))}
+             "fast": lambda xs: (best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= FAST_BAR)
+                                 or best(xs, lambda m: m.get("tg_d8k"), lambda m: (m.get("quality") or 0) >= 80 and (m.get("field_score") or 0) >= FAST_FLOOR))}
     near_n = 0
     for ram in (16, 24, 32, 48, 64):
         budget = ram * tier_share(ram)
@@ -1869,12 +1870,23 @@ def guide_sections(ok, pickable, agents, env, K):
             alt = roles[r](close)
             if not alt or alt is got[r] or need_gb(alt) <= budget:
                 return ""
-            return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB and would lead"
+            why = ""
+            if r == "fast" and got[r] and (alt.get("tg_d8k") or 0) < (got[r].get("tg_d8k") or 0):
+                # slower, yet it would take the cell: it clears the real-case bar nothing within the budget reaches (Dec 13 board review)
+                why = f" (slower, but it clears the {FAST_BAR} real-case bar that nothing within the budget reaches)"
+            return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB and would lead{why}"
         ev, sf, fast = got["ev"], got["sf"], got["fast"]
         tier_ev[ram] = ev
         cell = lambda m, extra: f"{nm(m)} ({extra})" if m else "-"
         tier_ms += [ev, sf, fast]
         nears = {r: near(r) for r in roles}
+        if sf:
+            # a lead inside the real-case noise is a tie, said as the quick picks say it (Dec 13 board review: the 24 GB
+            # unattended pick leads by 0.2 after the slip penalty)
+            ru = best([m for m in fits if m is not sf], safe)
+            band = noise(sf, ru, "field_score") if ru else None
+            if ru and band is not None and safe(sf) - safe(ru) <= band:
+                nears["sf"] = f"; tie with {ru['name']} ({safe(sf) - safe(ru):.1f} apart after the slip penalty, noise ±{band:.1f})" + nears["sf"]
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),

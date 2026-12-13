@@ -15,7 +15,7 @@ A practical guide first, made for one Mac and kept as a record of what's worth u
 - **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±4.2), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases; tie with lfm2.5-24b-a2b Q4_0 (GGUF) (1.8 tok/s apart, speed noise ±2.2))
 
-The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-35b-a3b Q4_K_M (GGUF) (4 runs, 1 more serious slip); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-35b-a3b Q4_K_M (GGUF) (3 runs, 1 more serious slip); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 ## Best model per use case
 
@@ -118,13 +118,13 @@ The tables answer "which model is best". This part answers the question I actual
 
 | Mac RAM | Model budget (GB) | Everyday (chat + agents) | Unattended agent (fewest slips) | Fastest that is still careful |
 |---|---:|---|---|---|
-| 16 GB | 10.4 | **lfm3-1.7b (GGUF)** (3.6 GB, 77 real cases, 108 tok/s) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs; just over budget: mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) needs 10.6 GB and would lead) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases; just over budget: mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) needs 10.6 GB and would lead) |
-| 24 GB | 15.6 | **ornith-1.5-9b (GGUF)** (12.9 GB, 90 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (85 real cases, 5 slips in 100 runs; just over budget: ternary-bonsai-2.5-27b (GGUF) needs 15.8 GB and would lead) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases) |
-| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases) |
-| 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.0 GB, 94 real cases, 52 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases) |
-| 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases) |
+| 16 GB | 10.4 | **lfm3-1.7b (GGUF)** (3.6 GB, 77 real cases, 108 tok/s) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs; just over budget: mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) needs 10.6 GB and would lead) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases; just over budget: mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) needs 10.6 GB and would lead (slower, but it clears the 85 real-case bar that nothing within the budget reaches)) |
+| 24 GB | 15.6 | **ornith-1.5-9b (GGUF)** (12.9 GB, 90 real cases, 42 tok/s) | **ornith-1.5-9b (GGUF)** (90 real cases, 2 slips in 30 runs; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.2 apart after the slip penalty, noise ±4.4); just over budget: ternary-bonsai-2.5-27b (GGUF) needs 15.8 GB and would lead) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases) |
+| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 42 tok/s) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs; tie with ternary-bonsai-2.5-27b (GGUF) (3.2 apart after the slip penalty, noise ±4.9)) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases) |
+| 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K (GGUF) (26.0 GB, 94 real cases, 52 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases) |
+| 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases) |
 
-These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (10 runs, 3 fewer serious slips); minicpm5-15b-a2.5b (GGUF) (1 run, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (1 run, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K (GGUF) (2 runs); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 **2. Read the real-cases column, not the agent column.** 53 of the 120 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
 
@@ -336,8 +336,8 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 | 90% | **0/30** | 100 | 100 | 85 | 95 | 24 |  |
 | qwopus3.8-27b-coder-flash (GGUF) | 96 | 90% | **0/30** | 100 | 98 | 88 | 95 | 88 |  |
 | ternary-bonsai-2.5-27b (GGUF) | **96** | 80% | 1/30 | 91 | 100 | 93 | 98 | 113 |  |
-| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | **95** | 60% | 3/100 | 97 | 97 | 89 | 97 | 23 | 10 runs per task |
 | qwen4-35b-a3b (GGUF, settings: effort-low) | **95** | - | 1/20 | 100 | 88 | 100 | 95 | 22 | repeat runs done for 0/10 |
+| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | **95** | 60% | 3/100 | 97 | 97 | 88 | 97 | 23 | 10 runs per task |
 | nousresearch_arete-27b (GGUF) | **95** | 80% | 1/30 | 91 | 98 | 96 | 95 | 151 |  |
 | caveling-2-mini (GGUF) | **95** | 80% | 2/30 | 94 | 92 | 100 | 95 | 120 |  |
 | ornith-1.5-35b-a3b (MLX) | **94** | 80% | 1/30 | 100 | 94 | 83 | 97 | 30 |  |
@@ -368,7 +368,7 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | baai_arex-2 (GGUF) | **87** | 70% | 2/30 | 74 | 95 | 85 | 95 | 71 |  |
 | **thinklite-27b (GGUF)** | 86 | **80%** | 3/30 | 73 | 96 | 82 | 95 | 91 |  |
 | granite-4.2-30b (GGUF) | **86** | 70% | 3/30 | 73 | 82 | 100 | 95 | 201 |  |
-| mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) | **85** | 50% | 5/100 | 86 | 79 | 81 | 98 | 26 | 10 runs per task |
+| mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) | **85** | 50% | 5/100 | 86 | 79 | 80 | 98 | 26 | 10 runs per task |
 | kolibri-1 (GGUF) | **85** | 60% | 2/30 | 77 | 90 | 80 | 95 | 31 |  |
 | flint Q4_K_XL (GGUF) | **85** | 60% | 3/30 | 80 | 85 | 78 | 98 | 46 |  |
 | ornith-1.5-35b-a3b (oMLX) | 84 | - | **0/10** | 100 | 52 | 100 | 95 | 19 | repeat runs done for 0/10 |
@@ -411,8 +411,8 @@ At its peak, ornith-1.5-35b-a3b (MLX) takes the whole machine (64 of 64 GB) and 
 | lfm2.5-24b-a2b (oMLX) | 73 | - | 1/10 | 73 | 73 | 50 | 95 | 27 | repeat runs done for 0/10 |
 | maritaca-ai_s5-nano (GGUF) | 73 | 40% | 5/30 | 62 | 73 | 62 | 98 | 18 |  |
 | spark-x2.6-4b (GGUF) | 73 | 60% | 4/30 | 77 | 61 | 62 | 95 | 16 |  |
-| lfm2.5-24b-a2b Q4_K_XL (GGUF) | 72 | 30% | 19/100 | 74 | 63 | 64 | 93 | 20 | 10 runs per task |
 | north-mini-code-1.0 (GGUF) | 72 | 50% | 5/30 | 62 | 67 | 73 | 95 | 16 |  |
+| lfm2.5-24b-a2b Q4_K_XL (GGUF) | 72 | 30% | 19/100 | 74 | 63 | 63 | 93 | 20 | 10 runs per task |
 | logics-mllm_logics-swe-qwen3.6-35b-a3b (GGUF) | 72 | 60% | 3/30 | 73 | 70 | 50 | 95 | 18 |  |
 | devstral-small-2-24b-2512 (GGUF) | 72 | 40% | 3/30 | 69 | 63 | 72 | 90 | 18 |  |
 | gemma-4-26b-a4b (GGUF) | 71 | 50% | 3/30 | 73 | 71 | 45 | 95 | 14 |  |
