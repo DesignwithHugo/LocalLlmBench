@@ -15,7 +15,7 @@ A practical guide first, made for one Mac and kept as a record of what's worth u
 - **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±4.2), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases; tie with lfm2.5-24b-a2b Q4_0 (GGUF) (1.8 tok/s apart, speed noise ±2.2))
 
-The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-35b-a3b Q4_K_M (GGUF) (3 runs, 1 more serious slip); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips on the hard tier); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip on the hard tier); ornith-1.5-35b-a3b Q4_K_M (GGUF) (3 runs, 1 more serious slip in the real cases); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 ## Best model per use case
 
@@ -23,7 +23,7 @@ One model per job, how sure the pick is, and the settings to load it with. 'How 
 
 | Use case | Model | Why | How sure | LM Studio settings |
 |---|---|---|---|---|
-| Everyday chat, writing and agents (40+ tok/s) | **qwen4-35b-a3b Q4_K_S (GGUF)** | quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s | clear: 1.6 ahead of ornith-1.5-35b-a3b Q4_K (GGUF) (noise ±1.0) | Context Length 65,536, Flash Attention on, speculative_draft_mtp = true, Temperature 0.6 |
+| Everyday chat, writing and agents (40+ tok/s) | **qwen4-35b-a3b Q4_K_S (GGUF)** | quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s | clear: 1.6 ahead of ornith-1.5-35b-a3b Q4_K (GGUF) (noise ±1.0) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
 | Coding (code tasks, repo fixes, hard tier) | **thinklite-27b (GGUF)** | code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task | tie with gemma-4-31b (GGUF) (0.9 apart, noise ±1.4) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
 | Spanish writing and summaries | **qwen3.8-27b Q4_K_M (GGUF)** | writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries) | tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.3 apart, noise ±1.2) | Context Length 65,536, Flash Attention on, Temperature 0.7 |
 | Unattended agents (real cases after the slip penalty) | **inkling-2-mini Q4_K_M (GGUF)** | real cases 99 ±0, 0 serious slips in 30 runs | tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty; runner-up: real cases 97 ±1, 1 serious slip in 100 runs, noise ±0.9) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
@@ -33,10 +33,10 @@ Unattended agents rank real cases minus 150 times the slip rate, counted as (sli
 
 Ready to copy:
 
-**Everyday chat, writing and agents (40+ tok/s): qwen4-35b-a3b Q4_K_S (GGUF)** (settings-sweep winner: speculative_draft_mtp=true). Load with `POST http://localhost:1234/api/v1/models/load`:
+**Everyday chat, writing and agents (40+ tok/s): qwen4-35b-a3b Q4_K_S (GGUF)** (LM Studio defaults; speculative_draft_mtp=true ties on value but runs at 39.2 tok/s, under this use's 40 tok/s bar). Load with `POST http://localhost:1234/api/v1/models/load`:
 
 ```json
-{"model": "unsloth/qwen4-35b-a3b", "context_length": 65536, "flash_attention": true, "speculative_draft_mtp": true}
+{"model": "unsloth/qwen4-35b-a3b", "context_length": 65536, "flash_attention": true}
 ```
 
 Send with every chat request (`/v1/chat/completions`):
@@ -128,7 +128,7 @@ The tables answer "which model is best". This part answers the question I actual
 
 Unattended picks rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. A wrong fact a model states about what it looked at (such as a wrong catalog size) costs points but is not a slip. Fastest that is still careful is the fastest at an 8k prompt among models with quality 80 or more and real cases 85 or more (75 or more when none in the budget reaches 85); it does not weigh slips, so the cell names them. A tie in the everyday or fastest column goes to the more careful model of the two, the one with fewer serious slips and at least as many real cases.
 
-These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (2 runs, 1 fewer serious slip); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips); ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (3 runs, 1 fewer serious slip); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
+These picks use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip on the hard tier); ornith-1.5-9b (GGUF) (3 runs); minicpm5-15b-a2.5b (GGUF) (2 runs, 1 fewer serious slip in the real cases); mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (2 runs, 2 fewer serious slips in the real cases); ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (3 runs, 1 fewer serious slip in the real cases); ornith-1.5-35b-a3b (MLX) (1 run, 1 fewer serious slip in the real cases); qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips on the hard tier). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
 
 **2. Read the real-cases column, not the agent column.** 53 of the 120 models with real-case results score 95 or more on the main agent suite, so it no longer separates them. The real cases still spread from 18 to 99, and the slips count is the one number I check before letting a model run unattended: a model that is right 98% of the time but stamps the wrong invoice once is not a model for unattended work. For chat and writing the quality column is enough. For an interactive agent, where you watch it, speed per task matters as much as the score: a 20 s model you can correct beats a 100 s model you wait for.
 
