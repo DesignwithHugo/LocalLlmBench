@@ -2091,6 +2091,20 @@ LISTED = [[]]  # every model LM Studio lists, set by main() each pass (judges ma
 JUDGE_LOAD_FAILED = {}  # judge key -> time its load failed; skipped for 6 hours so the rest of the re-grade moves on
 
 
+def judge_by_path(j, pool, res):
+    """A judge LM Studio now lists under another id (Dec 14: 'ornith-1.5-35b-a3b' became 'ornith-ai/ornith-1.5-35b-a3b'
+    once a second publisher's copy arrived): the listed model with the same file as the judge's meta rows, kept under the
+    judge's own name so its grades stay in one place."""
+    path = ""
+    for r in res:
+        if r.get("type") == "meta" and r.get("model") == j and (r.get("meta") or {}).get("path"):
+            path = str(r["meta"]["path"]).lower()
+    for m in pool.values():
+        if path and str(m.get("path") or "").lower() == path:
+            return dict(m, key=j, load_key=m.get("load_key") or m["key"])
+    return None
+
+
 def run_panel_judges(models, res, panel, rejudge=None):
     judged_tasks = {t["id"]: t for t in T.tasks() if t.get("judge")}
     answers = {}
@@ -2099,6 +2113,9 @@ def run_panel_judges(models, res, panel, rejudge=None):
                 and not str(r.get("model", "")).endswith("@mtp"):
             answers[(r["model"], r["test"][2:], r.get("rep") or 0)] = r
     pool = {m["key"]: m for m in list(LISTED[0]) + list(models)}
+    for j in panel["judges"]:
+        if j not in pool and judge_by_path(j, pool, res):
+            pool[j] = judge_by_path(j, pool, res)
     missing = [j for j in panel["judges"] if j not in pool]
     if missing:
         if getattr(run_panel_judges, "_missing", None) != missing:
