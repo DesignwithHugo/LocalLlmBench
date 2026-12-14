@@ -31,3 +31,26 @@ class MoreCareful(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CarefulByRate(unittest.TestCase):
+    def test_rate_not_count(self):
+        # 2 slips in 30 runs is not safer than 5 in 100 (Dec 14 board review)
+        a = {"field_slips": 5, "field_runs": 100, "field_score": 90}
+        b = {"field_slips": 2, "field_runs": 30, "field_score": 91}
+        self.assertFalse(report.more_careful(a, b))  # b's rate 3/32 is above a's 6/102
+        self.assertFalse(report.more_careful(b, a))  # a has fewer real cases
+
+
+class RerunNote(unittest.TestCase):
+    def test_drop_outside_noise_is_named(self):
+        m = {"key": "q", "name": "Q", "field_score": 97.4, "field_score_hw": 2.0}
+        r = {"key": "q@rt-20261208", "name": "Q rr", "field_score": 91.5, "field_score_hw": 2.0, "engine": "llama.cpp 2.86.1"}
+        note = report.rerun_note([m], [m, r])
+        self.assertIn("Q (real cases 97.4 to 91.5", note)
+        self.assertIn("re-run 20261208 on llama.cpp 2.86.1", note)
+
+    def test_drop_inside_noise_is_not(self):
+        m = {"key": "q", "name": "Q", "field_score": 97.4, "field_score_hw": 5.0}
+        r = {"key": "q@rt-20261208", "name": "Q rr", "field_score": 95.0, "field_score_hw": 5.0}
+        self.assertEqual(report.rerun_note([m], [m, r]), "")
