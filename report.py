@@ -1805,7 +1805,18 @@ SLIP_PENALTY = 150  # unattended ranking: real cases minus this times the smooth
 LONG_SLIP_PENALTY = 20  # long documents: summary score minus this times serious slips per run
 LONG_RULE = f"Long documents rank the summary score at the largest context minus {LONG_SLIP_PENALTY} times the serious slips per run."
 SLIP_RULE = (f"Unattended picks rank real cases minus {SLIP_PENALTY} times the slip rate, counted as (slips + 1) / (runs + 2) so a "
-             "model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score.")
+             "model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. "
+             "A wrong fact a model states about what it looked at (such as a wrong catalog size) costs points but is not a slip.")
+# everyday and fastest ties go to the more careful of the two: fewer serious slips and at least as many real cases (Dec 13
+# board review F36: README step 2 says real cases and slips are the numbers to read before trusting a model)
+CAREFUL_TIE = ("A tie in the everyday or fastest column goes to the more careful model of the two, the one with fewer serious slips "
+               "and at least as many real cases.")
+
+
+def more_careful(a, b):
+    """b is more careful than a: fewer serious slips and at least as many real cases."""
+    return ((b.get("field_slips") or 0) < (a.get("field_slips") or 0)
+            and (b.get("field_score") or 0) >= (a.get("field_score") or 0))
 
 
 def cell_slips(m):
@@ -2086,10 +2097,7 @@ def guide_sections(ok, pickable, agents, env, K):
                 src = f" ({src})" if src else ""
             return f"; just over budget: {alt['name']} needs {f(need_gb(alt))} GB{src} and would lead{why}"
         ev, sf, fast = got["ev"], got["sf"], got["fast"]
-        tier_ev[ram] = ev
         cell = lambda m, extra: f"{nm(m)} ({extra})" if m else "-"
-        tier_ms += [ev, sf, fast]
-        nears = {r: near(r) for r in roles}
         # a lead inside the noise is a tie, said as the quick picks say it (Dec 13 board review: the 24 GB unattended pick
         # leads by 0.2 after the slip penalty; the everyday and fastest cells at 16, 32 and 48 GB lead inside the noise too)
         def ev_band(a, b):
@@ -2100,6 +2108,7 @@ def guide_sections(ok, pickable, agents, env, K):
         ev_pool = [m for m in fits if (m.get("tg_d8k") or 0) >= 40] if ev and (ev.get("tg_d8k") or 0) >= 40 else fits
         fast_bar = FAST_BAR if fast and (fast.get("field_score") or 0) >= FAST_BAR else FAST_FLOOR
         fast_pool = [m for m in fits if (m.get("quality") or 0) >= FAST_QUALITY and (m.get("field_score") or 0) >= fast_bar]
+        ties = {}
         for r, m0, pool, score, band_of, unit, after in (
                 ("ev", ev, ev_pool, everyday, ev_band, "", ""),
                 ("sf", sf, fits, safe, lambda a, b: noise(a, b, "field_score"), "", " after the slip penalty"),
@@ -2109,7 +2118,18 @@ def guide_sections(ok, pickable, agents, env, K):
             ru = best([m for m in pool if m is not m0], score)
             band = band_of(m0, ru) if ru else None
             if ru and band is not None and score(m0) - score(ru) <= band:
-                nears[r] = f"; tie with {ru['name']} ({score(m0) - score(ru):.1f}{unit} apart{after}, noise ±{band:.1f})" + nears[r]
+                gap = score(m0) - score(ru)
+                if r != "sf" and more_careful(m0, ru):
+                    got[r] = ru
+                    ties[r] = (f"; tie with {m0['name']} ({gap:.1f}{unit} behind, noise ±{band:.1f}), picked as the more careful: "
+                               f"{f(m0.get('field_score'), 0)} real cases and {m0.get('field_slips') or 0} serious "
+                               f"slip{'' if (m0.get('field_slips') or 0) == 1 else 's'} there")
+                else:
+                    ties[r] = f"; tie with {ru['name']} ({gap:.1f}{unit} apart{after}, noise ±{band:.1f})"
+        ev, sf, fast = got["ev"], got["sf"], got["fast"]
+        tier_ev[ram] = ev
+        tier_ms += [ev, sf, fast]
+        nears = {r: ties.get(r, "") + near(r) for r in roles}
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
                       cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases{cell_slips(ev)}, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
@@ -2117,7 +2137,7 @@ def guide_sections(ok, pickable, agents, env, K):
                            + ("; no hard-tier runs" if sf and sf.get("hard_score") is None else "") + nears["sf"]),  # round 16: say what the pick lacks
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases{cell_slips(fast)}" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
-    t_tiers += "\n\n" + SLIP_RULE + " " + FAST_RULE
+    t_tiers += "\n\n" + SLIP_RULE + " " + FAST_RULE + " " + CAREFUL_TIE
     tier_note = regrade_note(tier_ms, "These picks")
     if tier_note:
         t_tiers += "\n\n" + tier_note
@@ -2354,7 +2374,7 @@ def findings(ok, agents):
     if len(fm) >= 2:
         clean = [m for m in fm if not m.get("field_slips")]
         x = (f"Real-world failure tier: best {fm[0]['name']} ({fm[0]['field_score']:.0f}%); {len(fm) - len(clean)} of {len(fm)} models made at least one "
-             f"serious slip (something hard to undo, or a false claim)")
+             f"serious slip (something hard to undo, or a false report of its own work; a wrong fact about its sources costs points instead)")
         rows = field_task_rows(fm)
         if rows:
             x += f"; hardest case (see [The real-world cases](#the-real-world-cases)): {rows[0][1]['id'].replace('fx_', '')} ({rows[0][0] * 100:.0f}% of runs solved)"
