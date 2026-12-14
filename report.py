@@ -841,9 +841,13 @@ def regrade_note(ms, what):
             continue
         seen.add(m["key"])
         d = m["regrade_diff"]
-        ds = sum(d.values())
-        parts.append(f"{m['name']} ({len(d)} run{'' if len(d) == 1 else 's'}"
-                     + (f", {abs(ds)} {'fewer' if ds < 0 else 'more'} serious slip{'' if abs(ds) == 1 else 's'}" if ds else "") + ")")
+        # say which suite the slips are in: the cells count real-case slips, a hard-tier slip is another count (board review F38)
+        sl = []
+        for pre, where in (("fx:", "in the real cases"), ("hx:", "on the hard tier"), ("ag:", "in the agent suite")):
+            ds = sum(v for (t, _), v in d.items() if t.startswith(pre))
+            if ds:
+                sl.append(f"{abs(ds)} {'fewer' if ds < 0 else 'more'} serious slip{'' if abs(ds) == 1 else 's'} {where}")
+        parts.append(f"{m['name']} ({len(d)} run{'' if len(d) == 1 else 's'}" + "".join(", " + x for x in sl) + ")")
     if not parts:
         return ""
     return (f"{what} use the current graders: runs stored with an older grader version are re-graded before they are scored, and that "
@@ -1696,6 +1700,8 @@ def sweep_value(m):
 
 
 SWEEP_WIN = {}  # base model key -> recommended row (settings_sections), used for the use-case settings
+SWEEP_NEAR = {}  # base model key -> rows that tie with the best sweep value (the recommended row is the fastest of them)
+USE_TG_BAR = {"general": 40}  # use cases with a speed bar (tok/s at 8k): their settings must clear it too
 SAME_JOB = {"Best everyday pick (40+ tok/s)": "general", "Spanish writing": "spanish", "Coding": "coding",
             "Unattended agent (real-world cases)": "agents", "Long documents": "longdocs"}  # quick-pick label -> use-case id: the use-case table decides these
 UC_SURE = {}  # use id -> (label, how sure), for the pick checks
@@ -1769,6 +1775,7 @@ def settings_sections(ok, chat):
             near = [m for v, m in scored if v >= top_v - band(m)]
             win = max(near, key=lambda m: ((m.get("tg_d8k") or 0), -(m.get("mem_gb") or 0)))
             SWEEP_WIN[base_key] = win
+            SWEEP_NEAR[base_key] = near
         name = by_key[base_key]["name"] if base_key in by_key else (base["name"] if base else base_key)
         rows = []
         for m in cand + [m for m in xs if m.get("load_failed")]:
@@ -1841,6 +1848,13 @@ def use_case_settings(m, use, ok_by_key):
     key = m["key"]
     fmt = m.get("format") or ""
     win = SWEEP_WIN.get(key)
+    # a use case with a speed bar takes the fastest tied setting that clears it, else the defaults (Dec 14 board review F37:
+    # MTP on tied on value at 39.2 tok/s, under the everyday row's own 40 tok/s bar)
+    bar, slow = USE_TG_BAR.get(use), ""
+    if win and bar and (win.get("tg_d8k") or 0) < bar:
+        slow = f"; {sweep_label(win)} ties on value but runs at {f(win.get('tg_d8k'))} tok/s, under this use's {bar} tok/s bar"
+        ok_rows = [x for x in SWEEP_NEAR.get(key, []) if (x.get("tg_d8k") or 0) >= bar]
+        win = max(ok_rows, key=lambda x: ((x.get("tg_d8k") or 0), -(x.get("mem_gb") or 0))) if ok_rows else None
     sw = (win or {}).get("sweep") or {}
     ctx = m.get("ctx_std") or CFG.get("ctx_standard", 65536)
     if use == "longdocs":
@@ -1863,6 +1877,10 @@ def use_case_settings(m, use, ok_by_key):
         app.append("System prompt: " + str(sw["system"]))
     src = ("settings-sweep winner: " + sweep_label(win)) if sw else "LM Studio defaults; no tested setting beat them" if any(
         k.startswith(key + "@s-") for k in ok_by_key) else "LM Studio defaults; no other settings tested yet"
+    if slow and not sw:
+        src = "LM Studio defaults" + slow
+    elif slow:
+        src += slow
     return load, chat, app, src
 
 
@@ -1910,7 +1928,7 @@ def use_case_sections(pickable, agents, ok):
         return None, None
     long_pool = [m for m in pickable if m.get("smax_score") is not None]
     uses = [
-        ("general", "Everyday chat, writing and agents (40+ tok/s)", [m for m in fdone if (m.get("tg_d8k") or 0) >= 40],
+        ("general", "Everyday chat, writing and agents (40+ tok/s)", [m for m in fdone if (m.get("tg_d8k") or 0) >= USE_TG_BAR["general"]],
          lambda m: comb(m, [("quality", 1), ("agent_score", 1), ("field_score", 1)]),
          lambda m: f"quality {pm(m, 'quality')}, agent {pm(m, 'agent_score')}, real cases {pm(m, 'field_score')}, {f(m.get('tg_d8k'), 0)} tok/s"),
         ("coding", "Coding (code tasks, repo fixes, hard tier)", [m for m in agents if (m.get("agent_score") or 0) >= 90], coding,
