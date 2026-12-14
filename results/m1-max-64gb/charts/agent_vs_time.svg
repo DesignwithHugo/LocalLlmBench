@@ -50,7 +50,6 @@
 <circle class="dot" cx="694.7" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_XL: 100% agent, 58 s per task, 98% real cases</title></circle>
 <circle class="dot" cx="696.8" cy="159.0" r="3.6"><title>ternary-bonsai-2.5-27b: 100% agent, 58 s per task, 96% real cases</title></circle>
 <circle class="dot" cx="652.4" cy="163.2" r="3.6"><title>ornith-1.5-122b: 99% agent, 43 s per task, 97% real cases</title></circle>
-<circle class="dot" cx="526.6" cy="188.7" r="3.6"><title>ornith-1.5-35b-a3b (MLX): 93% agent, 17 s per task, 94% real cases</title></circle>
 <circle class="dot" cx="729.8" cy="159.0" r="3.6"><title>lbs-27b: 100% agent, 74 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="691.9" cy="167.5" r="3.6"><title>qwopus3.8-27b-coder-flash: 98% agent, 56 s per task, 96% real cases</title></circle>
 <circle class="dot" cx="729.7" cy="159.0" r="3.6"><title>nousresearch_arete-27b: 100% agent, 74 s per task, 95% real cases</title></circle>
@@ -98,6 +97,7 @@
 <circle class="dot" cx="739.9" cy="222.8" r="3.6"><title>granite-4.2-8b: 85% agent, 79 s per task, 81% real cases</title></circle>
 <circle class="dot" cx="720.4" cy="159.0" r="3.6"><title>holo4-27b: 100% agent, 69 s per task, 89% real cases</title></circle>
 <circle class="dot" cx="816.6" cy="184.5" r="3.6"><title>nanbeige4.3-33b IQ4_XS: 94% agent, 137 s per task, 83% real cases</title></circle>
+<circle class="dot" cx="423.6" cy="214.2" r="3.6"><title>lfm3-1.7b: 87% agent, 8 s per task, 77% real cases</title></circle>
 <circle class="dot" cx="896.1" cy="167.5" r="3.6"><title>ripple-65b-preview: 98% agent, 241 s per task</title></circle>
 <circle class="dot" cx="951.1" cy="545.8" r="3.6"><title>xingchen-agi_xing4.0-29b-a4b: 9% agent, 356 s per task, 18% real cases</title></circle>
 <circle class="dot" cx="777.1" cy="159.0" r="3.6"><title>inkling-2-mini-gsq-rco: 100% agent, 103 s per task, 94% real cases</title></circle>
@@ -144,12 +144,12 @@
 <circle class="dot" cx="355.4" cy="554.2" r="3.6"><title>minicpm-ocr-1.0: 7% agent, 5 s per task, 24% real cases</title></circle>
 <circle class="dot" cx="690.7" cy="567.0" r="3.6"><title>mage-vl-cowork: 4% agent, 56 s per task, 19% real cases</title></circle>
 <circle class="dot pk" cx="676.8" cy="159.0" r="5"><title>qwen3.8-27b Q4_K_M: 100% agent, 51 s per task, 97% real cases</title></circle>
+<circle class="dot pk" cx="526.6" cy="188.7" r="5"><title>ornith-1.5-35b-a3b (MLX): 93% agent, 17 s per task, 94% real cases</title></circle>
 <circle class="dot pk" cx="699.1" cy="159.0" r="5"><title>thinklite-27b: 100% agent, 59 s per task, 86% real cases</title></circle>
 <circle class="dot pk" cx="673.6" cy="159.0" r="5"><title>qwen3.8-27b (MLX): 100% agent, 50 s per task, 93% real cases</title></circle>
 <circle class="dot pk" cx="679.3" cy="167.5" r="5"><title>inkling-2-mini Q4_K_M: 98% agent, 52 s per task, 99% real cases</title></circle>
 <circle class="dot pk" cx="515.1" cy="167.5" r="5"><title>ornith-1.5-35b-a3b Q4_K_M: 98% agent, 16 s per task, 95% real cases</title></circle>
 <circle class="dot pk" cx="541.8" cy="163.2" r="5"><title>ornith-1.5-9b: 99% agent, 19 s per task, 90% real cases</title></circle>
-<circle class="dot pk" cx="423.6" cy="214.2" r="5"><title>lfm3-1.7b: 87% agent, 8 s per task, 77% real cases</title></circle>
 <circle class="dot fr pk" cx="483.4" cy="159.0" r="5.5"><title>qwen4-35b-a3b Q4_K_S: 100% agent, 13 s per task, 97% real cases</title></circle>
 <circle class="dot fr" cx="432.5" cy="176.0" r="5.5"><title>lfm2.5-24b-a2b Q4_0: 96% agent, 9 s per task, 77% real cases</title></circle>
 <circle class="dot fr" cx="411.0" cy="197.2" r="5.5"><title>minicpm-v-4.7-35b-a3b: 91% agent, 8 s per task, 76% real cases</title></circle>
@@ -181,19 +181,19 @@
 <line class="lead" x1="699.1" y1="159.0" x2="725.7" y2="185.6"/>
 <text class="halo" x="728.7" y="197.6" font-size="12.5">thinklite-27b</text>
 <text class="lab" x="728.7" y="197.6" font-size="12.5">thinklite-27b</text>
-<path class="lead" d="M441.8 102.5 L441.8 155 L423.6 208.2"/>
-<text class="halo" x="440.8" y="98.0" font-size="12.5">lfm3-1.7b</text>
-<text class="lab" x="440.8" y="98.0" font-size="12.5">lfm3-1.7b</text>
-<path class="lead" d="M524.1 102.5 L524.1 155 L483.4 153.0"/>
-<text class="halo" x="523.1" y="98.0" font-size="12.5">qwen4-35b-a3b Q4_K_S</text>
-<text class="lab" x="523.1" y="98.0" font-size="12.5">qwen4-35b-a3b Q4_K_S</text>
-<path class="lead" d="M544.3 121.5 L544.3 155 L515.1 161.5"/>
-<text class="halo" x="543.3" y="117.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K_M</text>
-<text class="lab" x="543.3" y="117.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K_M</text>
-<path class="lead" d="M578.6 140.5 L578.6 155 L541.8 157.2"/>
-<text class="halo" x="577.6" y="136.0" font-size="12.5">ornith-1.5-9b</text>
-<text class="lab" x="577.6" y="136.0" font-size="12.5">ornith-1.5-9b</text>
-<path class="lead" d="M727.8 102.5 L727.8 155 L673.6 153.0"/>
-<text class="halo" x="726.8" y="98.0" font-size="12.5">qwen3.8-27b (MLX)</text>
-<text class="lab" x="726.8" y="98.0" font-size="12.5">qwen3.8-27b (MLX)</text>
+<path class="lead" d="M483.4 102.5 L483.4 155 L483.4 153.0"/>
+<text class="halo" x="413.1" y="98.0" font-size="12.5">qwen4-35b-a3b Q4_K_S</text>
+<text class="lab" x="413.1" y="98.0" font-size="12.5">qwen4-35b-a3b Q4_K_S</text>
+<path class="lead" d="M515.1 121.5 L515.1 155 L515.1 161.5"/>
+<text class="halo" x="508.3" y="117.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K_M</text>
+<text class="lab" x="508.3" y="117.0" font-size="12.5">ornith-1.5-35b-a3b Q4_K_M</text>
+<path class="lead" d="M527.3 140.5 L527.3 155 L526.6 182.7"/>
+<text class="halo" x="526.3" y="136.0" font-size="12.5">ornith-1.5-35b-a3b (MLX)</text>
+<text class="lab" x="526.3" y="136.0" font-size="12.5">ornith-1.5-35b-a3b (MLX)</text>
+<path class="lead" d="M692.8 102.5 L692.8 155 L673.6 153.0"/>
+<text class="halo" x="691.8" y="98.0" font-size="12.5">qwen3.8-27b (MLX)</text>
+<text class="lab" x="691.8" y="98.0" font-size="12.5">qwen3.8-27b (MLX)</text>
+<path class="lead" d="M724.5 121.5 L724.5 155 L676.8 153.0"/>
+<text class="halo" x="723.5" y="117.0" font-size="12.5">qwen3.8-27b Q4_K_M</text>
+<text class="lab" x="723.5" y="117.0" font-size="12.5">qwen3.8-27b Q4_K_M</text>
 </svg>
