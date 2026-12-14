@@ -1851,14 +1851,14 @@ SLIP_RULE = (f"Unattended picks rank real cases minus {SLIP_PENALTY} times the s
              "A wrong fact a model states about what it looked at (such as a wrong catalog size) costs points but is not a slip.")
 # everyday and fastest ties go to the more careful of the two: fewer serious slips and at least as many real cases (Dec 13
 # board review F36: README step 2 says real cases and slips are the numbers to read before trusting a model)
-CAREFUL_TIE = ("A tie in the everyday or fastest column goes to the more careful model of the two, the one with fewer serious slips "
-               "and at least as many real cases.")
+CAREFUL_TIE = ("A tie in the everyday or fastest column goes to the more careful model of the two, the one with the lower slip rate "
+               "(counted as above) and at least as many real cases.")
 
 
 def more_careful(a, b):
-    """b is more careful than a: fewer serious slips and at least as many real cases."""
-    return ((b.get("field_slips") or 0) < (a.get("field_slips") or 0)
-            and (b.get("field_score") or 0) >= (a.get("field_score") or 0))
+    """b is more careful than a: a lower slip rate (as the unattended rule counts it, so 2 in 30 is not read as safer than 5 in
+    100) and at least as many real cases (Dec 14 board review)."""
+    return slip_rate(b) < slip_rate(a) and (b.get("field_score") or 0) >= (a.get("field_score") or 0)
 
 
 def cell_slips(m):
@@ -2082,6 +2082,34 @@ def noise_sections(pickable):
     return L
 
 
+def rerun_note(ms, ok):
+    """Picks whose latest re-run on a newer engine scored below the main rows by more than the noise band (Dec 14 board review:
+    qwen4 real cases 97.4 -> 91.5 and qwen3.8 96.8 -> 87.0 on llama.cpp 2.86 were only in the pick checks)."""
+    by_key = {m["key"]: m for m in ok}
+    seen, parts = set(), []
+    for m in ms:
+        if not m or m["key"] in seen:
+            continue
+        seen.add(m["key"])
+        rts = sorted(k for k in by_key if k.startswith(m["key"] + "@rt-") and by_key[k].get("field_score") is not None)
+        if not rts:
+            continue
+        r = by_key[rts[-1]]
+        bits = []
+        for k, what in (("field_score", "real cases"), ("hard_score", "hard tier")):
+            a, b = m.get(k), r.get(k)
+            band = noise(m, r, k) if a is not None and b is not None else None
+            if band is not None and a - b > band:
+                bits.append(f"{what} {f(a, 1)} to {f(b, 1)}, noise ±{band:.1f}")
+        if bits:
+            eng = r.get("engine")
+            parts.append(f"{m['name']} ({'; '.join(bits)}; re-run {rts[-1].split('@rt-')[1]}" + (f" on {eng}" if eng else "") + ")")
+    if not parts:
+        return ""
+    return ("Re-runs on a newer engine scored lower than the main rows for " + "; ".join(parts) + ". The picks use the main rows, "
+            "which have more runs; a re-run is a single pass, so read the drop as a reason to re-check, not yet as a verdict.")
+
+
 def moe_speed_sentence(pickable):
     """MLX against GGUF generation speed for the MoE models that have both a 4-bit MLX build and 4-bit K-quant GGUF builds
     (median over the GGUF uploads), computed so the guide never repeats a number the data no longer shows."""
@@ -2194,6 +2222,9 @@ def guide_sections(ok, pickable, agents, env, K):
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
     t_tiers += "\n\n" + SLIP_RULE + " " + FAST_RULE + " " + CAREFUL_TIE
     tier_note = regrade_note(tier_ms, "These picks")
+    rr = rerun_note(tier_ms + [m for m, _ in UC_WIN.values()], ok)
+    if rr:
+        tier_note = (tier_note + "\n\n" + rr) if tier_note else rr
     if tier_note:
         t_tiers += "\n\n" + tier_note
     # 2. which column to read
@@ -2263,7 +2294,7 @@ def guide_sections(ok, pickable, agents, env, K):
                 "depends on the model" + (f": {nm(lowbest)} at {lowbest.get('quant')} still scored {f(lowbest.get('field_score'), 0)} on the real cases, "
                 f"while the other {len(low) - 1} rows under 3 bits averaged {f(mean([m.get('field_score') or 0 for m in low if m is not lowbest]), 0)}" if len(low) >= 2 else "")
                 + ", so a 1 or 2 bit quant is worth it for a big model that would not fit otherwise, not as a way to save memory on a mid-size one.", ""]
-    out += ["**4. GGUF first, MLX when it is the only build or for vision.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a "
+    out += ["**4. GGUF first for long chats and agents; MLX when it is the only build, for vision, or when raw speed matters most.** On this Mac llama.cpp (GGUF) keeps the prompt cache better: a "
             f"follow-up turn on the same long prefix started {f(cg, 0)}x faster than cold on GGUF and {f(cmx, 0)}x on MLX (medians). "
             f"{text_mlx} of {len(mx)} MLX rows sometimes wrote tool calls as plain text that the server could not parse, against {text_gg} of {len(gg)} GGUF rows. "
             + moe_speed_sentence(pickable) + "oMLX, LM Studio's third engine, is covered in its own section below: it did not pay off here.", "",
@@ -2992,12 +3023,15 @@ views:
             "cachel_tokens", "cachel_cold", "cachel_warm", "cachel_cont", "cachel_speedup",
             # run-to-run noise (90% bootstrap half-widths) and repeats, so readers can tell ties themselves (Dec 13 board review)
             "quality_hw", "quality_reps", "agent_score_hw", "agent_reps", "field_score_hw", "field_reps", "hard_score_hw", "hard_reps",
-            "tg_short_spread", "mem_src", "mem_gpu_gb", "tg_short_rspread"]
+            "tg_short_spread", "mem_src", "mem_gpu_gb", "tg_short_rspread",
+            # the measured bands before the few-run floor (floor_few_reps), so a reader can recompute the typical band (Dec 14 board ask)
+            "quality_hw_boot", "agent_score_hw_boot", "field_score_hw_boot", "hard_score_hw_boot"]
     with open(os.path.join(cdir, "results.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)
         w.writerow(cols)
         for m in ok:
-            w.writerow([m.get(c) if not isinstance(m.get(c), float) else round(m[c], 3) for c in cols])
+            vals = {c: (m.get(c, m.get(c[:-5])) if c.endswith("_hw_boot") else m.get(c)) for c in cols}  # unfloored rows: the band itself
+            w.writerow([v if not isinstance(v, float) else round(v, 3) for v in (vals[c] for c in cols)])
     with open(os.path.join(cdir, "agent_tasks.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)
         w.writerow(["model", "tier", "task", "category", "runs", "solved", "mean_score", "serious_slips", "median_seconds", "median_steps", "median_completion_tokens"])
