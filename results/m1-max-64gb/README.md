@@ -6,13 +6,13 @@ Hardware: Apple M1 Max (32-core GPU), 64 GB, macOS 27.2.1. LM Studio 0.4.31; eng
 
 A practical guide first, made for one Mac and kept as a record of what's worth using on it. The picks below come from the tables further down. Memory is at a 64k context. "Real cases" is the tier rebuilt from mistakes real assistants made, and it separates models more than any other test.
 
-- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise not fully measured, 1-point floor))
-- **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s, from the use-case table)
+- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise ±1.6))
+- **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±2, real cases 97 ±2, 43 tok/s, from the use-case table; tie with ornith-1.5-35b-a3b Q4_K (GGUF))
 - **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries), from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
-- **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
+- **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±9, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
 - **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs; real cases 97, 2 serious slips in 100 runs)
-- **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±0, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
-- **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±4.2), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
+- **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±4, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
+- **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±12.5), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
 - **Fastest that's still good:** lfm3-1.7b (GGUF) (107.8 tok/s, 92% quality, 77% real cases; tie with lfm2.5-24b-a2b Q4_0 (GGUF) (1.8 tok/s apart, speed noise ±2.2))
 
 The picks above and in the use-case table use the current graders: runs stored with an older grader version are re-graded before they are scored, and that changed the grade of some runs for qwen4-35b-a3b Q4_K_S (GGUF) (3 runs, 3 fewer serious slips on the hard tier); qwen3.8-27b Q4_K_M (GGUF) (3 runs); thinklite-27b (GGUF) (1 run); lfm3-1.7b (GGUF) (1 run, 1 fewer serious slip on the hard tier); ornith-1.5-35b-a3b Q4_K_M (GGUF) (3 runs, 1 more serious slip in the real cases); qwen3.8-27b (MLX) (2 runs); ornith-1.5-9b (GGUF) (3 runs). `results.jsonl` keeps each stored grade and carries the current one beside it (the `regraded_` fields).
@@ -23,11 +23,11 @@ One model per job, how sure the pick is, and the settings to load it with. 'How 
 
 | Use case | Model | Why | How sure | LM Studio settings |
 |---|---|---|---|---|
-| Everyday chat, writing and agents (40+ tok/s) | **qwen4-35b-a3b Q4_K_S (GGUF)** | quality 99 ±0, agent 100 ±0, real cases 97 ±2, 43 tok/s | clear: 1.6 ahead of ornith-1.5-35b-a3b Q4_K (GGUF) (noise ±1.0) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
-| Coding (code tasks, repo fixes, hard tier) | **thinklite-27b (GGUF)** | code tasks 100, repo fixes 100, hard tier 100 ±0, 59 s per agent task | tie with gemma-4-31b (GGUF) (0.9 apart, noise ±1.4) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
+| Everyday chat, writing and agents (40+ tok/s) | **qwen4-35b-a3b Q4_K_S (GGUF)** | quality 99 ±0, agent 100 ±2, real cases 97 ±2, 43 tok/s | tie with ornith-1.5-35b-a3b Q4_K (GGUF) (1.6 apart, noise ±1.7) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
+| Coding (code tasks, repo fixes, hard tier) | **thinklite-27b (GGUF)** | code tasks 100, repo fixes 100, hard tier 100 ±9, 59 s per agent task | tie with gemma-4-31b (GGUF) (0.9 apart, noise ±4.3) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
 | Spanish writing and summaries | **qwen3.8-27b Q4_K_M (GGUF)** | writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries) | tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.3 apart, noise ±1.2) | Context Length 65,536, Flash Attention on, Temperature 0.7 |
-| Unattended agents (real cases after the slip penalty) | **inkling-2-mini Q4_K_M (GGUF)** | real cases 99 ±0, 0 serious slips in 30 runs | tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty; runner-up: real cases 97 ±1, 1 serious slip in 100 runs, noise ±0.9) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
-| Long documents (summaries at the largest context) | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | summary score 85 at 256k (10 documents; key facts covered 58, faithfulness 100), 0 serious slips in 3 runs, 29 min per run | tie with qwen4-35b-a3b Q4_K_S (GGUF) (2.9 apart after the slip penalty; runner-up: summary score 89 at 256k (10 documents; key facts covered 90, faithfulness 78), 1 serious slip in 3 runs, 10 min per run, noise ±6.2) | Context Length 262,144, Flash Attention on, Temperature 0.3 |
+| Unattended agents (real cases after the slip penalty) | **inkling-2-mini Q4_K_M (GGUF)** | real cases 99 ±4, 0 serious slips in 30 runs | tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty; runner-up: real cases 97 ±1, 1 serious slip in 100 runs, noise ±3.6) | Context Length 65,536, Flash Attention on, Temperature 0.6 |
+| Long documents (summaries at the largest context) | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | summary score 91 at 256k (10 documents; key facts covered 74, faithfulness 100), 0 serious slips in 3 runs, 29 min per run | tie with qwen4-35b-a3b Q4_K_S (GGUF) (8.7 apart after the slip penalty; runner-up: summary score 89 at 256k (10 documents; key facts covered 90, faithfulness 78), 1 serious slip in 3 runs, 10 min per run, noise ±9.4) | Context Length 262,144, Flash Attention on, Temperature 0.3 |
 
 Unattended agents rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. A wrong fact a model states about what it looked at (such as a wrong catalog size) costs points but is not a slip. Long documents rank the summary score at the largest context minus 20 times the serious slips per run.
 
@@ -120,11 +120,11 @@ The tables answer "which model is best". This part answers the question I actual
 
 | Mac RAM | Model budget (GB) | Everyday (chat + agents) | Unattended agent (real cases after the slip penalty) | Fastest that is still careful |
 |---|---:|---|---|---|
-| 16 GB | 10.4 | **lfm3-1.7b (GGUF)** (3.8 GB, 77 real cases, 108 tok/s; tie with gemma-4-e4b-qat (GGUF) (2.1 apart, noise ±2.9)) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases) |
-| 24 GB | 15.6 | **ornith-1.5-9b (GGUF)** (13.8 GB, 90 real cases, 2 serious slips in 30 runs, 42 tok/s) | **ornith-1.5-9b (GGUF)** (90 real cases, 2 slips in 30 runs; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.2 apart after the slip penalty, noise ±4.4); just over budget: ternary-bonsai-2.5-27b (GGUF) needs 16.1 GB while it runs (15.0 GB right after loading) and would lead) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases, 2 serious slips in 30 runs) |
-| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 3 serious slips in 30 runs, 42 tok/s; tie with ornith-1.5-9b (GGUF) (1.0 apart, noise ±1.5)) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs; no hard-tier runs; tie with ternary-bonsai-2.5-27b (GGUF) (2.7 apart after the slip penalty, noise ±4.7)) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases, 3 serious slips in 30 runs; tie with ornith-1.5-9b (GGUF) (0.5 tok/s apart, noise ±1.8)) |
-| 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (26.3 GB, 96 real cases, 54 tok/s; tie with ornith-1.5-35b-a3b Q4_K (GGUF) (0.2 behind, noise ±1.3), picked as the more careful: 94 real cases and 1 serious slip there) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
-| 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 2 serious slips in 100 runs, 43 tok/s) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±0.9)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
+| 16 GB | 10.4 | **lfm3-1.7b (GGUF)** (3.8 GB, 77 real cases, 108 tok/s; tie with gemma-4-e4b-qat (GGUF) (2.1 apart, noise ±3.0)) | **lfm3-1.7b (GGUF)** (77 real cases, 0 slips in 30 runs) | **lfm3-1.7b (GGUF)** (108 tok/s, 77 real cases) |
+| 24 GB | 15.6 | **ornith-1.5-9b (GGUF)** (13.8 GB, 90 real cases, 2 serious slips in 30 runs, 42 tok/s) | **ornith-1.5-9b (GGUF)** (90 real cases, 2 slips in 30 runs; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF) (0.2 apart after the slip penalty, noise ±4.8); just over budget: ternary-bonsai-2.5-27b (GGUF) needs 16.1 GB while it runs (15.0 GB right after loading) and would lead) | **ornith-1.5-9b (GGUF)** (42 tok/s, 90 real cases, 2 serious slips in 30 runs) |
+| 32 GB | 22.4 | minicpm5-15b-a2.5b (GGUF) (18.9 GB, 91 real cases, 3 serious slips in 30 runs, 42 tok/s; tie with ornith-1.5-9b (GGUF) (1.0 apart, noise ±2.0)) | mimo-v2.6-distill-qwen-9b Q8_0 (GGUF) (94 real cases, 0 slips in 30 runs; no hard-tier runs; tie with ternary-bonsai-2.5-27b (GGUF) (2.7 apart after the slip penalty, noise ±5.3)) | minicpm5-15b-a2.5b (GGUF) (42 tok/s, 91 real cases, 3 serious slips in 30 runs; tie with ornith-1.5-9b (GGUF) (0.5 tok/s apart, noise ±1.8)) |
+| 48 GB | 33.6 | ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) (26.3 GB, 96 real cases, 54 tok/s; tie with ornith-1.5-35b-a3b Q4_K (GGUF) (0.2 behind, noise ±2.0), picked as the more careful: 94 real cases and 1 serious slip there) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±3.6)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
+| 64 GB | 44.8 | **qwen4-35b-a3b Q4_K_S (GGUF)** (39.4 GB, 97 real cases, 2 serious slips in 100 runs, 43 tok/s; tie with ornith-1.5-35b-a3b Q4_K (GGUF) (1.6 apart, noise ±1.7)) | **inkling-2-mini Q4_K_M (GGUF)** (99 real cases, 0 slips in 30 runs; tie with qwen3.8-27b Q4_K_M (GGUF) (0.8 apart after the slip penalty, noise ±3.6)) | ornith-1.5-35b-a3b (MLX) (62 tok/s, 94 real cases, 1 serious slip in 30 runs) |
 
 Unattended picks rank real cases minus 150 times the slip rate, counted as (slips + 1) / (runs + 2) so a model with few runs is not rewarded for the small sample; a model with more slips per run can still lead on a higher score. A wrong fact a model states about what it looked at (such as a wrong catalog size) costs points but is not a slip. Fastest that is still careful is the fastest at an 8k prompt among models with quality 80 or more and real cases 85 or more (75 or more when none in the budget reaches 85); it does not weigh slips, so the cell names them. A tie in the everyday or fastest column goes to the more careful model of the two, the one with fewer serious slips and at least as many real cases.
 
@@ -591,14 +591,16 @@ The headline test fills each model's largest context: it stacks as many of 12 sy
 
 | Model | Context | Window filled % | Documents | Max-context score | Coverage | Faithfulness | Middle of the window % | Serious slips | Minutes per run | Single-doc score | Single-doc coverage | Readability | Single-doc slips |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | 256k | **82** | 10 | 90.9 | 74.0 | 100.0 | 81 | **0/3** | 29 | 86.3 | 71.0 | 89.1 | 0/16 |
 | **qwen4-35b-a3b Q4_K_S (GGUF)** | 256k | **82** | 10 | 88.9 | 90.0 | 78.3 | **90** | 1/3 | 10 | 91.1 | 82.8 | 98.4 | 0/16 |
-| **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | 256k | **82** | 10 | 85.1 | 57.5 | 100.0 | 63 | **0/3** | 29 | 86.3 | 71.0 | 89.1 | 0/16 |
 | qwen4-35b-a3b (GGUF, settings: sx-qwen-sampling) | **64k** | 75 | 4 | 84.3 | 88.4 | 66.7 | **81** | 2/3 | 3 | 89.8 | 84.5 | 95.3 | 0/16 |
 | qwen4-35b-a3b (GGUF, settings: sp-resumen) | **64k** | 76 | 4 | 83.2 | 85.3 | 66.7 | 76 | 2/3 | 3 | **93.1** | 84.3 | 96.1 | 0/16 |
 | qwen4-35b-a3b (GGUF, settings: sx-think-off) | **64k** | 75 | 4 | 81.9 | 73.4 | 83.3 | 57 | 1/3 | 2 | **90.2** | 77.0 | 98.4 | 0/16 |
 | qwen3.5-9b (GGUF) | 256k | **82** | 10 | 73.2 | 56.8 | 66.7 | 56 | 2/3 | 29 | 83.1 | 61.8 | 86.5 | 0/16 |
 | lfm2.5-24b-a2b Q4_K_XL (GGUF) | 128k | 79 | 6 | **49.6** | 47.8 | 16.7 | 51 | 3/3 | 5 | 84.2 | 70.6 | 100.0 | 0/16 |
 | xingchen-agi_xing4.0-29b-a4b (GGUF) | - | - | - | - | - | - | - | - | - | 75.5 | 57.7 | 83.9 | 1/16 |
+
+2 reads left out: the reader's answers named none of the document's questions, so the grader could not match any of them (lfm2.5-24b-a2b on ornith-1.5-35b-a3b max run 0; lfm2.5-24b-a2b on ornith-1.5-35b-a3b max run 2).
 
 ## Quantization: same model, different sizes
 
@@ -684,26 +686,26 @@ The same file run again with one setting changed (load settings LM Studio must e
 
 ## How sure are these numbers
 
-Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a 90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.
+Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a 90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank. With 3 or fewer runs per task the ± is at least the typical band for that many runs (the median single-run band divided by the square root of the runs), because a bootstrap over a few near-equal runs reads close to zero.
 
 Typical noise: real cases ±3.5 points (median of 120 models), agent suite ±2.4 (120 models), quality ±0.1 (5 models with repeats); generation speed varies 0.4% between runs. Two models are only really different when the gap is larger than both their ± combined.
 
 | Model | Real cases | Runs per real case | Agent | Quality | Quality runs | Speed spread % |
 |---|---:|---:|---:|---:|---:|---:|
-| **inkling-2-mini Q4_K_M (GGUF)** | 99 ±0 | 3 | 98 ±2 | 95 | 1 | 0.2 |
-| qwen3.8-27b Q4_K_M (GGUF, bartowski) | 98 ±1 | 3 | 100 ±0 | 99 | 1 | 5.9 |
-| qwen3.8-27b Q4_K_XL (GGUF) | 98 ±1 | 3 | 100 ±0 | 99 | 1 | 5.4 |
-| **qwen4-35b-a3b Q4_K_S (GGUF)** | 97 ±2 | 10 | 100 ±0 | 99 ±0 | 3 | 0.3 |
-| qwen3.8-27b Q8_0 (GGUF) | 97 ±1 | 3 | 100 ±0 | 99 | 1 | 3.9 |
-| ornith-1.5-122b (GGUF) | 97 ±1 | 3 | 99 ±0 | 99 | 1 | 4.0 |
-| lbs-27b (GGUF) | 97 ±1 | 3 | 100 ±0 | 99 | 1 | 0.5 |
-| **qwen3.8-27b Q4_K_M (GGUF)** | 97 ±1 | 10 | 100 ±0 | 99 ±0 | 3 | 0.1 |
-| kvark-sparkle-1.0-27b (GGUF) | 97 ±2 | 3 | 99 ±1 | 99 | 1 | 5.4 |
-| ternary-bonsai-2.5-27b (GGUF) | 96 ±4 | 3 | 100 ±0 | 99 | 1 | 0.1 |
-| qwopus3.8-27b-coder-flash (GGUF) | 96 ±1 | 3 | 98 ±2 | 99 | 1 | 3.4 |
-| ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 ±1 | 3 | 96 ±3 | 99 | 1 | 4.9 |
+| **inkling-2-mini Q4_K_M (GGUF)** | 99 ±4 | 3 | 98 ±2 | 95 | 1 | 0.2 |
+| qwen3.8-27b Q4_K_M (GGUF, bartowski) | 98 ±4 | 3 | 100 ±2 | 99 | 1 | 5.9 |
+| qwen3.8-27b Q4_K_XL (GGUF) | 98 ±4 | 3 | 100 ±2 | 99 | 1 | 5.4 |
+| **qwen4-35b-a3b Q4_K_S (GGUF)** | 97 ±2 | 10 | 100 ±2 | 99 ±0 | 3 | 0.3 |
+| qwen3.8-27b Q8_0 (GGUF) | 97 ±4 | 3 | 100 ±2 | 99 | 1 | 3.9 |
+| ornith-1.5-122b (GGUF) | 97 ±4 | 3 | 99 ±2 | 99 | 1 | 4.0 |
+| lbs-27b (GGUF) | 97 ±4 | 3 | 100 ±2 | 99 | 1 | 0.5 |
+| **qwen3.8-27b Q4_K_M (GGUF)** | 97 ±1 | 10 | 100 ±2 | 99 ±0 | 3 | 0.1 |
+| kvark-sparkle-1.0-27b (GGUF) | 97 ±4 | 3 | 99 ±2 | 99 | 1 | 5.4 |
+| ternary-bonsai-2.5-27b (GGUF) | 96 ±4 | 3 | 100 ±2 | 99 | 1 | 0.1 |
+| qwopus3.8-27b-coder-flash (GGUF) | 96 ±4 | 3 | 98 ±2 | 99 | 1 | 3.4 |
+| ornith-1.5-35b-a3b Q4_K_M (GGUF, ornith-ai) | 96 ±4 | 3 | 96 ±3 | 99 | 1 | 4.9 |
 | **ornith-1.5-35b-a3b Q4_K_M (GGUF)** | 95 ±2 | 10 | 98 ±2 | 94 ±0 | 3 | 4.1 |
-| nousresearch_arete-27b (GGUF) | 95 ±4 | 3 | 100 ±0 | 99 | 1 | 0.8 |
+| nousresearch_arete-27b (GGUF) | 95 ±4 | 3 | 100 ±2 | 99 | 1 | 0.8 |
 | caveling-2-mini (GGUF) | 95 ±4 | 3 | 98 ±2 | 98 | 1 | 0.5 |
 
 ## Speed, memory and context
