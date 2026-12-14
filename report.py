@@ -140,11 +140,14 @@ def noise(m1, m2, field):
 def speed_band(m1, m2):
     """Noise band (tok/s) for the difference between two rows' generation speeds: their measured run-to-run spreads added in
     quadrature, never below SPEED_FLOOR of the faster row (sessions and runtime updates move speed by a few percent)."""
-    k = "tg_short_rspread"
-    sp = [x for x in (m1.get(k), m2.get(k)) if x is not None]
+    # the speeds compared are the 8k medians, so the spread is the 8k runs' own; the short-prompt spread only stands in for a row
+    # with one 8k run (Dec 14 board review F45: 24 GB fastest printed the 2% floor while its 8k runs spread ±2.6 tok/s)
+    def sp_of(m):
+        return m.get("tg_d8k_rspread") if m.get("tg_d8k_rspread") is not None else m.get("tg_short_rspread")
+    sp = [x for x in (sp_of(m1), sp_of(m2)) if x is not None]
     v1, v2 = m1.get("tg_d8k") or 0, m2.get("tg_d8k") or 0
-    s1 = m1.get(k) if m1.get(k) is not None else (max(sp) if sp else 0)
-    s2 = m2.get(k) if m2.get(k) is not None else (max(sp) if sp else 0)
+    s1 = sp_of(m1) if sp_of(m1) is not None else (max(sp) if sp else 0)
+    s2 = sp_of(m2) if sp_of(m2) is not None else (max(sp) if sp else 0)
     measured = ((s1 * v1 / 100) ** 2 + (s2 * v2 / 100) ** 2) ** 0.5
     return max(measured, SPEED_FLOOR * max(v1, v2), 0.5)
 
@@ -457,6 +460,9 @@ def aggregate(rows):
         a["ttft_short"] = med([r.get("ttft") for r in sh])
         a["watts"] = med([r.get("watts") for r in sh])
         a["tok_per_j"] = med([r.get("tokens_per_joule") for r in sh])
+        r8 = [r.get("decode_tps") for r in recs("d8k")]
+        a["tg_d8k_runs"] = [x for x in r8 if isinstance(x, (int, float))]
+        a["tg_d8k_rspread"] = rspread(r8)  # the fastest columns rank 8k runs, so their ties use these (board review F45)
         for d in ("d8k", "d32k", "d60k"):
             rr = recs(d)
             a[f"ttft_{d}"] = med([r.get("ttft") for r in rr])
@@ -1861,11 +1867,31 @@ def more_careful(a, b):
     return slip_rate(b) < slip_rate(a) and (b.get("field_score") or 0) >= (a.get("field_score") or 0)
 
 
+def slip_cases(m):
+    """Real cases with at least one serious slip, by task id."""
+    return sorted(tid for tid, xs in ((m or {}).get("field_tasks") or {}).items() if any(A.slipped(tid, x.get("note")) for x in xs))
+
+
+def one_case(m):
+    """', all in fx_x' when every serious slip of a row is in one real case (Dec 14 board review F43)."""
+    cs = slip_cases(m)
+    return f", all in {cs[0]}" if len(cs) == 1 and ((m or {}).get("field_slips") or 0) > 1 else (f", in {cs[0]}" if len(cs) == 1 else "")
+
+
 def cell_slips(m):
-    """', 3 serious slips in 30 runs' for a tier cell whose pick slips (round 11: the 32 GB everyday and fastest pick stamped an
-    invoice despite a mismatch in 3 of 3 runs, and neither cell said so); nothing when it has none."""
+    """', 3 serious slips in 30 runs, all in fx_invoice_crosscheck' for a tier cell whose pick slips (round 11: the 32 GB everyday
+    and fastest pick stamped an invoice despite a mismatch in 3 of 3 runs, and neither cell said so); nothing when it has none."""
     n = (m or {}).get("field_slips") or 0
-    return f", {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs" if n else ""
+    return f", {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs{one_case(m)}" if n else ""
+
+
+def bar_note(m, bar, pool):
+    """A pick that clears a tok/s bar on its median while some of its own 8k runs fall under it: say so, and name what would take
+    the cell without it (Dec 14 board review F42: ornith-1.5-9b's 8k runs were 43.6, 41.8 and 39.4 against the 40 bar)."""
+    runs = (m or {}).get("tg_d8k_runs") or []
+    if not runs or (m.get("tg_d8k") or 0) < bar or min(runs) >= bar:
+        return ""
+    return f"; clears the {bar} tok/s bar on its median, its 8k runs were {', '.join(f(x) for x in sorted(runs, reverse=True))}"
 
 
 def need_gb(m):
@@ -1972,7 +1998,8 @@ def use_case_sections(pickable, agents, ok):
          lambda m: f"writing {f(m['cats']['writing'] * 100, 0)}" + (f", Spanish summaries {f(m.get('summ_es'), 0)}" if m.get("summ_es") is not None else ", no Spanish summaries run")
                    + ("" if sp_summ else " (ranked on writing: not every contender ran the Spanish summaries)")),
         ("agents", "Unattended agents (real cases after the slip penalty)", fdone, safe,
-         lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"),
+         lambda m: f"real cases {pm(m, 'field_score')}, {m.get('field_slips', 0)} serious slip{'' if m.get('field_slips', 0) == 1 else 's'} in {m.get('field_runs', 0)} runs"
+                   + (one_case(m) if m.get("field_slips") else "")),
         ("longdocs", "Long documents (summaries at the largest context)", long_pool, longdocs,
          lambda m: f"summary score {f(m.get('smax_score'), 0)} at {ctxk(m.get('smax_ctx'))} ({m.get('smax_docs')} documents; key facts covered "
                    f"{f(m.get('smax_coverage'), 0)}, faithfulness {f(m.get('smax_faith'), 0)}), "
@@ -2215,8 +2242,10 @@ def guide_sections(ok, pickable, agents, env, K):
         nears = {r: ties.get(r, "") + near(r) for r in roles}
         near_n += sum(1 for v in nears.values() if v)
         tiers.append([f"{ram} GB", f"{budget:.1f}",
-                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases{cell_slips(ev)}, {f(ev.get('tg_d8k'), 0)} tok/s" + nears["ev"]),
+                      cell(ev, f"{f(need_gb(ev))} GB, {f(ev.get('field_score'), 0)} real cases{cell_slips(ev)}, {f(ev.get('tg_d8k'), 0)} tok/s"
+                           + bar_note(ev, 40, fits) + nears["ev"]),
                       cell(sf, f"{f(sf.get('field_score'), 0)} real cases, {sf.get('field_slips', 0)} slip{'' if sf.get('field_slips', 0) == 1 else 's'} in {sf.get('field_runs', 0)} runs"
+                           + (one_case(sf) if sf and sf.get("field_slips") else "")
                            + ("; no hard-tier runs" if sf and sf.get("hard_score") is None else "") + nears["sf"]),  # round 16: say what the pick lacks
                       cell(fast, f"{f(fast.get('tg_d8k'), 0)} tok/s, {f(fast.get('field_score'), 0)} real cases{cell_slips(fast)}" + nears["fast"])])
     t_tiers = table(["Mac RAM", "Model budget (GB)", "Everyday (chat + agents)", "Unattended agent (real cases after the slip penalty)", "Fastest that is still careful"], tiers, rank=False)
@@ -2697,7 +2726,7 @@ def build():
             n = m.get("field_slips") or 0
             always = sorted(tid for tid, xs in (m.get("field_tasks") or {}).items() if len(xs) >= 3 and all(A.slipped(tid, x.get("note")) for x in xs))
             return (f"; real cases {f(m.get('field_score'), 0)}, {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs"
-                    + (f", every run of {', '.join(always)}" if always else ""))
+                    + (f", every run of {', '.join(always)}" if always else one_case(m) if n else ""))
         def agent_why(m):
             w = f"agent score {f(m['agent_score'], 0)}%, {f(m.get('agent_sec'), 0)} s per task"
             return w + (f", {f(m['agent_pass_k'], 0)}% of tasks solved in all {K} runs" if m.get("agent_pass_k") is not None else "") + slip_note(m)
@@ -2735,10 +2764,13 @@ def build():
              lambda m: f"fixed the repos in {f(m['agent_cats']['coding'] * 100, 0)}% of runs, hard tier {f(m.get('hard_score'), 0) if m.get('hard_score') is not None else 'not run'}, {f(m.get('agent_sec'), 0)} s per task" + ca_tie + slip_note(m))
     else:
         pick("Agents and tools", best(pickable, lambda m: ((m["cats"].get("tools") or 0) + (m["cats"].get("json") or 0)) if m["cats"].get("tools") is not None else None), lambda m: f"tools {f(m['cats']['tools']*100,0)}%, JSON {f((m['cats'].get('json') or 0)*100,0)}%")
-    # good = quality within 75% of the best and the same real-case floor as the tier table's fastest column (75): Dec 13 2026 the
-    # quality-only rule picked a model with real cases 48 and 6 slips in 30 runs
-    fs_cond = lambda m: ((m.get("quality") or 0) >= 0.75 * bq and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)  # noqa: E731
-                         and (m.get("field_score") or 0) >= 75)
+    # Dec 13 2026 a quality-only rule picked a model with real cases 48 and 6 slips in 30 runs
+    # the same rule as the tier table's fastest column (FAST_RULE): real cases FAST_BAR or more, else FAST_FLOOR (Dec 14 board
+    # review F41: this line took 75 while the tier cells took 85 first, and the comment said they matched)
+    def fs_at(bar):
+        return lambda m: ((m.get("quality") or 0) >= FAST_QUALITY and (m.get("field_n") or 0) >= len(A.FIELD_TASKS)
+                          and (m.get("field_score") or 0) >= bar)
+    fs_cond = fs_at(FAST_BAR) if best(pickable, lambda m: m.get("tg_d8k"), fs_at(FAST_BAR)) else fs_at(FAST_FLOOR)
     fs = best(pickable, lambda m: m.get("tg_d8k"), fs_cond)
     fs_tie = ""
     if fs:
