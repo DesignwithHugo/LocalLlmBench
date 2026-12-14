@@ -544,14 +544,27 @@ def _variant_files_in(top, root, stem, t):
 def alias_keys(models):
     """LM Studio renames a model to 'name@quant' once a second quant of it is downloaded. Keep the old key for the quant
     that was already tested, so its results still count and it isn't tested twice."""
-    metas = {}
+    metas, paths = {}, {}
     for r in load_results():
         if r.get("type") == "meta":
             metas[r.get("model")] = str((r.get("meta") or {}).get("quant") or "").lower().replace("-", "_")
+            p = str((r.get("meta") or {}).get("path") or "").lower()
+            if p:
+                paths[r.get("model")] = p
     listed = {m["key"] for m in models}
     for m in models:
         k = m["key"]
-        if "@" not in k or k in metas:
+        if k in metas:
+            continue
+        # LM Studio also renames 'name' to 'publisher/name' once a second publisher's copy of it is downloaded (Dec 14:
+        # judge 'ornith-1.5-35b-a3b' became 'ornith-ai/ornith-1.5-35b-a3b' and the panel paused). The same file keeps its key.
+        p = str(m.get("path") or "").lower()
+        same = [o for o, op in paths.items() if p and op == p and o not in listed]
+        if same:
+            m["load_key"], m["key"] = m.get("load_key") or k, same[0]
+            listed.add(same[0])
+            continue
+        if "@" not in k:
             continue
         base, tag = k.split("@", 1)
         for o, q in metas.items():
