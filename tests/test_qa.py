@@ -21,6 +21,9 @@ class Audit(unittest.TestCase):
     def test_clean_pick_passes(self):
         self.assertEqual(qa.audit({"a": clean()}, [("Coding", "a")], runtime="r2"), [])
 
+    def test_ungraded_pick(self):
+        self.assertIn(("ungraded", "error"), checks(qa.audit({"a": clean(judge_ungraded=True)}, [("Coding", "a")])))
+
     def test_missing_row(self):
         self.assertIn(("missing", "error"), checks(qa.audit({}, [("Coding", "a")])))
 

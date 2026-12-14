@@ -619,6 +619,9 @@ def aggregate(rows):
         a["reason_tokens"] = mean(rtoks)
         a["ttfa"] = med(ttfas)
         a["judge_pending"] = any(task_info[t].get("judge") and (r["judge"] is None or r.get("judge_missing")) and (r.get("answer") or "").strip() for t, r in task_rows.items())
+        # judged tasks with an answer and no grade at all: past half, the writing score is mostly auto-checks (format only)
+        jt = [r for t, r in task_rows.items() if task_info[t].get("judge") and (r.get("answer") or "").strip()]
+        a["judge_ungraded"] = bool(jt) and sum(1 for r in jt if r["judge"] is None) * 2 > len(jt)
         agent_metrics(a, tests, recs)
         summary_metrics(a, tests, reads)
         a["disturbed"] = sum(1 for v in tests.values() if v.get("disturbed"))
@@ -2644,7 +2647,9 @@ def build():
     chat = [m for m in M.values() if not m.get("embedding") and not m.get("cloud")]
     ok = [m for m in chat if not m.get("load_failed")]
     # rows that can be picked or ranked: quality measured and not an engine-comparison row (those stay in the tables, labelled)
-    pickable = [m for m in ok if m.get("quality") is not None and not is_variant_row(m)]
+    # a row whose judged answers are mostly ungraded scores on auto-checks alone (writing 100 = format only), so it can't
+    # win a pick until the judges grade it (Dec 14: an ungraded Qwen4 GSQ-RCO build took Best overall and Spanish writing)
+    pickable = [m for m in ok if m.get("quality") is not None and not is_variant_row(m) and not m.get("judge_ungraded")]
     emb = [m for m in M.values() if m.get("embedding")]
     par = pareto(ok)
     ok.sort(key=lambda m: -(m.get("quality") or 0))

@@ -33,6 +33,7 @@ PLANTED = {
     "engine": ({"a": row(engine="oMLX 0.1.0")}, {"ran_on_omlx": lambda m: "omlx" in str(m.get("engine")).lower()}),
     "variant": ({"a": row()}, {"is_variant": lambda m: True}),
     "load": ({"a": row(load_failed=True)}, {}),
+    "ungraded": ({"a": row(judge_ungraded=True)}, {}),
     "range": ({"a": row(agent_score=130)}, {}),
     "memory": ({"a": row(mem_gb=9)}, {}),
     "file": ({"a": row(fids=["1:1", "2:2"])}, {}),
