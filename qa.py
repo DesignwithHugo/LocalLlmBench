@@ -39,6 +39,8 @@ def audit(M, picks, field_tasks=10, ram_gb=64, runtime=None, ran_on_omlx=None, i
             add(key, label, "engine", "error", f"agent runs were recorded on {m.get('engine')}, not the engine the row is named for")
         if is_variant(m):
             add(key, label, "variant", "error", "a settings, re-run or engine-comparison row was picked")
+        if m.get("judge_ungraded"):
+            add(key, label, "ungraded", "error", "most judged answers have no grade yet, so its writing score is auto-checks only")
         if m.get("load_failed"):
             add(key, label, "load", "error", "the model failed to load in its last run")
         for k in SCORE_KEYS:
