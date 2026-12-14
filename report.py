@@ -99,6 +99,20 @@ def set_typical_hw(rows):
             TYPICAL_HW[field] = med(xs)
 
 
+FEW_REPS = 3  # a bootstrap over this few runs per task can read near zero (three equal runs): floor it at the typical band
+
+
+def floor_few_reps(rows):
+    """Rows with FEW_REPS or fewer runs per task get at least the typical band for that many runs (TYPICAL_HW / sqrt(reps)),
+    as noise() gives rows without repeats (Dec 14 board review F40: inkling-2-mini printed real cases 99 ±0 from 3 runs)."""
+    for m in rows:
+        for field, rk in REPS_OF.items():
+            hw, reps, one = m.get(field + "_hw"), m.get(rk) or 0, TYPICAL_HW.get(field)
+            if hw is not None and one is not None and 1 < reps <= FEW_REPS and hw < one / reps ** 0.5:
+                m[field + "_hw_boot"] = hw
+                m[field + "_hw"] = one / reps ** 0.5
+
+
 def noise(m1, m2, field):
     """Combined noise band (points) for the difference between two rows on one score: both intervals added in quadrature.
     A row without repeats has no interval of its own, but is noisier, not exact: it gets the other row's interval scaled
@@ -349,7 +363,8 @@ def aggregate(rows):
     reads = {}  # summary tier: (model, task, rep) -> {reader: grade}, latest per reader
     for r in rows:
         if r.get("type") == "sxread" and r.get("final") and r.get("grade"):
-            reads.setdefault((r["model"], r["task"], r.get("rep", 0)), {})[r["reader"]] = r["grade"]
+            # the answer keys travel with the grade, so a read whose answers name no question of the document is left out
+            reads.setdefault((r["model"], r["task"], r.get("rep", 0)), {})[r["reader"]] = dict(r["grade"], _keys=list(r.get("answers") or {}))
     # the engines installed at each moment (every load record carries them), so a speed run from a later session with no load
     # record of its own is credited to the engine it ran on, not the row's first load (Dec 13 board review round 9)
     eng_tl = sorted((r["ts"], (r.get("env") or {}).get("engines"), bool((r.get("env") or {}).get("engines_live")))
@@ -920,6 +935,15 @@ def field_metrics(a, tests):
 LONG_DOCS = ("d4_informe", "d5_cronica")
 
 
+def failed_read(grade, qids):
+    """A final read whose answers are keyed by none of the document's question ids (the grade carries the keys as _keys)."""
+    keys = [k for k in grade.get("_keys") or [] if k != "legibilidad"]
+    return bool(keys) and not set(keys) & set(qids)
+
+
+SX_BAD_READS = set()  # (model, task, rep, reader) reads left out: their answers named none of the document's questions
+
+
 def summary_metrics(a, tests, reads):
     """Summary tier: each summary's run-time checks combined with its readers' grades (summaries.combine)."""
     out = []
@@ -932,6 +956,13 @@ def summary_metrics(a, tests, reads):
             continue
         if g:  # a reader never grades its own model (another build of it included)
             g = {rd: x for rd, x in g.items() if same_model(rd) != same_model(a["key"])}
+            # a reader whose answers name none of the document's questions ("q1".."q8" for ids like "d03_q2") answered something
+            # the grader could not match: a failed read, not a summary with nothing in it (Dec 14 board review F39)
+            qids = {q["id"] for q in t["doc"]["questions"]}
+            bad = [rd for rd, x in g.items() if failed_read(x, qids)]
+            for rd in bad:
+                SX_BAD_READS.add((a["key"], test[3:], rep, rd))
+                del g[rd]
         v = dict(v, **{k: x for k, x in S.check(t, v["summary"]).items() if k != "summary"})  # current grader on the stored summary
         c = S.combine(t, v, list(g.values())) if g else None
         out.append((t, v, c))
@@ -1000,6 +1031,10 @@ def summary_sections(ok, K):
                      "Single-doc score", "Single-doc coverage", "Readability", "Single-doc slips"], rows), ""]
     if pend:
         L += [f"Written, waiting for the readers: {', '.join(m['name'] for m in pend)}.", ""]
+    if SX_BAD_READS:
+        n = len(SX_BAD_READS)
+        L += [f"{n} read{'' if n == 1 else 's'} left out: the reader's answers named none of the document's questions, so the grader "
+              f"could not match any of them ({'; '.join(f'{rd} on {mk} {tk} run {rep}' for mk, tk, rep, rd in sorted(SX_BAD_READS))}).", ""]
     return L
 
 
@@ -2022,8 +2057,8 @@ def noise_sections(pickable):
     xs = [m for m in pickable if m.get("field_score_hw") is not None or m.get("agent_score_hw") is not None]
     if len(xs) < 3:
         return []
-    def mh(k):
-        v = [m[k] for m in xs if m.get(k) is not None]
+    def mh(k):  # the measured bands, before the few-run floor
+        v = [m.get(k + "_boot", m.get(k)) for m in xs if m.get(k) is not None]
         return med(v), len(v)
     fq, nfq = mh("field_score_hw")
     ag, nag = mh("agent_score_hw")
@@ -2036,7 +2071,9 @@ def noise_sections(pickable):
          "Every agent, real-case and hard task runs several times per model, and sampled quality tasks (writing, and every task "
          "of a settings row that changes the temperature) run 3 times for the finalists, settings rows and re-runs. The ± is a "
          "90% bootstrap interval from those repeats: how far the score would move if the same model ran the same tasks again. "
-         "It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank.", "",
+         "It does not cover the choice of tasks, so it is a lower bound on how much a different workload could move a rank. "
+         f"With {FEW_REPS} or fewer runs per task the ± is at least the typical band for that many runs (the median single-run band "
+         "divided by the square root of the runs), because a bootstrap over a few near-equal runs reads close to zero.", "",
          f"Typical noise: real cases ±{f(fq, 1)} points (median of {nfq} models), agent suite ±{f(ag, 1)} ({nag} models)"
          + (f", quality ±{f(qq, 1)} ({nqq} models with repeats)" if qq is not None else "")
          + (f"; generation speed varies {f(sp, 1)}% between runs" if sp is not None else "") + ". "
@@ -2535,9 +2572,11 @@ def table(headers, rows, rank=True):
 
 def build():
     ROW_REGRADE.clear()
+    SX_BAD_READS.clear()
     rows = load()
     env, M = aggregate(rows)
     set_typical_hw([m for m in M.values() if not m.get("embedding") and not m.get("cloud") and not m.get("load_failed")])
+    floor_few_reps(M.values())
     os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "charts"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "community"), exist_ok=True)
