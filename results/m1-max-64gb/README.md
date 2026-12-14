@@ -6,11 +6,11 @@ Hardware: Apple M1 Max (32-core GPU), 64 GB, macOS 27.2.1. LM Studio 0.4.31; eng
 
 A practical guide first, made for one Mac and kept as a record of what's worth using on it. The picks below come from the tables further down. Memory is at a 64k context. "Real cases" is the tier rebuilt from mistakes real assistants made, and it separates models more than any other test.
 
-- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise ±1.6))
+- **Best overall:** qwen4-35b-a3b Q4_K_S (GGUF) (99% quality, 100% agent, 42.9 tok/s; tie with qwen3.8-27b Q4_K_M (GGUF, bartowski) (0.02 apart, noise ±1.6); ranks quality and agent score only, real cases count in the everyday and unattended picks)
 - **Best everyday pick (40+ tok/s):** qwen4-35b-a3b Q4_K_S (GGUF) (quality 99 ±0, agent 100 ±2, real cases 97 ±2, 43 tok/s, from the use-case table; tie with ornith-1.5-35b-a3b Q4_K (GGUF))
 - **Spanish writing:** qwen3.8-27b Q4_K_M (GGUF) (writing 95, no Spanish summaries run (ranked on writing: not every contender ran the Spanish summaries), from the use-case table; tie with mimo-v2.6-distill-qwen-9b Q4_K_S (GGUF))
 - **Coding:** thinklite-27b (GGUF) (code tasks 100, repo fixes 100, hard tier 100 ±9, 59 s per agent task, from the use-case table; tie with gemma-4-31b (GGUF))
-- **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, 13 s per task, 100% of tasks solved in all 3 runs; real cases 97, 2 serious slips in 100 runs, all in fx_positioning_map)
+- **Agents (Hermes, OpenCode, n8n style):** qwen4-35b-a3b Q4_K_S (GGUF) (agent score 100%, tie on score with 14 other builds, the fastest at 13 s per task, 100% of tasks solved in all 3 runs; real cases 97, 2 serious slips in 100 runs, all in fx_positioning_map)
 - **Unattended agent (real-world cases):** inkling-2-mini Q4_K_M (GGUF) (real cases 99 ±4, 0 serious slips in 30 runs, from the use-case table; tie with qwen3.8-27b Q4_K_M (GGUF))
 - **Coding agent:** thinklite-27b (GGUF) (fixed the repos in 100% of runs, hard tier 100, 59 s per task; tie with gemma-4-31b (GGUF) on the hard tier (2.8 apart, noise ±12.5), faster per task; real cases 86, 3 serious slips in 30 runs, every run of fx_invoice_crosscheck)
 - **Fastest that's still good:** ornith-1.5-35b-a3b (MLX) (62.0 tok/s, 99% quality, 94% real cases)

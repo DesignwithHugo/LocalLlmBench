@@ -1886,8 +1886,8 @@ def cell_slips(m):
 
 
 def bar_note(m, bar, pool):
-    """A pick that clears a tok/s bar on its median while some of its own 8k runs fall under it: say so, and name what would take
-    the cell without it (Dec 14 board review F42: ornith-1.5-9b's 8k runs were 43.6, 41.8 and 39.4 against the 40 bar)."""
+    """A pick that clears a tok/s bar on its median while some of its own 8k runs fall under it: say so and list the runs
+    (Dec 14 board review F42: ornith-1.5-9b's 8k runs were 43.6, 41.8 and 39.4 against the 40 bar)."""
     runs = (m or {}).get("tg_d8k_runs") or []
     if not runs or (m.get("tg_d8k") or 0) < bar or min(runs) >= bar:
         return ""
@@ -2705,8 +2705,10 @@ def build():
             if gap < max(band, 1.0):
                 bo_tie = f"; tie with {ru['name']} ({gap:.2f} apart, {nb})"
                 QUICK_TIE["Best overall"] = bo_tie[2:]
+    # the rule is said on the line: real cases count in the everyday and unattended picks, not here (Dec 14 board review F47)
     pick("Best overall", bo,
-         lambda m: f"{f(m['quality'],0)}% quality" + (f", {f(m['agent_score'],0)}% agent" if m.get("agent_score") is not None else "") + f", {f(m.get('tg_d8k'))} tok/s" + bo_tie)
+         lambda m: f"{f(m['quality'],0)}% quality" + (f", {f(m['agent_score'],0)}% agent" if m.get("agent_score") is not None else "") + f", {f(m.get('tg_d8k'))} tok/s" + bo_tie
+         + "; ranks quality and agent score only, real cases count in the everyday and unattended picks")
     def everyday(m):  # quality, agent and real-cases scores count equally; the base quality set alone is nearly saturated
         xs = [m.get("quality"), m.get("agent_score") if m.get("agent_n", 0) >= 12 else None,
               m.get("field_score") if (m.get("field_n") or 0) >= len(A.FIELD_TASKS) else None]
@@ -2728,7 +2730,10 @@ def build():
             return (f"; real cases {f(m.get('field_score'), 0)}, {n} serious slip{'' if n == 1 else 's'} in {m.get('field_runs', 0)} runs"
                     + (f", every run of {', '.join(always)}" if always else one_case(m) if n else ""))
         def agent_why(m):
-            w = f"agent score {f(m['agent_score'], 0)}%, {f(m.get('agent_sec'), 0)} s per task"
+            # many builds share the top shown score; the line says the pick is the fastest of them (Dec 14 board review F46)
+            same = [x for x in agents if x is not m and round(x.get("agent_score") or 0) == round(m.get("agent_score") or 0)]
+            w = (f"agent score {f(m['agent_score'], 0)}%, tie on score with {len(same)} other build{'' if len(same) == 1 else 's'}, "
+                 f"the fastest at {f(m.get('agent_sec'), 0)} s per task") if same else f"agent score {f(m['agent_score'], 0)}%, {f(m.get('agent_sec'), 0)} s per task"
             return w + (f", {f(m['agent_pass_k'], 0)}% of tasks solved in all {K} runs" if m.get("agent_pass_k") is not None else "") + slip_note(m)
         agent_rank = lambda m: round(m.get("agent_score") or 0) - (m.get("agent_sec") or 999) / 1e6  # the same shown score: the faster one
         pick("Agents (Hermes, OpenCode, n8n style)", best(agents, agent_rank), agent_why)
@@ -3057,12 +3062,15 @@ views:
             "quality_hw", "quality_reps", "agent_score_hw", "agent_reps", "field_score_hw", "field_reps", "hard_score_hw", "hard_reps",
             "tg_short_spread", "mem_src", "mem_gpu_gb", "tg_short_rspread",
             # the measured bands before the few-run floor (floor_few_reps), so a reader can recompute the typical band (Dec 14 board ask)
-            "quality_hw_boot", "agent_score_hw_boot", "field_score_hw_boot", "hard_score_hw_boot"]
+            "quality_hw_boot", "agent_score_hw_boot", "field_score_hw_boot", "hard_score_hw_boot",
+            # the 8k runs and their spread, which the fastest ties use (speed_band), so a reader's own results.csv gives the same ties
+            "tg_d8k_rspread", "tg_d8k_runs"]
     with open(os.path.join(cdir, "results.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)
         w.writerow(cols)
         for m in ok:
             vals = {c: (m.get(c, m.get(c[:-5])) if c.endswith("_hw_boot") else m.get(c)) for c in cols}  # unfloored rows: the band itself
+            vals["tg_d8k_runs"] = ";".join(f"{x:.2f}" for x in m.get("tg_d8k_runs") or []) or None
             w.writerow([v if not isinstance(v, float) else round(v, 3) for v in (vals[c] for c in cols)])
     with open(os.path.join(cdir, "agent_tasks.csv"), "w", newline="") as fcsv:
         w = csv.writer(fcsv)

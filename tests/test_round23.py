@@ -44,3 +44,23 @@ class Round23(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Round24(unittest.TestCase):
+    def test_readme_lines(self):
+        text = open(README, encoding="utf-8").read()
+        self.assertIn("ranks quality and agent score only, real cases count in the everyday and unattended picks", text)
+        agents = next(l for l in text.splitlines() if l.startswith("- **Agents ("))
+        if "tie on score with" in agents:
+            self.assertRegex(agents, r"tie on score with \d+ other builds?, the fastest at \d+ s per task")
+
+    def test_csv_has_8k_runs(self):
+        import csv
+        path = os.path.join(os.path.dirname(README), "results.csv")
+        rows = list(csv.DictReader(open(path, encoding="utf-8")))
+        self.assertIn("tg_d8k_rspread", rows[0])
+        with_runs = [r for r in rows if r.get("tg_d8k_runs")]
+        self.assertTrue(with_runs)
+        for r in with_runs[:20]:
+            xs = [float(x) for x in r["tg_d8k_runs"].split(";")]
+            self.assertTrue(all(x > 0 for x in xs))
