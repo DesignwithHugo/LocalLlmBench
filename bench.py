@@ -308,8 +308,31 @@ def _retryable(r):
             and re.search(r"context (length|size)|exceeds", str(r.get("error", "")), re.I))
 
 
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed", re.I)
+OUTAGE_TRIES = 3
+
+
+def _outage(r):
+    """A quality answer that never reached the model (LM Studio closed or unloaded mid-test; Dec 14: four ornith-1.5-9b
+    writing runs stored as finished with score 0). report.py already leaves these out of scores; here they don't count as
+    done, so the test runs again, up to OUTAGE_TRIES times per run."""
+    return (str(r.get("test", "")).startswith("q:") and not (r.get("answer") or "").strip()
+            and bool(OUTAGE.search(str(r.get("note") or "") + " " + str(r.get("error") or ""))))
+
+
 def done_set():
-    return {(r.get("model"), r.get("test"), r.get("rep", 0)) for r in load_results() if r.get("final") and not _retryable(r)}
+    rows = [r for r in load_results() if r.get("final") and not _retryable(r)]
+    tries = {}
+    for r in rows:
+        if _outage(r):
+            k = (r.get("model"), r.get("test"), r.get("rep", 0))
+            tries[k] = tries.get(k, 0) + 1
+    done = set()
+    for r in rows:
+        k = (r.get("model"), r.get("test"), r.get("rep", 0))
+        if not _outage(r) or tries.get(k, 0) >= OUTAGE_TRIES:
+            done.add(k)
+    return done
 
 
 def family(key):
