@@ -57,7 +57,7 @@ enum Snapshot {
                 m.page = page
                 let v = RootView().environmentObject(m).frame(width: 1000, height: 640)
                     .background(scheme == .dark ? Color(white: 0.12) : Color.white)
-                    .environment(\.colorScheme, scheme)
+                    .environment(\.colorScheme, scheme).environment(\.snapshot, true)
                 let r = ImageRenderer(content: v)
                 r.scale = 2
                 guard let img = r.nsImage, let tiff = img.tiffRepresentation,

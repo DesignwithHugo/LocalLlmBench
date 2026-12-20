@@ -75,6 +75,21 @@ struct StatusDot: View {
     }
 }
 
+private struct SnapshotKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var snapshot: Bool { get { self[SnapshotKey.self] } set { self[SnapshotKey.self] = newValue } }
+}
+
+/// A scroll view in the app; a plain stack when rendering screenshots (ImageRenderer can't draw scroll views).
+struct PageScroll<Content: View>: View {
+    @Environment(\.snapshot) private var snapshot
+    @ViewBuilder var content: Content
+    var body: some View {
+        if snapshot { VStack(alignment: .leading, spacing: 0) { content }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+        else { ScrollView { content } }
+    }
+}
+
 struct PageHeader: View {
     let title: String
     let subtitle: String
@@ -131,7 +146,7 @@ struct OverviewPage: View {
     }
 
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(title: "Overview", subtitle: "What the bench is doing on this Mac right now.")
                 Card {
@@ -194,7 +209,7 @@ struct ChangesPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView {
+            PageScroll {
                 VStack(alignment: .leading, spacing: 6) {
                     PageHeader(title: "Changes", subtitle: "Every change to your files waits here for you.")
                     if m.proposals.isEmpty {
@@ -222,7 +237,7 @@ struct ChangesPage: View {
             }
             .frame(width: 300)
             Divider()
-            ScrollView {
+            PageScroll {
                 if let p = current { detail(p).padding(24) }
             }
             .frame(maxWidth: .infinity)
@@ -275,7 +290,7 @@ struct ChangesPage: View {
 struct ActivityPage: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 8) {
                 PageHeader(title: "Activity", subtitle: "Every file this app changed, newest first.")
                 if m.activity.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
@@ -302,7 +317,7 @@ struct LogPage: View {
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: "Bench log", subtitle: "The bench's own log (data/run.log), updated every 5 seconds.").padding([.horizontal, .top], 24)
             ScrollViewReader { r in
-                ScrollView {
+                PageScroll {
                     VStack(alignment: .leading, spacing: 1) {
                         ForEach(Array(m.log.enumerated()), id: \.offset) { i, l in
                             Text(l).font(.system(.caption, design: .monospaced)).textSelection(.enabled).id(i)
@@ -321,7 +336,7 @@ struct LogPage: View {
 struct SettingsPage: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
-        ScrollView {
+        PageScroll {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(title: "Settings", subtitle: "Where the bench lives and what this app may touch.")
                 Card {
@@ -335,8 +350,18 @@ struct SettingsPage: View {
                     }
                 }
                 Card {
+                    Text("Model backups").font(.headline)
+                    LabeledLine(label: "Path", value: m.backupPath.isEmpty ? "Not set" : m.backupPath)
+                    Text("Every model is copied here and the copy is checked before the model goes to the Trash. Pick a folder in your info@ Google Drive (Google Drive for desktop).")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button("Choose backup folder...") {
+                        let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
+                        if p.runModal() == .OK, let u = p.url { m.backupPath = u.path }
+                    }
+                }
+                Card {
                     Text("What this app can change").font(.headline)
-                    Text("Only files inside the bench folder, and model files under ~/.lmstudio/models, which go to the Trash. Each change needs your approval here, is backed up first and is listed under Activity. The app never runs shell commands; it starts bench.py with the command shown on Overview.")
+                    Text("Only files inside the bench folder, and model files under ~/.lmstudio/models, which are backed up and then go to the Trash. Each change needs your approval here, is backed up first and is listed under Activity. The app never runs shell commands; it starts bench.py with the command shown on Overview.")
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }

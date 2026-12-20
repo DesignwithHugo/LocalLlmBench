@@ -5,7 +5,7 @@ import CryptoKit
 
 public enum ApplyError: LocalizedError, Equatable {
     case outsideFolder(String), hashMismatch(String), missingField(String), notObject(String), notArray(String),
-         download(String), alreadyHandled(String)
+         download(String), alreadyHandled(String), noBackupFolder, backupIncomplete(String)
     public var errorDescription: String? {
         switch self {
         case .outsideFolder(let p): return "\(p) is outside the allowed folder, so it was left alone."
@@ -15,6 +15,8 @@ public enum ApplyError: LocalizedError, Equatable {
         case .notArray(let p): return "\(p) isn't a JSON list."
         case .download(let m): return "Download failed: \(m)"
         case .alreadyHandled(let id): return "\(id) was already handled."
+        case .noBackupFolder: return "Models are backed up before removal. Choose a model backup folder in Settings first."
+        case .backupIncomplete(let p): return "The backup copy of \(p) didn't match the original, so the model was kept."
         }
     }
 }
@@ -25,9 +27,41 @@ public struct Applier {
     public let folder: BenchFolder
     public var fetch: (URL) throws -> Data
     public var now: () -> Date
+    /// Where models are copied before they go to the Trash (Hugo's rule: back up every model first).
+    public var modelBackup: URL?
 
-    public init(folder: BenchFolder, fetch: @escaping (URL) throws -> Data = Applier.download, now: @escaping () -> Date = Date.init) {
-        self.folder = folder; self.fetch = fetch; self.now = now
+    public init(folder: BenchFolder, modelBackup: URL? = nil, fetch: @escaping (URL) throws -> Data = Applier.download,
+                now: @escaping () -> Date = Date.init) {
+        self.folder = folder; self.modelBackup = modelBackup; self.fetch = fetch; self.now = now
+    }
+
+    /// Total bytes of a file, or of every file in a folder.
+    public static func size(_ u: URL) -> Int64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: u.path, isDirectory: &isDir) else { return -1 }
+        if !isDir.boolValue { return (try? fm.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0 }
+        var total: Int64 = 0
+        let e = fm.enumerator(at: u, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
+        while let f = e?.nextObject() as? URL {
+            if let v = try? f.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), v.isRegularFile == true {
+                total += Int64(v.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+
+    /// Copy a model into the backup folder under the same relative path, and check the copy is whole.
+    func backupModel(_ u: URL, rel: String) throws -> URL {
+        guard let b = modelBackup else { throw ApplyError.noBackupFolder }
+        let dest = b.appendingPathComponent(rel)
+        let fm = FileManager.default
+        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dest.path), Self.size(dest) == Self.size(u) { return dest }
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        try fm.copyItem(at: u, to: dest)
+        guard Self.size(dest) == Self.size(u) else { throw ApplyError.backupIncomplete(rel) }
+        return dest
     }
 
     public static func download(_ url: URL) throws -> Data {
@@ -131,18 +165,23 @@ public struct Applier {
                 plan.append((a, u, try jsonData(arr)))
             case .trashModel:
                 let u = try Self.inside(folder.modelsRoot, a.path)
+                guard let b = modelBackup, FileManager.default.fileExists(atPath: b.path) else { throw ApplyError.noBackupFolder }
                 plan.append((a, u, nil))
             }
         }
         for (a, u, d) in plan {
             switch a.kind {
             case .trashModel:
-                var result = "moved to Trash"
+                var result = "backed up, then moved to Trash"
+                var copy: String?
                 if FileManager.default.fileExists(atPath: u.path) {
-                    do { try FileManager.default.trashItem(at: u, resultingItemURL: nil) }
-                    catch { result = "failed: \(error.localizedDescription)" }
+                    do {
+                        copy = try backupModel(u, rel: a.path).path
+                        try FileManager.default.trashItem(at: u, resultingItemURL: nil)
+                    } catch { result = "kept: \(error.localizedDescription)" }
                 } else { result = "already gone" }
-                log(ActivityEntry(ts: stamp, proposal: p.id, action: a.kind.rawValue, path: "~/.lmstudio/models/" + a.path, result: result))
+                log(ActivityEntry(ts: stamp, proposal: p.id, action: a.kind.rawValue, path: "~/.lmstudio/models/" + a.path,
+                                  result: result, backup: copy))
             default:
                 let b = try backup(u, id: p.id)
                 try writeAtomic(d!, to: u)
@@ -168,7 +207,7 @@ extension Applier {
     /// Put back every file the proposal replaced, from its backups. Models moved to the Trash stay there; the
     /// activity log says so, and they can be put back from the Trash in Finder.
     public func undo(_ id: String) throws -> [String] {
-        let entries = folder.activity().filter { $0.proposal == id && $0.backup != nil }
+        let entries = folder.activity().filter { $0.proposal == id && $0.backup != nil && $0.action != ActionKind.trashModel.rawValue }
         var restored: [String] = []
         for e in entries.reversed() where !restored.contains(e.path) {
             let src = try Self.inside(folder.root, e.backup!)

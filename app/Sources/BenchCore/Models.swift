@@ -67,7 +67,7 @@ public struct ProposalAction: Codable, Equatable {
         case .jsonAppend: return "Add an entry to \(path): \(value?.compact ?? "null")"
         case .trashModel:
             let gb = bytes.map { String(format: " (%.1f GB)", Double($0) / 1e9) } ?? ""
-            return "Move model \(path)\(gb) to the Trash"
+            return "Back up model \(path)\(gb) to the backup folder, then move it to the Trash"
         }
     }
 }

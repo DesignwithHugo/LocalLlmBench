@@ -83,7 +83,25 @@ final class ApplierTests: XCTestCase {
         let json = #"{"id":"x","title":"T","why":"W","actions":[{"kind":"trash_model","path":"org/Model-GGUF","bytes":36000000000}]}"#
         let p = try JSONDecoder().decode(Proposal.self, from: Data(json.utf8))
         XCTAssertEqual(p.actions[0].kind, .trashModel)
-        XCTAssertEqual(p.actions[0].summary, "Move model org/Model-GGUF (36.0 GB) to the Trash")
+        XCTAssertEqual(p.actions[0].summary, "Back up model org/Model-GGUF (36.0 GB) to the backup folder, then move it to the Trash")
+    }
+
+    func testModelIsBackedUpBeforeTrash() throws {
+        let models = root.appendingPathComponent("models"), backup = root.appendingPathComponent("drive")
+        let dir = models.appendingPathComponent("org/Model-GGUF")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 4096).write(to: dir.appendingPathComponent("m.gguf"))
+        let p = Proposal(id: "p6", title: "t", why: "w", actions: [ProposalAction(kind: .trashModel, path: "org/Model-GGUF")])
+        // no backup folder: refused, model kept
+        let noBackup = Applier(folder: BenchFolder(root: root, models: models), fetch: { _ in Data() })
+        XCTAssertThrowsError(try noBackup.apply(p)) { XCTAssertEqual($0 as? ApplyError, .noBackupFolder) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.path))
+        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
+        let a = Applier(folder: BenchFolder(root: root, models: models), modelBackup: backup, fetch: { _ in Data() })
+        try a.apply(p)
+        XCTAssertEqual(Applier.size(backup.appendingPathComponent("org/Model-GGUF")), 4096)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+        XCTAssertEqual(BenchFolder(root: root).activity().last?.result, "backed up, then moved to Trash")
     }
 
     func testLogTail() throws {

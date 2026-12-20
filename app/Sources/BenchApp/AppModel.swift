@@ -19,6 +19,7 @@ enum Page: String, CaseIterable, Identifiable {
 @MainActor
 final class AppModel: ObservableObject {
     @AppStorage("benchFolder") var folderPath: String = BenchFolder.defaultRoot.path
+    @AppStorage("modelBackupFolder") var backupPath: String = BenchFolder.driveCandidates().first?.path ?? ""
     @Published var page: Page = .overview
     @Published var health: Health?
     @Published var log: [String] = []
@@ -87,7 +88,7 @@ final class AppModel: ObservableObject {
     func stop() { proc.stop(); message = "Asked the bench to stop. The test it was on runs again next time."; refresh() }
 
     func approve(_ p: Proposal) {
-        let ap = Applier(folder: folder)
+        let ap = Applier(folder: folder, modelBackup: backupPath.isEmpty ? nil : URL(fileURLWithPath: backupPath))
         Task {
             let err: String? = await Task.detached { () -> String? in
                 do { try ap.apply(p); return nil } catch { return error.localizedDescription }

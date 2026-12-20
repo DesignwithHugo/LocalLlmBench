@@ -3,7 +3,8 @@ import Foundation
 /// The LocalLlmBench folder on this Mac: the bench code, config.json and data/.
 public struct BenchFolder {
     public let root: URL
-    public init(root: URL) { self.root = root }
+    private let models: URL?
+    public init(root: URL, models: URL? = nil) { self.root = root; self.models = models }
 
     public static var defaultRoot: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("LocalLlmBench")
@@ -11,7 +12,7 @@ public struct BenchFolder {
 
     public var data: URL { root.appendingPathComponent("data") }
     public var modelsRoot: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models")
+        models ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models")
     }
     public var activityLog: URL { data.appendingPathComponent("app_activity.jsonl") }
     public var appliedFile: URL { data.appendingPathComponent("app_applied.json") }
@@ -50,6 +51,15 @@ public struct BenchFolder {
         guard let d = try? Data(contentsOf: appliedFile),
               let o = try? JSONDecoder().decode([String: [String: String]].self, from: d) else { return [:] }
         return o
+    }
+
+    /// Google Drive for desktop folders on this Mac, the info@ account first.
+    public static func driveCandidates() -> [URL] {
+        let cs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage")
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: cs.path)) ?? []
+        return names.filter { $0.hasPrefix("GoogleDrive-") }
+            .sorted { ($0.contains("GoogleDrive-info@") ? 0 : 1, $0) < ($1.contains("GoogleDrive-info@") ? 0 : 1, $1) }
+            .map { cs.appendingPathComponent($0).appendingPathComponent("My Drive/LocalLlmBench model backups") }
     }
 
     public func freeGB() -> Double? {
