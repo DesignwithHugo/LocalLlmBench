@@ -1,0 +1,73 @@
+name: auto-release
+# Every change on main that touches the app or the bench code becomes a signed app release by itself: the Mac app
+# finds it (Sparkle, once a day or with "Check for updates") and the owner installs it like any app update.
+# A release is only made while the signing key secret exists, so every published version can update itself.
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "*.py", "assets/**", "run.sh", "config.example.json", ".github/workflows/auto-release.yml"]
+  schedule:
+    - cron: "17 */6 * * *"  # catches up, e.g. after the signing key is added
+permissions:
+  contents: write
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      HAS_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide
+        id: decide
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then echo "No SPARKLE_ED_PRIVATE_KEY secret yet: no release."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          LAST="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          if [ -n "$LAST" ] && [ -z "$(git diff --name-only "$LAST" HEAD -- app '*.py' assets run.sh config.example.json)" ]; then
+            echo "Nothing changed since $LAST."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          TAG="v$(tr -d '[:space:]' < app/VERSION).${GITHUB_RUN_NUMBER}"
+          echo "go=true" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG (last: ${LAST:-none})"
+      - if: steps.decide.outputs.go == 'true'
+        run: python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet cryptography
+      - name: Test and build
+        if: steps.decide.outputs.go == 'true'
+        working-directory: app
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: swift test && scripts/bundle.sh "${{ steps.decide.outputs.tag }}"
+      - name: Bench tests
+        if: steps.decide.outputs.go == 'true'
+        run: python3 -m unittest discover -s tests
+      - name: Signed feed and release
+        if: steps.decide.outputs.go == 'true'
+        working-directory: app
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: |
+          V="${TAG#v}"
+          LAST="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          { echo "Automatic release from main ($(git rev-parse --short HEAD))."; echo
+            if [ -n "$LAST" ]; then echo "Changes since $LAST:"; git log --no-merges --format='- %s' "$LAST"..HEAD -- app '*.py' assets run.sh config.example.json | head -40; fi
+          } > build/notes.md
+          SIG="$(python3 scripts/sparkle_sign.py sign build/LocalLlmBench.zip)"
+          LEN="$(stat -f%z build/LocalLlmBench.zip)"
+          cat > build/appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+          <channel><title>LocalLlmBench</title>
+          <item><title>${TAG}</title><sparkle:version>${V}</sparkle:version><sparkle:shortVersionString>${V}</sparkle:shortVersionString>
+          <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+          <sparkle:releaseNotesLink>https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}</sparkle:releaseNotesLink>
+          <pubDate>$(date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+          <enclosure url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/LocalLlmBench.zip" length="${LEN}" type="application/octet-stream" sparkle:edSignature="${SIG}"/>
+          </item></channel></rss>
+          XML
+          gh release create "$TAG" build/LocalLlmBench.zip build/appcast.xml --target "$GITHUB_SHA" --title "LocalLlmBench $TAG" --notes-file build/notes.md --repo "$GITHUB_REPOSITORY"

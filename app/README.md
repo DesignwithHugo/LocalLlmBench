@@ -7,7 +7,7 @@ A native Mac app that runs the bench. The bench code ships inside the app, and e
 - **Queue**: add a model to download (Hugging Face link or LM Studio id), and set which models are tested first.
 - **Activity**: every change made from the app, with its backup, and Undo for settings and queue changes.
 - **Bench log**: the bench's own log, live.
-- **Settings**: the bench data folder, the model backup folder, and updates.
+- **Settings**: the bench data folder, the model backup folder, every bench setting in config.json, and updates.
 
 Nothing outside the Mac can change files: there is no remote inbox. New bench code arrives only as a new version of the app, signed with the project's key (see Updates).
 
@@ -32,7 +32,7 @@ The app needs macOS 14 or later and Python 3 (python.org or Homebrew), the same 
 
 ## Updates
 
-The app checks the latest GitHub release once a day ([Sparkle](https://sparkle-project.org)) and offers the update; you choose when to install. An update is installed only if `appcast.xml` carries a valid EdDSA signature for the zip, made with the private key kept in the repository secret `SPARKLE_ED_PRIVATE_KEY`. The matching public key is built into the app at release time. Without that secret, releases still build, with updates switched off.
+Every change merged to main that touches the app or the bench code is released automatically (`.github/workflows/auto-release.yml`, version `app/VERSION` + run number), so fixes reach the Mac as normal app updates. The app checks the latest GitHub release once a day ([Sparkle](https://sparkle-project.org)) and offers the update; you choose when to install. An update is installed only if `appcast.xml` carries a valid EdDSA signature for the zip, made with the private key kept in the repository secret `SPARKLE_ED_PRIVATE_KEY`. The matching public key is built into the app at release time. Without that secret, no release is made (so every published version can update itself); releases start on their own within 6 hours of the secret being added.
 
 ## Build
 

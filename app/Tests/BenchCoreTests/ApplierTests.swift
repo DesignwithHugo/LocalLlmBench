@@ -152,6 +152,20 @@ final class ApplierTests: XCTestCase {
         XCTAssertFalse(mlx.matches(key: "unsloth/muse-glimmer-1.5-30b"))
     }
 
+    func testSettingsAreEditable() throws {
+        let f = BenchFolder(root: root)
+        XCTAssertEqual(f.settings().map(\.key), ["keep", "priority", "protect_models"])
+        XCTAssertEqual(JSONValue.parse("30"), .number(30))
+        XCTAssertEqual(JSONValue.parse("true"), .bool(true))
+        XCTAssertEqual(JSONValue.parse("qwen4"), .string("qwen4"))
+        XCTAssertEqual(JSONValue.parse(#"["a","b"]"#), .array([.string("a"), .string("b")]))
+        XCTAssertEqual(JSONValue.parse(JSONValue.array([.string("a")]).text), .array([.string("a")]))
+        try applier.apply(Change(id: "s1", title: "Change setting keep", actions: [
+            ChangeAction(kind: .jsonSet, path: "config.json", key: "keep", value: JSONValue.parse("2")),
+        ]))
+        XCTAssertEqual(f.settings().first { $0.key == "keep" }?.value, .number(2))
+    }
+
     func testLogTail() throws {
         let lines = (1...50).map { "line \($0)" }.joined(separator: "\n")
         try Data(lines.utf8).write(to: root.appendingPathComponent("data/run.log"))

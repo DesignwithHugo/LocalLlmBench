@@ -403,10 +403,17 @@ struct SettingsPage: View {
                     }
                 }
                 Card {
+                    Text("Bench settings").font(.headline)
+                    Text("Every setting in config.json. Type a number, true or false, text, or JSON for lists. Each save is backed up and can be undone under Activity.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if m.settings.isEmpty { Text("No config.json yet; the bench uses its defaults.").font(.callout).foregroundStyle(.secondary) }
+                    ForEach(m.settings, id: \.key) { s in SettingRow(key: s.key, value: s.value) }
+                }
+                Card {
                     Text("Updates").font(.headline)
                     LabeledLine(label: "Version", value: "\(m.appVersion), bench code \(m.codeCommit)")
                     Text(updates.available
-                         ? "The app checks GitHub once a day and installs only updates signed with the project's key. You choose when to install."
+                         ? "Fixes arrive as app updates. The app checks once a day and installs only updates signed with the project's key; you choose when."
                          : "Updates aren't set up in this build.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
@@ -423,6 +430,25 @@ struct SettingsPage: View {
                 }
             }
             .padding(24)
+        }
+    }
+}
+
+struct SettingRow: View {
+    @EnvironmentObject var m: AppModel
+    let key: String
+    let value: JSONValue
+    @State private var text: String? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(key).font(.system(.caption, design: .monospaced)).frame(width: 210, alignment: .leading).lineLimit(1)
+            TextField("", text: Binding(get: { text ?? value.text }, set: { text = $0 }))
+                .textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced))
+            if let t = text, JSONValue.parse(t) != value {
+                Button("Save") { m.saveSetting(key, JSONValue.parse(t)); text = nil }.controlSize(.small).disabled(m.busy)
+                Button("Cancel") { text = nil }.controlSize(.small).buttonStyle(.borderless)
+            }
         }
     }
 }

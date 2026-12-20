@@ -174,6 +174,19 @@ public enum JSONValue: Codable, Equatable {
         }
     }
 
+    /// Parse what the person typed: JSON if it is JSON, otherwise plain text.
+    public static func parse(_ text: String) -> JSONValue {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let d = t.data(using: .utf8), let v = try? JSONDecoder().decode(JSONValue.self, from: d) { return v }
+        return .string(t)
+    }
+
+    /// Full JSON text, for editing.
+    public var text: String {
+        guard let d = try? JSONEncoder().encode(self), let s = String(data: d, encoding: .utf8) else { return "" }
+        return s
+    }
+
     public var compact: String {
         guard JSONSerialization.isValidJSONObject([any]),
               let d = try? JSONSerialization.data(withJSONObject: [any], options: [.sortedKeys, .fragmentsAllowed]),

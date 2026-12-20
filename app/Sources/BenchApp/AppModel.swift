@@ -31,6 +31,7 @@ final class AppModel: ObservableObject {
     @Published var recent: [QueuedDownload] = []
     @Published var priority: [String] = []
     @Published var protected: [String] = []
+    @Published var settings: [(key: String, value: JSONValue)] = []
     @Published var running = false
     @Published var freeGB: Double?
     @Published var message: String?
@@ -82,6 +83,7 @@ final class AppModel: ObservableObject {
         recent = f.recentDownloads()
         priority = f.priority()
         protected = f.protectedModels()
+        settings = f.settings()
         running = proc.isRunning
         freeGB = f.freeGB()
         // Sizing every model folder reads the disk, so it runs once a minute (or right after a change).
@@ -152,6 +154,12 @@ final class AppModel: ObservableObject {
               done: "Queued. The bench asks LM Studio to download it within 5 minutes, when there is disk room.")
     }
 
+    func saveSetting(_ key: String, _ value: JSONValue) {
+        apply(Change(id: Change.newID("setting " + key), title: "Change setting \(key)",
+                     actions: [ChangeAction(kind: .jsonSet, path: "config.json", key: key, value: value)]),
+              done: "Saved \(key). The bench uses it from the next model it starts. Undo is under Activity.")
+    }
+
     func savePriority(_ list: [String]) {
         apply(Change(id: Change.newID("test order"), title: "Change the test order",
                      actions: [ChangeAction(kind: .jsonSet, path: "config.json", key: "priority",
@@ -181,6 +189,8 @@ final class AppModel: ObservableObject {
         waiting = [QueuedDownload(model: "unsloth/Qwen4-35B-A3B-GGUF", quantization: "Q8_0", why: "Added in the app")]
         recent = [QueuedDownload(model: "unsloth/Qwen4-35B-A3B-GGUF", quantization: "Q4_K_M", ok: true, ts: "2026-12-20T09:12:00")]
         priority = ["qwen4", "muse-glimmer", "gemma-4-12b"]
+        settings = [("ctx_standard", .number(65536)), ("download_min_free_gb", .number(30)), ("max_parallel_downloads", .number(5)),
+                    ("night_end_hour", .number(8)), ("priority", .array(priority.map { .string($0) })), ("repeat_trials", .number(3))]
         activity = [
             ActivityEntry(ts: "2026-12-20T10:02:00Z", change: "20261220-100200-test-order", title: "Change the test order",
                           action: "json_set", path: "config.json", result: "written",
