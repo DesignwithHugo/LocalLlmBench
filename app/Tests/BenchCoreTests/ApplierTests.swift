@@ -111,6 +111,44 @@ final class ApplierTests: XCTestCase {
         XCTAssertTrue(p.commandLine.hasSuffix("/Contents/Resources/bench/bench.py --now"))
     }
 
+    func testUndoOnlyNewestChangePerFile() throws {
+        let add = { (id: String, m: String) in
+            Change(id: id, title: "Download \(m)", actions: [
+                ChangeAction(kind: .jsonAppend, path: "data/download_queue.json", value: .object(["model": .string(m)])),
+            ])
+        }
+        try applier.apply(add("a", "A"))
+        try applier.apply(add("b", "B"))
+        XCTAssertFalse(applier.canUndo("a"))
+        XCTAssertThrowsError(try applier.undo("a")) { XCTAssertEqual($0 as? ApplyError, .newerChange("data/download_queue.json")) }
+        XCTAssertEqual(BenchFolder(root: root).waitingDownloads().map(\.model), ["A", "B"])
+        XCTAssertTrue(applier.canUndo("b"))
+        _ = try applier.undo("b")
+        XCTAssertEqual(BenchFolder(root: root).waitingDownloads().map(\.model), ["A"])
+        XCTAssertTrue(applier.canUndo("a"))
+    }
+
+    func testRemovedModelCanBeDownloadedAgain() throws {
+        try Data(#"[{"model":"org/M","quantization":"Q8_0","ok":true}]"#.utf8)
+            .write(to: root.appendingPathComponent("data/download_queue_done.json"))
+        let f = BenchFolder(root: root)
+        XCTAssertEqual(f.nextRound(model: "org/M", quantization: "Q8_0"), 2)
+        XCTAssertEqual(f.nextRound(model: "org/M", quantization: "Q4_K_M"), 1)
+        try Data(#"[{"model":"org/M","quantization":"Q8_0"},{"model":"org/M","quantization":"Q8_0","round":2}]"#.utf8)
+            .write(to: root.appendingPathComponent("data/download_queue.json"))
+        XCTAssertEqual(f.waitingDownloads().map { $0.round ?? 1 }, [2])
+    }
+
+    func testProtectAndInUseMatching() {
+        let m = InstalledModel(path: "ornith-ai/Ornith-1.5-9B-GGUF", bytes: 1, files: ["ornith-1.5-9b-q8_0.gguf"])
+        XCTAssertTrue(m.isProtected(by: ["ornith-1.5-9b-q8_0"]))
+        XCTAssertFalse(m.isProtected(by: ["qwen4"]))
+        let mlx = InstalledModel(path: "mlx-community/Qwen4-35B-A3B-MLX-4bit", bytes: 1)
+        XCTAssertTrue(mlx.matches(key: "mlx-community/qwen4-35b-a3b"))
+        XCTAssertTrue(mlx.matches(key: "qwen4-35b-a3b@s-mtp"))
+        XCTAssertFalse(mlx.matches(key: "unsloth/muse-glimmer-1.5-30b"))
+    }
+
     func testLogTail() throws {
         let lines = (1...50).map { "line \($0)" }.joined(separator: "\n")
         try Data(lines.utf8).write(to: root.appendingPathComponent("data/run.log"))

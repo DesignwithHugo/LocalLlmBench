@@ -83,9 +83,17 @@ public struct BenchFolder {
     public func waitingDownloads() -> [QueuedDownload] {
         let done = downloads("download_queue_done.json")
         return downloads("download_queue.json").filter { q in
-            let tries = done.filter { $0.model == q.model && $0.quantization == q.quantization }
+            let tries = done.filter { $0.model == q.model && $0.quantization == q.quantization && ($0.round ?? 1) == (q.round ?? 1) }
             return !(tries.contains { $0.ok == true } || tries.count >= 3)
         }
+    }
+
+    /// The round for a new download of this model: one past any earlier round, so a removed model can come back.
+    public func nextRound(model: String, quantization: String?) -> Int {
+        let q = quantization?.isEmpty == true ? nil : quantization
+        let all = downloads("download_queue.json") + downloads("download_queue_done.json")
+        let rounds = all.filter { $0.model == model && $0.quantization == q }.map { $0.round ?? 1 }
+        return (rounds.max() ?? 0) + 1
     }
 
     /// The latest downloads the bench sent to LM Studio, newest first.
@@ -107,7 +115,8 @@ public struct BenchFolder {
                 let size = Applier.size(u)
                 guard size > 0 else { continue }
                 let mod = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-                out.append(InstalledModel(path: "\(p)/\(r)", bytes: size, modified: mod))
+                let files = ((try? fm.subpathsOfDirectory(atPath: u.path)) ?? []).map { $0.lowercased() }
+                out.append(InstalledModel(path: "\(p)/\(r)", bytes: size, modified: mod, files: files))
             }
         }
         return out.sorted { $0.bytes > $1.bytes }

@@ -19,13 +19,14 @@ public final class BenchProcess {
         return r
     }
 
-    /// Python 3 from python.org (newest first), then Homebrew, then Apple's.
+    /// Python 3 from python.org (newest first), then Homebrew. Apple's /usr/bin/python3 is left out: without the
+    /// Command Line Tools it is only a stub that opens an install prompt.
     public static var pythonCandidates: [String] {
         let fw = "/Library/Frameworks/Python.framework/Versions"
         let versions = ((try? FileManager.default.contentsOfDirectory(atPath: fw)) ?? [])
             .filter { $0.first?.isNumber == true }
             .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
-        return versions.map { "\(fw)/\($0)/bin/python3" } + ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
+        return versions.map { "\(fw)/\($0)/bin/python3" } + ["/opt/homebrew/bin/python3", "/usr/local/bin/python3"]
     }
 
     public var python: String? { Self.pythonCandidates.first { FileManager.default.isExecutableFile(atPath: $0) } }
@@ -45,6 +46,13 @@ public final class BenchProcess {
     }
 
     public var isRunning: Bool { runningPID != nil }
+
+    /// The model key the bench is working on, from health.json ("publisher/key: test #n"), while it is alive.
+    public static func currentModelKey(_ folder: BenchFolder) -> String? {
+        guard let h = folder.health(), let pid = h.pid, pid > 0, kill(Int32(pid), 0) == 0,
+              let d = h.detail, let k = d.split(separator: ":").first.map(String.init), !k.isEmpty else { return nil }
+        return k.trimmingCharacters(in: .whitespaces)
+    }
 
     public func start() throws {
         guard !isRunning else { return }

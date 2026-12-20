@@ -94,8 +94,29 @@ public struct InstalledModel: Equatable, Identifiable {
     public var path: String
     public var bytes: Int64
     public var modified: Date?
-    public init(path: String, bytes: Int64, modified: Date? = nil) { self.path = path; self.bytes = bytes; self.modified = modified }
+    /// File names inside the folder (lowercased), so protect keywords can match a quant or file name too.
+    public var files: [String]
+    public init(path: String, bytes: Int64, modified: Date? = nil, files: [String] = []) {
+        self.path = path; self.bytes = bytes; self.modified = modified; self.files = files
+    }
     public var gb: Double { Double(bytes) / 1e9 }
+
+    static func squash(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+
+    /// Protected the way the bench sees it (lsclient.is_protected): a keyword anywhere in the path or a file name.
+    public func isProtected(by keywords: [String]) -> Bool {
+        let t = ([path] + files).joined(separator: " ").lowercased()
+        return keywords.contains { !$0.isEmpty && t.contains($0.lowercased()) }
+    }
+
+    /// True when a bench model key ("publisher/qwen4-35b-a3b", "x@s-mtp") names this folder or a file in it,
+    /// ignoring case, punctuation and format words (GGUF, MLX, 4bit).
+    public func matches(key: String) -> Bool {
+        let base = key.split(separator: "@").first.map(String.init) ?? key
+        let k = Self.squash(base.split(separator: "/").last.map(String.init) ?? base)
+        guard k.count >= 4 else { return false }
+        return ([path.split(separator: "/").last.map(String.init) ?? path] + files).contains { Self.squash($0).contains(k) }
+    }
 }
 
 /// One entry of data/download_queue.json (waiting) or data/download_queue_done.json (handled by the bench).
@@ -106,6 +127,8 @@ public struct QueuedDownload: Codable, Equatable, Identifiable {
     public var why: String?
     public var added: String?
     public var size_gb: Double?
+    /// The bench treats a model + quantization + round as one download; a new round downloads it again.
+    public var round: Int?
     /// Set by the bench once it sent the entry to LM Studio.
     public var ok: Bool?
     public var ts: String?

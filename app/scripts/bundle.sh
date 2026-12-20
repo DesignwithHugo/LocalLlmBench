@@ -11,7 +11,8 @@ rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bench" "
 cp "$BINDIR/LocalLlmBench" "$APP/Contents/MacOS/LocalLlmBench"
 
 # The bench code and its test material. Data and config stay in the bench folder (LOCALLLMBENCH_HOME).
-for f in bench.py lsclient.py tasks.py agent.py summaries.py report.py qa.py config.example.json; do
+# Every file the published harness zip lists (report.py HARNESS_FILES), plus qa.py and the example config.
+for f in bench.py lsclient.py tasks.py agent.py summaries.py cloud.py report.py qa.py run.sh README.md config.example.json; do
   cp "../$f" "$APP/Contents/Resources/bench/"
 done
 cp -R ../assets "$APP/Contents/Resources/bench/assets"

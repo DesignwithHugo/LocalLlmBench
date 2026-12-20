@@ -121,17 +121,15 @@ final class AppModel: ObservableObject {
         refresh()
     }
 
-    func isProtected(_ m: InstalledModel) -> Bool {
-        let p = m.path.lowercased()
-        return protected.contains { !$0.isEmpty && p.contains($0.lowercased()) }
+    func isProtected(_ m: InstalledModel) -> Bool { m.isProtected(by: protected) }
+
+    /// True while the bench is working on this model (health.json names it and the bench process is alive).
+    func inUse(_ m: InstalledModel) -> Bool {
+        if demo { return health?.detail.map { m.matches(key: String($0.split(separator: ":")[0])) } ?? false }
+        return BenchProcess.currentModelKey(folder).map { m.matches(key: $0) } ?? false
     }
 
-    /// True while the bench is testing this model (its name is in the bench's current status line).
-    func inUse(_ m: InstalledModel) -> Bool {
-        guard running, let d = health?.detail?.lowercased() else { return false }
-        let repo = m.path.split(separator: "/").last.map { $0.lowercased().replacingOccurrences(of: "-gguf", with: "") } ?? ""
-        return !repo.isEmpty && d.contains(repo)
-    }
+    func canUndo(_ id: String) -> Bool { demo ? id.contains("test-order") : Applier(folder: folder).canUndo(id) }
 
     func remove(_ m: InstalledModel) {
         apply(Change(id: Change.newID("remove " + m.path), title: "Remove \(m.path)",
@@ -146,6 +144,8 @@ final class AppModel: ObservableObject {
         var v: [String: JSONValue] = ["model": .string(mdl), "why": .string("Added in the app"),
                                       "added": .string(ISO8601DateFormatter().string(from: Date()))]
         if !q.isEmpty { v["quantization"] = .string(q) }
+        let round = folder.nextRound(model: mdl, quantization: q)
+        if round > 1 { v["round"] = .number(Double(round)) }
         apply(Change(id: Change.newID("download " + mdl), title: "Download \(mdl)" + (q.isEmpty ? "" : " \(q)"),
                      actions: [ChangeAction(kind: .jsonAppend, path: "data/download_queue.json", value: .object(v))]),
               done: "Queued. The bench asks LM Studio to download it within 5 minutes, when there is disk room.")

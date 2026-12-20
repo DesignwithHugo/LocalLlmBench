@@ -2,7 +2,8 @@ import Foundation
 
 public enum ApplyError: LocalizedError, Equatable {
     case outsideFolder(String), missingField(String), notObject(String), notArray(String),
-         alreadyHandled(String), noBackupFolder, backupIncomplete(String), noPython
+         alreadyHandled(String), noBackupFolder, backupIncomplete(String), noPython, modelInUse(String),
+         modelKept(String), newerChange(String)
     public var errorDescription: String? {
         switch self {
         case .outsideFolder(let p): return "\(p) is outside the allowed folder, so it was left alone."
@@ -12,6 +13,9 @@ public enum ApplyError: LocalizedError, Equatable {
         case .alreadyHandled(let id): return "\(id) was already handled."
         case .noBackupFolder: return "Models are backed up before removal. Choose a model backup folder in Settings first."
         case .backupIncomplete(let p): return "The backup copy of \(p) didn't match the original, so the model was kept."
+        case .modelInUse(let p): return "The bench is testing \(p) right now, so it was kept. Stop the bench or wait for it to move on."
+        case .modelKept(let m): return "The model was kept: \(m)"
+        case .newerChange(let p): return "A later change also edited \(p). Undo that one first."
         case .noPython: return "Python 3 wasn't found. Install it from python.org, then start the bench again."
         }
     }
@@ -138,10 +142,15 @@ public struct Applier {
                 plan.append((a, u, try jsonData(arr)))
             case .trashModel:
                 let u = try Self.inside(folder.modelsRoot, a.path)
+                if let k = BenchProcess.currentModelKey(folder) {
+                    let files = ((try? FileManager.default.subpathsOfDirectory(atPath: u.path)) ?? []).map { $0.lowercased() }
+                    if InstalledModel(path: a.path, bytes: 0, files: files).matches(key: k) { throw ApplyError.modelInUse(a.path) }
+                }
                 guard let b = modelBackup, FileManager.default.fileExists(atPath: b.path) else { throw ApplyError.noBackupFolder }
                 plan.append((a, u, nil))
             }
         }
+        var kept: [String] = []
         for (a, u, d) in plan {
             switch a.kind {
             case .trashModel:
@@ -151,7 +160,7 @@ public struct Applier {
                     do {
                         copy = try backupModel(u, rel: a.path).path
                         try FileManager.default.trashItem(at: u, resultingItemURL: nil)
-                    } catch { result = "kept: \(error.localizedDescription)" }
+                    } catch { result = "kept: \(error.localizedDescription)"; kept.append(error.localizedDescription) }
                 } else { result = "already gone" }
                 log(ActivityEntry(ts: stamp, change: p.id, title: p.title, action: a.kind.rawValue,
                                   path: "~/.lmstudio/models/" + a.path, result: result, backup: copy))
@@ -162,6 +171,8 @@ public struct Applier {
                                   result: "written", backup: b))
             }
         }
+        // A model that couldn't be backed up stays, and the change stays open so it can be tried again.
+        if !kept.isEmpty { throw ApplyError.modelKept(kept.joined(separator: "; ")) }
         try mark(p.id, "applied")
     }
 
@@ -175,9 +186,30 @@ public struct Applier {
 extension Applier {
     /// Put back every file the change wrote, from its backups; a file the change created is moved to the Trash.
     /// Models moved to the Trash stay there (the activity log says so) and can be put back from the Trash in Finder.
+    /// Whether undo(id) would be allowed now (no later change to the same files).
+    public func canUndo(_ id: String) -> Bool {
+        let state = folder.applied()
+        guard state[id]?["status"] == "applied" else { return false }
+        let json = [ActionKind.jsonSet.rawValue, ActionKind.jsonAppend.rawValue]
+        let mine = folder.activity().filter { $0.change == id && json.contains($0.action) }
+        guard !mine.isEmpty else { return false }
+        return Set(mine.map(\.path)).allSatisfy { path in
+            folder.activity().last { $0.path == path && json.contains($0.action) && state[$0.change ?? ""]?["status"] == "applied" }?.change == id
+        }
+    }
+
     public func undo(_ id: String) throws -> [String] {
         let entries = folder.activity().filter {
             $0.change == id && ($0.action == ActionKind.jsonSet.rawValue || $0.action == ActionKind.jsonAppend.rawValue)
+        }
+        let state = folder.applied()
+        for path in Set(entries.map(\.path)) {
+            // the newest change to this file that is still in effect must be this one, or Undo would wipe the later one
+            let newest = folder.activity().last {
+                $0.path == path && ($0.action == ActionKind.jsonSet.rawValue || $0.action == ActionKind.jsonAppend.rawValue)
+                    && state[$0.change ?? ""]?["status"] == "applied"
+            }
+            if let n = newest, n.change != id { throw ApplyError.newerChange(path) }
         }
         var restored: [String] = []
         let f = ISO8601DateFormatter()

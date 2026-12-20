@@ -211,7 +211,7 @@ struct ActivityPage: View {
                                 .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         }
                         Spacer()
-                        if let id = e.change, canUndo(e, id) {
+                        if let id = e.change, e.action == "json_set" || e.action == "json_append", m.canUndo(id) {
                             Button("Undo") { m.undo(id) }.controlSize(.small)
                         }
                     }
@@ -222,9 +222,6 @@ struct ActivityPage: View {
         }
     }
 
-    func canUndo(_ e: ActivityEntry, _ id: String) -> Bool {
-        (e.action == "json_set" || e.action == "json_append") && m.applied[id]?["status"] == "applied"
-    }
 }
 
 struct ModelsPage: View {
