@@ -31,7 +31,26 @@ class OutageRetry(unittest.TestCase):
     def test_real_answers_and_other_failures_count(self):
         self.assertIn(("m", "q:write_email_es", 1), done([row(answer="Hola", note="")]))
         self.assertIn(("m", "q:write_email_es", 1), done([row(note="HTTP Error 400: Bad Request")]))
-        self.assertIn(("m", "short", 1), done([row(test="short", note="Connection refused")]))
+        self.assertIn(("m", "short", 1), done([row(test="short", note="HTTP Error 400: Bad Request")]))
+        self.assertIn(("m", "short", 1), done([dict(row(test="short", note="Connection refused"), ok=True)]))
+
+    def test_unresolved_model_metadata_is_outage(self):  # Dec 19 Ornith rows
+        self.assertNotIn(("m", "q:write_email_es", 1), done([row(note="Failed to resolve model metadata for ornith-1.5-35b-a3b")]))
+
+    def test_any_test_type_retries(self):  # Dec 19: speed, reload and agent rows were stored as final failures
+        for t in ("short", "d8k", "reload", "ag:long_order", "fx:dry_run"):
+            self.assertNotIn(("m", t, 1), done([dict(row(test=t), error="Model unloaded.")]))
+
+    def test_failed_load_with_missing_file(self):  # Dec 19 Qwen4: the reason sits in the load attempts
+        r = dict(row(test="load_std", rep=0), tried=[{"ctx": 65536, "ok": False, "error": 'Model "unsloth/qwen4-35b-a3b" not found'}])
+        self.assertTrue(bench._outage(r))
+        self.assertNotIn(("m", "load_std", 0), done([r]))
+        with mock.patch.object(bench, "load_results", return_value=[r] * 2):
+            self.assertEqual(bench.outage_tries("m", "load_std", 0), 2)
+
+    def test_ordinary_load_failure_counts(self):
+        r = dict(row(test="load_std", rep=0), tried=[{"ctx": 65536, "ok": False, "error": "insufficient memory"}])
+        self.assertIn(("m", "load_std", 0), done([r]))
 
 
 if __name__ == "__main__":
