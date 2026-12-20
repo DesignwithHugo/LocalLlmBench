@@ -4,8 +4,9 @@ import bisect, csv, json, os, random, re, shutil, statistics as st, zipfile
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-RESULTS = os.path.join(HERE, "data", "results.jsonl")
-OUT = os.path.join(HERE, "report")
+HOME_DIR = os.environ.get("LOCALLLMBENCH_HOME") or HERE  # the Mac app keeps data outside the app bundle
+RESULTS = os.path.join(HOME_DIR, "data", "results.jsonl")
+OUT = os.path.join(HOME_DIR, "report")
 CFG = {}
 NOTE = ""
 
@@ -2658,7 +2659,7 @@ def build():
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     inv = {}
     try:
-        inv = json.load(open(os.path.join(HERE, "data", "inventory.json")))
+        inv = json.load(open(os.path.join(HOME_DIR, "data", "inventory.json")))
     except Exception:
         pass
 

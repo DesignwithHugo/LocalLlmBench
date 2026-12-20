@@ -21,7 +21,8 @@ struct RootView: View {
                 Group {
                     switch m.page {
                     case .overview: OverviewPage()
-                    case .changes: ChangesPage()
+                    case .models: ModelsPage()
+                    case .queue: QueuePage()
                     case .activity: ActivityPage()
                     case .log: LogPage()
                     case .settings: SettingsPage()
@@ -46,10 +47,6 @@ struct Sidebar: View {
                         Image(systemName: p.icon).frame(width: 20)
                         Text(p.rawValue)
                         Spacer()
-                        if p == .changes && !m.pending.isEmpty {
-                            Text("\(m.pending.count)").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 2)
-                                .background(Capsule().fill(Color.accentColor)).foregroundStyle(.white)
-                        }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .background(RoundedRectangle(cornerRadius: 6).fill(m.page == p ? Color.primary.opacity(0.08) : .clear))
@@ -165,24 +162,21 @@ struct OverviewPage: View {
                     HStack(spacing: 10) {
                         Button(m.running ? "Stop bench" : "Start bench") { m.running ? m.stop() : m.start() }
                             .controlSize(.large).keyboardShortcut(.defaultAction)
-                        Text(m.running ? "Stopping leaves the current test for next time." : "Runs in this app's folder only.")
+                        Text(m.running ? "Stopping leaves the current test for next time." : "Runs the bench code inside this app.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     LabeledLine(label: "Command", value: m.commandLine)
-                    LabeledLine(label: "Folder", value: m.folderPath)
+                    LabeledLine(label: "Data", value: m.folderPath)
                 }
                 Card {
-                    HStack {
-                        Text("Changes waiting for you").font(.headline)
-                        Spacer()
-                        Button("Review") { m.page = .changes }.disabled(m.pending.isEmpty)
+                    HStack(alignment: .top) {
+                        Stat(label: "Models on this Mac", value: "\(m.models.count)")
+                        Stat(label: "Downloads waiting", value: "\(m.waiting.count)")
+                        Stat(label: "Tested first", value: m.priority.first ?? "-")
+                        Stat(label: "App", value: m.appVersion)
                     }
-                    if m.pending.isEmpty {
-                        Text("Nothing to approve. Claude can't change files here without your approval.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(m.pending.prefix(3)) { p in Text(p.title).font(.callout) }
-                    }
+                    Text("Everything here is done by you, in this app. Nothing outside this Mac can change your files, and each change is backed up and listed under Activity.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(24)
@@ -201,106 +195,24 @@ struct LabeledLine: View {
     }
 }
 
-struct ChangesPage: View {
-    @EnvironmentObject var m: AppModel
-    @State private var confirm: Proposal?
-
-    var current: Proposal? { m.proposals.first { $0.id == m.selected } ?? m.pending.first ?? m.proposals.first }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            PageScroll {
-                VStack(alignment: .leading, spacing: 6) {
-                    PageHeader(title: "Changes", subtitle: "Every change to your files waits here for you.")
-                    if m.proposals.isEmpty {
-                        Text("No proposals yet.").foregroundStyle(.secondary)
-                    }
-                    ForEach(m.proposals) { p in
-                        Button { m.selected = p.id } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(p.title).font(.callout.weight(.medium)).multilineTextAlignment(.leading)
-                                Text(statusLine(p)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(current?.id == p.id ? Color.primary.opacity(0.08) : .clear))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if let t = m.proposalsChecked {
-                        Text("Checked \(t.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(.tertiary).padding(.top, 8)
-                    }
-                    Button("Check now") { Task { await m.refreshProposals() } }.buttonStyle(.borderless).font(.caption)
-                }
-                .padding(20)
-            }
-            .frame(width: 300)
-            Divider()
-            PageScroll {
-                if let p = current { detail(p).padding(24) }
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .confirmationDialog(confirm.map { "Approve \"\($0.title)\"?" } ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
-            Button("Approve and apply") { if let p = confirm { m.approve(p) }; confirm = nil }
-            Button("Cancel", role: .cancel) { confirm = nil }
-        } message: {
-            Text("The app backs up each file before changing it, and you can undo it here.")
-        }
-    }
-
-    func statusLine(_ p: Proposal) -> String {
-        if let s = m.applied[p.id]?["status"] { return s.capitalized + " " + shortTime(m.applied[p.id]?["ts"]) }
-        return "Waiting for you" + (p.created.map { ", proposed \($0)" } ?? "")
-    }
-
-    @ViewBuilder func detail(_ p: Proposal) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(p.title).font(.title3.bold())
-            Text(p.why).font(.body)
-            Card {
-                Text("Exactly what changes").font(.headline)
-                ForEach(Array(p.actions.enumerated()), id: \.offset) { _, a in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(a.summary).font(.callout)
-                        if let u = a.url { Text(u).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).textSelection(.enabled) }
-                        if let n = a.note { Text(n).font(.caption).foregroundStyle(.secondary) }
-                    }
-                }
-            }
-            if let s = m.applied[p.id]?["status"] {
-                HStack {
-                    Text("\(s.capitalized) at \(shortTime(m.applied[p.id]?["ts"]))").foregroundStyle(.secondary)
-                    Spacer()
-                    if s == "approved" && p.actions.contains(where: { $0.kind != .trashModel }) {
-                        Button("Undo") { m.undo(p) }
-                    }
-                }
-            } else {
-                HStack(spacing: 10) {
-                    Button("Approve") { confirm = p }.controlSize(.large).keyboardShortcut(.defaultAction)
-                    Button("Decline") { m.decline(p) }.controlSize(.large)
-                }
-            }
-        }
-    }
-}
-
 struct ActivityPage: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 8) {
-                PageHeader(title: "Activity", subtitle: "Every file this app changed, newest first.")
+                PageHeader(title: "Activity", subtitle: "Every change made from this app, newest first, with its backup.")
                 if m.activity.isEmpty { Text("Nothing yet.").foregroundStyle(.secondary) }
                 ForEach(m.activity) { e in
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(e.ts.replacingOccurrences(of: "T", with: " ").prefix(16)).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(e.path): \(e.result)").font(.callout)
-                            Text([e.proposal, e.backup.map { "backup \($0)" }].compactMap { $0 }.joined(separator: ", "))
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text(e.title ?? e.path).font(.callout.weight(.medium))
+                            Text("\(e.path): \(e.result)" + (e.backup.map { ", backup \($0)" } ?? ""))
+                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                        Spacer()
+                        if let id = e.change, e.action == "json_set" || e.action == "json_append", m.canUndo(id) {
+                            Button("Undo") { m.undo(id) }.controlSize(.small)
                         }
                     }
                     Divider()
@@ -308,6 +220,136 @@ struct ActivityPage: View {
             }
             .padding(24)
         }
+    }
+
+}
+
+struct ModelsPage: View {
+    @EnvironmentObject var m: AppModel
+    @State private var confirm: InstalledModel?
+
+    var total: Double { m.models.reduce(0) { $0 + $1.gb } }
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 16) {
+                PageHeader(title: "Models", subtitle: String(format: "%d models in LM Studio, %.0f GB. Removing one backs it up to your Drive first.", m.models.count, total))
+                Card {
+                    HStack {
+                        Text("Backup folder").font(.headline)
+                        Spacer()
+                        Button("Change...") { m.page = .settings }.buttonStyle(.borderless)
+                    }
+                    Text(m.effectiveBackup?.path ?? "Not found yet. Removing models stays off until Google Drive has synced the backup folder.")
+                        .font(.caption).foregroundStyle(m.effectiveBackup == nil ? Color.red : Color.secondary).textSelection(.enabled)
+                }
+                Card {
+                    if m.models.isEmpty { Text("No models found in ~/.lmstudio/models.").foregroundStyle(.secondary) }
+                    ForEach(m.models) { x in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(x.path.split(separator: "/").last.map(String.init) ?? x.path).font(.callout.weight(.medium))
+                                Text(x.path.split(separator: "/").first.map(String.init) ?? "").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(String(format: "%.1f GB", x.gb)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            if m.isProtected(x) {
+                                Text("Protected").font(.caption).foregroundStyle(.secondary).frame(width: 90)
+                            } else if m.inUse(x) {
+                                Text("Testing now").font(.caption).foregroundStyle(.secondary).frame(width: 90)
+                            } else {
+                                Button("Remove...") { confirm = x }.controlSize(.small).frame(width: 90)
+                                    .disabled(m.effectiveBackup == nil || m.busy)
+                            }
+                        }
+                        if x.id != m.models.last?.id { Divider() }
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .confirmationDialog(confirm.map { "Remove \($0.path)?" } ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
+            Button("Back up, then move to Trash") { if let x = confirm { m.remove(x) }; confirm = nil }
+            Button("Cancel", role: .cancel) { confirm = nil }
+        } message: {
+            Text(confirm.map { String(format: "%.1f GB is copied to %@ and checked, then the model goes to the Trash.", $0.gb, m.effectiveBackup?.lastPathComponent ?? "the backup folder") } ?? "")
+        }
+    }
+}
+
+struct QueuePage: View {
+    @EnvironmentObject var m: AppModel
+    @State private var model = ""
+    @State private var quant = ""
+    @State private var order: [String]? = nil
+    @State private var newKey = ""
+
+    var list: [String] { order ?? m.priority }
+
+    var body: some View {
+        PageScroll {
+            VStack(alignment: .leading, spacing: 16) {
+                PageHeader(title: "Queue", subtitle: "What the bench downloads and tests next.")
+                Card {
+                    Text("Download a model").font(.headline)
+                    HStack {
+                        TextField("Hugging Face link or LM Studio id", text: $model).textFieldStyle(.roundedBorder)
+                        TextField("Quantization (optional)", text: $quant).textFieldStyle(.roundedBorder).frame(width: 190)
+                        Button("Add") { m.queueDownload(model: model, quantization: quant); model = ""; quant = "" }
+                            .disabled(model.trimmingCharacters(in: .whitespaces).isEmpty || m.busy)
+                    }
+                    Text("LM Studio downloads it when there is disk room; the bench then tests it. Use trusted publishers (GGUF or MLX, no remote code).")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !m.waiting.isEmpty {
+                        Text("Waiting").font(.subheadline.weight(.semibold)).padding(.top, 4)
+                        ForEach(m.waiting) { q in Text("\(q.model) \(q.quantization ?? "")").font(.callout) }
+                    }
+                    if !m.recent.isEmpty {
+                        Text("Sent to LM Studio").font(.subheadline.weight(.semibold)).padding(.top, 4)
+                        ForEach(m.recent) { q in
+                            HStack {
+                                Text("\(q.model) \(q.quantization ?? "")").font(.callout)
+                                Spacer()
+                                Text((q.ok == true ? "started " : "failed ") + shortTime(q.ts)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Card {
+                    HStack {
+                        Text("Test order").font(.headline)
+                        Spacer()
+                        if order != nil {
+                            Button("Cancel") { order = nil }.buttonStyle(.borderless)
+                            Button("Save") { if let o = order { m.savePriority(o) }; order = nil }.disabled(m.busy)
+                        }
+                    }
+                    Text("Models whose name contains these words are tested first, top to bottom.").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(list.enumerated()), id: \.offset) { i, k in
+                        HStack {
+                            Text("\(i + 1).").font(.callout.monospacedDigit()).foregroundStyle(.secondary).frame(width: 26, alignment: .trailing)
+                            Text(k).font(.callout)
+                            Spacer()
+                            Button { move(i, -1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.borderless).disabled(i == 0)
+                            Button { move(i, 1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.borderless).disabled(i == list.count - 1)
+                            Button { var o = list; o.remove(at: i); order = o } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                        }
+                    }
+                    HStack {
+                        TextField("Add a name or word", text: $newKey).textFieldStyle(.roundedBorder).frame(maxWidth: 280)
+                        Button("Add") { order = list + [newKey.trimmingCharacters(in: .whitespaces)]; newKey = "" }
+                            .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+            .padding(24)
+        }
+    }
+
+    func move(_ i: Int, _ d: Int) {
+        var o = list
+        o.swapAt(i, i + d)
+        order = o
     }
 }
 
@@ -335,15 +377,16 @@ struct LogPage: View {
 
 struct SettingsPage: View {
     @EnvironmentObject var m: AppModel
+    @EnvironmentObject var updates: Updates
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 16) {
-                PageHeader(title: "Settings", subtitle: "Where the bench lives and what this app may touch.")
+                PageHeader(title: "Settings", subtitle: "Where the bench keeps its data, model backups and updates.")
                 Card {
-                    Text("Bench folder").font(.headline)
+                    Text("Bench data").font(.headline)
                     LabeledLine(label: "Path", value: m.folderPath)
-                    Text(m.folder.isValid ? "bench.py found." : "No bench.py in this folder.").font(.callout)
-                        .foregroundStyle(m.folder.isValid ? Color.secondary : Color.red)
+                    Text(m.folder.isValid ? "Config and results found." : "No config.json or results here yet; the bench creates them.").font(.callout)
+                        .foregroundStyle(.secondary)
                     Button("Choose folder...") {
                         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false
                         if p.runModal() == .OK, let u = p.url { m.setFolder(u) }
@@ -360,8 +403,22 @@ struct SettingsPage: View {
                     }
                 }
                 Card {
+                    Text("Updates").font(.headline)
+                    LabeledLine(label: "Version", value: "\(m.appVersion), bench code \(m.codeCommit)")
+                    Text(updates.available
+                         ? "The app checks GitHub once a day and installs only updates signed with the project's key. You choose when to install."
+                         : "Updates aren't set up in this build.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Toggle("Check automatically", isOn: Binding(get: { updates.automatic }, set: { updates.automatic = $0 }))
+                            .disabled(!updates.available)
+                        Spacer()
+                        Button("Check for updates") { updates.check() }.disabled(!updates.available)
+                    }
+                }
+                Card {
                     Text("What this app can change").font(.headline)
-                    Text("Only files inside the bench folder, and model files under ~/.lmstudio/models, which are backed up and then go to the Trash. Each change needs your approval here, is backed up first and is listed under Activity. The app never runs shell commands; it starts bench.py with the command shown on Overview.")
+                    Text("Only files in the bench data folder, and model folders under ~/.lmstudio/models, which are backed up first and then go to the Trash. Each change is made by you here, backed up first and listed under Activity. The app runs no shell commands; it starts the bench with the command shown on Overview.")
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }

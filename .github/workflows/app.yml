@@ -1,9 +1,9 @@
 name: app
 on:
   push:
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**"]
   pull_request:
-    paths: ["app/**", ".github/workflows/app.yml"]
+    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**"]
 jobs:
   build:
     runs-on: macos-latest
@@ -14,7 +14,24 @@ jobs:
         run: swift test
       - name: Build app
         working-directory: app
-        run: scripts/bundle.sh 0.1.${{ github.run_number }}
+        run: scripts/bundle.sh 0.2.${{ github.run_number }} && test -f build/LocalLlmBench.app/Contents/Resources/bench/bench.py
+      - name: Bundled bench code runs with data outside the app
+        working-directory: app
+        run: |
+          H="$(mktemp -d)"
+          PYTHONDONTWRITEBYTECODE=1 LOCALLLMBENCH_HOME="$H" python3 -c "import sys; sys.path.insert(0, 'build/LocalLlmBench.app/Contents/Resources/bench'); import bench, report; assert bench.DATA.startswith('$H'), bench.DATA; print('ok', bench.DATA)"
+          test ! -e build/LocalLlmBench.app/Contents/Resources/bench/__pycache__
+          codesign --verify --deep --strict build/LocalLlmBench.app
+      - name: Signed-update build (throwaway key)
+        working-directory: app
+        run: |
+          python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet cryptography
+          export SPARKLE_ED_PRIVATE_KEY="$(python3 -c 'import os,base64;print(base64.b64encode(os.urandom(32)).decode())')"
+          cp -R build /tmp/plain-build
+          scripts/bundle.sh 0.2.${{ github.run_number }}
+          /usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" build/LocalLlmBench.app/Contents/Info.plist
+          python3 scripts/sparkle_sign.py sign build/LocalLlmBench.zip
+          rm -rf build && mv /tmp/plain-build build
       - name: Screenshots with sample data
         working-directory: app
         run: build/LocalLlmBench.app/Contents/MacOS/LocalLlmBench --snapshot build/screens && ls build/screens

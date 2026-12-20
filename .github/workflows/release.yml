@@ -7,12 +7,42 @@ permissions:
 jobs:
   release:
     runs-on: macos-latest
+    env:
+      HAS_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name }}
-      - working-directory: app
+      - run: python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet cryptography
+      - name: Test and build
+        working-directory: app
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: swift test && scripts/bundle.sh "${{ github.event.release.tag_name }}"
+      - name: Update feed (appcast.xml), signed
+        if: ${{ env.HAS_KEY == 'true' }}
+        working-directory: app
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+          NOTES: ${{ github.event.release.html_url }}
+        run: |
+          SIG="$(python3 scripts/sparkle_sign.py sign build/LocalLlmBench.zip)"
+          LEN="$(stat -f%z build/LocalLlmBench.zip)"
+          V="${TAG#v}"
+          cat > build/appcast.xml <<XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+          <channel><title>LocalLlmBench</title>
+          <item><title>${TAG}</title><sparkle:version>${V}</sparkle:version><sparkle:shortVersionString>${V}</sparkle:shortVersionString>
+          <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion><sparkle:releaseNotesLink>${NOTES}</sparkle:releaseNotesLink>
+          <pubDate>$(date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
+          <enclosure url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/LocalLlmBench.zip" length="${LEN}" type="application/octet-stream" sparkle:edSignature="${SIG}"/>
+          </item></channel></rss>
+          XML
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" app/build/LocalLlmBench.zip --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          files="app/build/LocalLlmBench.zip"
+          [ -f app/build/appcast.xml ] && files="$files app/build/appcast.xml"
+          gh release upload "${{ github.event.release.tag_name }}" $files --clobber --repo "$GITHUB_REPOSITORY"

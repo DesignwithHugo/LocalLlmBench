@@ -18,51 +18,48 @@ public struct Health: Codable, Equatable {
     }
 }
 
-/// One change Claude (or anyone) proposes. It lives in the repo under proposals/<id>.json, and the app applies
-/// it only after the person presses Approve. Every action names exactly which file it touches.
-public struct Proposal: Codable, Equatable, Identifiable {
+/// One change made from the app, by the person, with a button. It is applied at once, backed up first, logged under
+/// Activity, and (except for models, which go to the Trash) can be undone. Nothing outside this Mac can create one.
+public struct Change: Equatable, Identifiable {
     public var id: String
     public var title: String
-    public var why: String
-    public var created: String?
-    public var actions: [ProposalAction]
+    public var actions: [ChangeAction]
 
-    public init(id: String, title: String, why: String, created: String? = nil, actions: [ProposalAction]) {
-        self.id = id; self.title = title; self.why = why; self.created = created; self.actions = actions
+    public init(id: String, title: String, actions: [ChangeAction]) {
+        self.id = id; self.title = title; self.actions = actions
+    }
+
+    /// A fresh id from the time and a short name, e.g. "20261220-101500-remove-model".
+    public static func newID(_ name: String, now: Date = Date()) -> String {
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; f.locale = Locale(identifier: "en_US_POSIX")
+        let slug = name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }
+        return f.string(from: now) + "-" + String(String(slug).split(separator: "-").joined(separator: "-").prefix(40))
     }
 }
 
 public enum ActionKind: String, Codable {
-    /// Replace a bench file with a version downloaded from `url`, checked against `sha256`.
-    case replaceFile = "replace_file"
     /// Set one key in a JSON object file (config.json, data/*.json) to `value`.
     case jsonSet = "json_set"
-    /// Append `value` to a JSON array file (data/invalidate.json, data/fetch_queue.json, ...).
+    /// Append `value` to a JSON array file (data/download_queue.json, data/invalidate.json, ...).
     case jsonAppend = "json_append"
-    /// Move a model file or folder under ~/.lmstudio/models to the Trash.
+    /// Back up a model folder under ~/.lmstudio/models, then move it to the Trash.
     case trashModel = "trash_model"
 }
 
-public struct ProposalAction: Codable, Equatable {
+public struct ChangeAction: Codable, Equatable {
     public var kind: ActionKind
     public var path: String
-    public var url: String?
-    public var sha256: String?
     public var key: String?
     public var value: JSONValue?
     public var bytes: Int64?
-    public var note: String?
 
-    public init(kind: ActionKind, path: String, url: String? = nil, sha256: String? = nil, key: String? = nil,
-                value: JSONValue? = nil, bytes: Int64? = nil, note: String? = nil) {
-        self.kind = kind; self.path = path; self.url = url; self.sha256 = sha256; self.key = key
-        self.value = value; self.bytes = bytes; self.note = note
+    public init(kind: ActionKind, path: String, key: String? = nil, value: JSONValue? = nil, bytes: Int64? = nil) {
+        self.kind = kind; self.path = path; self.key = key; self.value = value; self.bytes = bytes
     }
 
-    /// Plain-language line shown in the app before approval.
+    /// Plain-language line shown before the person confirms.
     public var summary: String {
         switch kind {
-        case .replaceFile: return "Replace \(path) with the checked version" + (sha256.map { " (\($0.prefix(8)))" } ?? "")
         case .jsonSet: return "Set \(key ?? "?") in \(path) to \(value?.compact ?? "null")"
         case .jsonAppend: return "Add an entry to \(path): \(value?.compact ?? "null")"
         case .trashModel:
@@ -76,18 +73,71 @@ public struct ProposalAction: Codable, Equatable {
 public struct ActivityEntry: Codable, Equatable, Identifiable {
     public var id: String { ts + path + action }
     public var ts: String
-    public var proposal: String?
+    public var change: String?
+    public var title: String?
     public var action: String
     public var path: String
     public var result: String
     public var backup: String?
 
-    public init(ts: String, proposal: String?, action: String, path: String, result: String, backup: String? = nil) {
-        self.ts = ts; self.proposal = proposal; self.action = action; self.path = path; self.result = result; self.backup = backup
+    enum CodingKeys: String, CodingKey { case ts, change = "proposal", title, action, path, result, backup }
+
+    public init(ts: String, change: String?, title: String? = nil, action: String, path: String, result: String, backup: String? = nil) {
+        self.ts = ts; self.change = change; self.title = title; self.action = action; self.path = path
+        self.result = result; self.backup = backup
     }
 }
 
-/// Minimal JSON value so proposals can carry any setting.
+/// A model folder in LM Studio's models folder (publisher/repo).
+public struct InstalledModel: Equatable, Identifiable {
+    public var id: String { path }
+    public var path: String
+    public var bytes: Int64
+    public var modified: Date?
+    /// File names inside the folder (lowercased), so protect keywords can match a quant or file name too.
+    public var files: [String]
+    public init(path: String, bytes: Int64, modified: Date? = nil, files: [String] = []) {
+        self.path = path; self.bytes = bytes; self.modified = modified; self.files = files
+    }
+    public var gb: Double { Double(bytes) / 1e9 }
+
+    static func squash(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+
+    /// Protected the way the bench sees it (lsclient.is_protected): a keyword anywhere in the path or a file name.
+    public func isProtected(by keywords: [String]) -> Bool {
+        let t = ([path] + files).joined(separator: " ").lowercased()
+        return keywords.contains { !$0.isEmpty && t.contains($0.lowercased()) }
+    }
+
+    /// True when a bench model key ("publisher/qwen4-35b-a3b", "x@s-mtp") names this folder or a file in it,
+    /// ignoring case, punctuation and format words (GGUF, MLX, 4bit).
+    public func matches(key: String) -> Bool {
+        let base = key.split(separator: "@").first.map(String.init) ?? key
+        let k = Self.squash(base.split(separator: "/").last.map(String.init) ?? base)
+        guard k.count >= 4 else { return false }
+        return ([path.split(separator: "/").last.map(String.init) ?? path] + files).contains { Self.squash($0).contains(k) }
+    }
+}
+
+/// One entry of data/download_queue.json (waiting) or data/download_queue_done.json (handled by the bench).
+public struct QueuedDownload: Codable, Equatable, Identifiable {
+    public var id: String { model + (quantization ?? "") + (added ?? "") + (ts ?? "") }
+    public var model: String
+    public var quantization: String?
+    public var why: String?
+    public var added: String?
+    public var size_gb: Double?
+    /// The bench treats a model + quantization + round as one download; a new round downloads it again.
+    public var round: Int?
+    /// Set by the bench once it sent the entry to LM Studio.
+    public var ok: Bool?
+    public var ts: String?
+    public init(model: String, quantization: String? = nil, why: String? = nil, added: String? = nil, ok: Bool? = nil, ts: String? = nil) {
+        self.model = model; self.quantization = quantization; self.why = why; self.added = added; self.ok = ok; self.ts = ts
+    }
+}
+
+/// Minimal JSON value so a change can carry any setting.
 public enum JSONValue: Codable, Equatable {
     case string(String), number(Double), bool(Bool), object([String: JSONValue]), array([JSONValue]), null
 

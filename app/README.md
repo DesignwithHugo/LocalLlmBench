@@ -1,12 +1,15 @@
 # LocalLlmBench for Mac
 
-A native Mac app that runs the bench and is the only way its files change.
+A native Mac app that runs the bench. The bench code ships inside the app, and every change to your files is made by you, in the app.
 
 - **Overview**: what the bench is doing, free disk, start and stop. The exact command it runs is shown.
-- **Changes**: proposals to change files (code updates, settings, removing a model). Each lists exactly which files it touches. Nothing happens until you press Approve. Every changed file is backed up first, and Undo puts it back.
-- **Activity**: every file the app changed, with its backup.
+- **Models**: every model in LM Studio with its size. Remove backs the model up to your Drive first.
+- **Queue**: add a model to download (Hugging Face link or LM Studio id), and set which models are tested first.
+- **Activity**: every change made from the app, with its backup, and Undo for settings and queue changes.
 - **Bench log**: the bench's own log, live.
-- **Settings**: the bench folder, and the model backup folder.
+- **Settings**: the bench data folder, the model backup folder, and updates.
+
+Nothing outside the Mac can change files: there is no remote inbox. New bench code arrives only as a new version of the app, signed with the project's key (see Updates).
 
 ## Model backups
 
@@ -21,21 +24,15 @@ A model is copied to the model backup folder, and the copy's size is checked, be
 
 The app needs macOS 14 or later and Python 3 (python.org or Homebrew), the same as the bench.
 
-## Proposals
+## Where things live
 
-Proposals live in `proposals/` in this repository: `index.json` lists ids, and `<id>.json` holds one:
+- App and bench code: `/Applications/LocalLlmBench.app` (code in `Contents/Resources/bench`).
+- Config, results, logs: the bench data folder (default `~/LocalLlmBench`), passed to the bench as `LOCALLLMBENCH_HOME`. Older copies of the code in that folder are no longer used.
+- Activity log: `data/app_activity.jsonl`; backups of changed files: `data/app_backups/<change>`.
 
-```json
-{"id": "2026-12-20-example", "title": "Short title", "why": "Why this helps", "created": "2026-12-20",
- "actions": [
-   {"kind": "replace_file", "path": "bench.py", "url": "https://raw.githubusercontent.com/DesignwithHugo/LocalLlmBench/<commit>/bench.py", "sha256": "<hash>"},
-   {"kind": "json_set", "path": "config.json", "key": "priority", "value": ["qwen4"]},
-   {"kind": "json_append", "path": "data/invalidate.json", "value": {"model": "m", "test_prefix": "q:", "before": "2026-12-20T00:00:00", "why": "..."}},
-   {"kind": "trash_model", "path": "publisher/Model-GGUF", "bytes": 36000000000}
- ]}
-```
+## Updates
 
-Paths can't leave the bench folder (or `~/.lmstudio/models` for models); downloads must be https and match their sha256, or nothing in the proposal is applied.
+The app checks the latest GitHub release once a day ([Sparkle](https://sparkle-project.org)) and offers the update; you choose when to install. An update is installed only if `appcast.xml` carries a valid EdDSA signature for the zip, made with the private key kept in the repository secret `SPARKLE_ED_PRIVATE_KEY`. The matching public key is built into the app at release time. Without that secret, releases still build, with updates switched off.
 
 ## Build
 

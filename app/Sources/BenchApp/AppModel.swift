@@ -3,13 +3,14 @@ import SwiftUI
 import BenchCore
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview = "Overview", changes = "Changes", activity = "Activity", log = "Bench log", settings = "Settings"
+    case overview = "Overview", models = "Models", queue = "Queue", activity = "Activity", log = "Bench log", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .overview: return "gauge.with.dots.needle.33percent"
-        case .changes: return "checkmark.seal"
-        case .activity: return "list.bullet.rectangle"
+        case .models: return "shippingbox"
+        case .queue: return "list.number"
+        case .activity: return "clock.arrow.circlepath"
         case .log: return "text.alignleft"
         case .settings: return "gearshape"
         }
@@ -23,28 +24,35 @@ final class AppModel: ObservableObject {
     @Published var page: Page = .overview
     @Published var health: Health?
     @Published var log: [String] = []
-    @Published var proposals: [Proposal] = []
-    @Published var applied: [String: [String: String]] = [:]
     @Published var activity: [ActivityEntry] = []
+    @Published var applied: [String: [String: String]] = [:]
+    @Published var models: [InstalledModel] = []
+    @Published var waiting: [QueuedDownload] = []
+    @Published var recent: [QueuedDownload] = []
+    @Published var priority: [String] = []
+    @Published var protected: [String] = []
     @Published var running = false
     @Published var freeGB: Double?
     @Published var message: String?
-    @Published var proposalsChecked: Date?
-    @Published var selected: String?
+    @Published var busy = false
     let demo: Bool
 
     private var timer: Timer?
     private var proc: BenchProcess
+    private var modelsChecked = Date.distantPast
 
     var folder: BenchFolder { BenchFolder(root: URL(fileURLWithPath: folderPath)) }
     /// The chosen backup folder if it exists, else the shared Drive library once it has synced to this Mac.
     var effectiveBackup: URL? {
+        if demo { return URL(fileURLWithPath: "/Users/you/Library/CloudStorage/GoogleDrive-info/My Drive/04 Assets/AI models backup") }
         let fm = FileManager.default
         if !backupPath.isEmpty, fm.fileExists(atPath: backupPath) { return URL(fileURLWithPath: backupPath) }
         return BenchFolder.driveCandidates().first { fm.fileExists(atPath: $0.path) }
     }
-    var pending: [Proposal] { proposals.filter { applied[$0.id] == nil } }
     var commandLine: String { proc.commandLine }
+    var codeInApp: Bool { BenchProcess.bundledCode != nil }
+    var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev" }
+    var codeCommit: String { Bundle.main.object(forInfoDictionaryKey: "LLBCodeCommit") as? String ?? "-" }
 
     init(demo: Bool = false) {
         self.demo = demo
@@ -52,38 +60,35 @@ final class AppModel: ObservableObject {
         proc = BenchProcess(folder: folder)
         if demo { loadDemo(); return }
         refresh()
-        Task { await refreshProposals() }
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
-        }
-        Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.refreshProposals() }
         }
     }
 
     func setFolder(_ url: URL) {
         folderPath = url.path
         proc = BenchProcess(folder: folder)
-        refresh()
+        refresh(models: true)
     }
 
-    func refresh() {
+    func refresh(models force: Bool = false) {
         guard !demo else { return }
         let f = folder
         health = f.health()
         log = f.logTail(lines: 300)
-        applied = f.applied()
         activity = f.activity().reversed()
+        applied = f.applied()
+        waiting = f.waitingDownloads()
+        recent = f.recentDownloads()
+        priority = f.priority()
+        protected = f.protectedModels()
         running = proc.isRunning
         freeGB = f.freeGB()
-    }
-
-    func refreshProposals() async {
-        guard !demo else { return }
-        let src = ProposalSource()
-        let result = await Task.detached { try? src.load() }.value
-        if let r = result { proposals = r.sorted { ($0.created ?? $0.id) > ($1.created ?? $1.id) } }
-        proposalsChecked = Date()
+        // Sizing every model folder reads the disk, so it runs once a minute (or right after a change).
+        if force || Date().timeIntervalSince(modelsChecked) > 60 {
+            modelsChecked = Date()
+            Task.detached { let m = f.installedModels(); await MainActor.run { self.models = m } }
+        }
     }
 
     func start() {
@@ -93,31 +98,68 @@ final class AppModel: ObservableObject {
 
     func stop() { proc.stop(); message = "Asked the bench to stop. The test it was on runs again next time."; refresh() }
 
-    func approve(_ p: Proposal) {
+    /// Apply a change the person just confirmed; slow steps (model backups) run off the main thread.
+    func apply(_ c: Change, done: String) {
+        guard !demo else { return }
         let ap = Applier(folder: folder, modelBackup: effectiveBackup)
+        busy = true
+        message = c.actions.contains { $0.kind == .trashModel } ? "Backing up the model before removing it..." : nil
         Task {
             let err: String? = await Task.detached { () -> String? in
-                do { try ap.apply(p); return nil } catch { return error.localizedDescription }
+                do { try ap.apply(c); return nil } catch { return error.localizedDescription }
             }.value
-            message = err ?? "Approved \"\(p.title)\". Changes are listed under Activity."
-            refresh()
+            busy = false
+            message = err ?? done
+            refresh(models: true)
         }
     }
 
-    func decline(_ p: Proposal) {
-        do { try Applier(folder: folder).decline(p); message = "Declined. Nothing changed." } catch { message = error.localizedDescription }
-        refresh()
-    }
-
-    func undo(_ p: Proposal) {
+    func undo(_ id: String) {
         do {
-            let r = try Applier(folder: folder).undo(p.id)
+            let r = try Applier(folder: folder).undo(id)
             message = r.isEmpty ? "Nothing to restore." : "Restored " + r.joined(separator: ", ") + "."
         } catch { message = error.localizedDescription }
         refresh()
     }
 
-    // Sample data for screenshots and previews; nothing on disk is read or written.
+    func isProtected(_ m: InstalledModel) -> Bool { m.isProtected(by: protected) }
+
+    /// True while the bench is working on this model (health.json names it and the bench process is alive).
+    func inUse(_ m: InstalledModel) -> Bool {
+        if demo { return health?.detail.map { m.matches(key: String($0.split(separator: ":")[0])) } ?? false }
+        return BenchProcess.currentModelKey(folder).map { m.matches(key: $0) } ?? false
+    }
+
+    func canUndo(_ id: String) -> Bool { demo ? id.contains("test-order") : Applier(folder: folder).canUndo(id) }
+
+    func remove(_ m: InstalledModel) {
+        apply(Change(id: Change.newID("remove " + m.path), title: "Remove \(m.path)",
+                     actions: [ChangeAction(kind: .trashModel, path: m.path, bytes: m.bytes)]),
+              done: "Backed up \(m.path) and moved it to the Trash. Empty the Trash to free the space.")
+    }
+
+    func queueDownload(model: String, quantization: String) {
+        let mdl = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = quantization.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !mdl.isEmpty else { return }
+        var v: [String: JSONValue] = ["model": .string(mdl), "why": .string("Added in the app"),
+                                      "added": .string(ISO8601DateFormatter().string(from: Date()))]
+        if !q.isEmpty { v["quantization"] = .string(q) }
+        let round = folder.nextRound(model: mdl, quantization: q)
+        if round > 1 { v["round"] = .number(Double(round)) }
+        apply(Change(id: Change.newID("download " + mdl), title: "Download \(mdl)" + (q.isEmpty ? "" : " \(q)"),
+                     actions: [ChangeAction(kind: .jsonAppend, path: "data/download_queue.json", value: .object(v))]),
+              done: "Queued. The bench asks LM Studio to download it within 5 minutes, when there is disk room.")
+    }
+
+    func savePriority(_ list: [String]) {
+        apply(Change(id: Change.newID("test order"), title: "Change the test order",
+                     actions: [ChangeAction(kind: .jsonSet, path: "config.json", key: "priority",
+                                            value: .array(list.map { .string($0) }))]),
+              done: "Saved. The bench uses the new order from the next model it starts.")
+    }
+
+    // Sample data for screenshots; nothing on disk is read or written.
     private func loadDemo() {
         health = Health(ts: "2026-12-19T21:10:00", pid: 4242, status: "ok", state: "working",
                         detail: "unsloth/muse-glimmer-1.5-30b: d8k #2", since: "2026-12-19T20:49:00",
@@ -129,30 +171,23 @@ final class AppModel: ObservableObject {
             "21:02:40    load_std #0", "21:03:05    calib #0", "21:03:31    short #1", "21:05:52    short #2",
             "21:08:12    d8k #1", "21:08:41    d8k #2",
         ]
-        proposals = [
-            Proposal(id: "2026-12-20-retry-fix", title: "Install the retry fix",
-                     why: "Tests that never reached the model are retried instead of being saved as zero scores.",
-                     created: "2026-12-20", actions: [
-                        ProposalAction(kind: .replaceFile, path: "bench.py",
-                                       url: "https://raw.githubusercontent.com/DesignwithHugo/LocalLlmBench/5cc257a/bench.py",
-                                       sha256: "c0cf864e5e831c50b33a454cd231c5f087196de40cc77eb6265c75d52245fd3f"),
-                     ]),
-            Proposal(id: "2026-12-19-free-space", title: "Free 36 GB: remove a fully tested model",
-                     why: "Every test is done and it isn't a pick in any memory size.", created: "2026-12-19", actions: [
-                        ProposalAction(kind: .trashModel, path: "lmstudio-community/Example-30B-GGUF", bytes: 36_000_000_000),
-                     ]),
-            Proposal(id: "2026-12-18-mtp-depth", title: "Test MTP draft depths 1 to 3 for Qwen4",
-                     why: "Find the fastest setting.", created: "2026-12-18", actions: [
-                        ProposalAction(kind: .jsonSet, path: "config.json", key: "priority",
-                                       value: .array([.string("@s-mtp-d"), .string("qwen4")])),
-                     ]),
+        models = [
+            InstalledModel(path: "unsloth/Qwen4-35B-A3B-GGUF", bytes: 60_400_000_000),
+            InstalledModel(path: "unsloth/Muse-Glimmer-1.5-30B-GGUF", bytes: 18_600_000_000),
+            InstalledModel(path: "lmstudio-community/gemma-4-12B-it-GGUF", bytes: 7_300_000_000),
+            InstalledModel(path: "ornith-ai/Ornith-1.5-9B-GGUF", bytes: 5_600_000_000),
         ]
-        applied = ["2026-12-18-mtp-depth": ["status": "approved", "ts": "2026-12-18T10:02:00Z"]]
+        protected = ["ornith-1.5-9b"]
+        waiting = [QueuedDownload(model: "unsloth/Qwen4-35B-A3B-GGUF", quantization: "Q8_0", why: "Added in the app")]
+        recent = [QueuedDownload(model: "unsloth/Qwen4-35B-A3B-GGUF", quantization: "Q4_K_M", ok: true, ts: "2026-12-20T09:12:00")]
+        priority = ["qwen4", "muse-glimmer", "gemma-4-12b"]
         activity = [
-            ActivityEntry(ts: "2026-12-18T10:02:00Z", proposal: "2026-12-18-mtp-depth", action: "json_set", path: "config.json",
-                          result: "written", backup: "data/app_backups/2026-12-18-mtp-depth/config.json"),
+            ActivityEntry(ts: "2026-12-20T10:02:00Z", change: "20261220-100200-test-order", title: "Change the test order",
+                          action: "json_set", path: "config.json", result: "written",
+                          backup: "data/app_backups/20261220-100200-test-order/config.json"),
+            ActivityEntry(ts: "2026-12-20T09:40:00Z", change: "20261220-094000-remove", title: "Remove example/Old-Model-GGUF",
+                          action: "trash_model", path: "~/.lmstudio/models/example/Old-Model-GGUF",
+                          result: "backed up, then moved to Trash", backup: "AI models backup/Old-Model-GGUF"),
         ]
-        selected = "2026-12-20-retry-fix"
-        proposalsChecked = Date()
     }
 }
