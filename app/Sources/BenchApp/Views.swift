@@ -16,7 +16,7 @@ struct RootView: View {
                         Button("Dismiss") { m.message = nil }.buttonStyle(.borderless)
                     }
                     .padding(.horizontal, 20).padding(.vertical, 10)
-                    .background(Color.accentColor.opacity(0.12))
+                    .background(Brand.action.opacity(0.12))
                 }
                 Group {
                     switch m.page {
@@ -32,7 +32,17 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 860, minHeight: 560)
+        .tint(Brand.action)
     }
+}
+
+/// Playset brand: action lavender for every pressable (lighter in dark mode so it keeps contrast).
+enum Brand {
+    static let action = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.darkAqua, .vibrantDark]) != nil
+            ? NSColor(srgbRed: 0x89/255, green: 0x89/255, blue: 0xB1/255, alpha: 1)
+            : NSColor(srgbRed: 0x4E/255, green: 0x4E/255, blue: 0x76/255, alpha: 1)
+    })
 }
 
 struct Sidebar: View {
