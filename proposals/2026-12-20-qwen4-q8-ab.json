@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-20-qwen4-q8-ab",
+  "title": "Download Qwen4 Q8_0 and a fresh Q4_K_M for a quality vs speed test",
+  "why": "A published M1 Max 64 GB test measured Qwen4-35B-A3B at 41.9 tok/s in Q8_0 vs 50.0 in Q4_K_M (lilting.ch, Dec 2026). If Q8_0 also scores higher on our tests, it could be the better everyday build. Both come from unsloth (trusted). Q8_0 is large, about 60 GB because of Qwen4's lookup tables, so it may not fit in the GPU memory limit; the bench steps down the context or records the load failure, and that result is useful too. Q4_K_M is downloaded again so both run on today's LM Studio. Disk has about 465 GB free.",
+  "created": "2026-12-20",
+  "actions": [
+    {
+      "kind": "json_append",
+      "path": "data/download_queue.json",
+      "value": {"model": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF", "quantization": "Q8_0", "size_gb": 60, "min_free_gb": 30,
+                "why": "Q8_0 vs Q4_K_M A/B (lilting.ch M1 Max test: 41.86 vs 49.98 tok/s). Proposal 2026-12-20-qwen4-q8-ab."}
+    },
+    {
+      "kind": "json_append",
+      "path": "data/download_queue.json",
+      "value": {"model": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF", "quantization": "Q4_K_M", "round": 2, "size_gb": 35.2, "min_free_gb": 30,
+                "why": "Fresh Q4_K_M baseline for the Q8_0 A/B on the current runtime. Proposal 2026-12-20-qwen4-q8-ab."}
+    }
+  ]
+}
