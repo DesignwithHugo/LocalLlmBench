@@ -1,7 +1,7 @@
 name: release
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
@@ -9,10 +9,10 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
       - working-directory: app
-        run: swift test && scripts/bundle.sh "${GITHUB_REF_NAME#v}"
+        run: swift test && scripts/bundle.sh "${{ github.event.release.tag_name }}"
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" app/build/LocalLlmBench.zip --title "LocalLlmBench app $GITHUB_REF_NAME" \
-            --notes "Download LocalLlmBench.zip, unzip, move LocalLlmBench.app to Applications. First launch: right-click it and choose Open (the app isn't notarized yet). See app/README.md."
+        run: gh release upload "${{ github.event.release.tag_name }}" app/build/LocalLlmBench.zip --clobber --repo "$GITHUB_REPOSITORY"
