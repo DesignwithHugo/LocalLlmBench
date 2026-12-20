@@ -10,6 +10,12 @@ public struct Health: Codable, Equatable {
     public var since: String?
     public var last_result: String?
     public var free_gb: Double?
+
+    public init(ts: String? = nil, pid: Int? = nil, status: String? = nil, state: String? = nil, detail: String? = nil,
+                since: String? = nil, last_result: String? = nil, free_gb: Double? = nil) {
+        self.ts = ts; self.pid = pid; self.status = status; self.state = state; self.detail = detail
+        self.since = since; self.last_result = last_result; self.free_gb = free_gb
+    }
 }
 
 /// One change Claude (or anyone) proposes. It lives in the repo under proposals/<id>.json, and the app applies
