@@ -50,8 +50,12 @@ class DeleteWhenDone(unittest.TestCase):
         self.run_entries([{"after": ["gone"], "paths": ["pub/m1"]}])
         self.assertTrue(os.path.exists(os.path.join(self.models, "pub", "m1", "w.gguf")))
 
-    def test_deletes_a_listed_finished_model(self):
+    def test_waits_until_backed_up(self):
         self.run_entries([{"after": ["m1"], "paths": ["pub/m1"]}])
+        self.assertTrue(os.path.exists(os.path.join(self.models, "pub", "m1", "w.gguf")))
+
+    def test_deletes_a_listed_finished_model(self):
+        self.run_entries([{"after": ["m1"], "paths": ["pub/m1"], "backed_up": True}])
         self.assertFalse(os.path.exists(os.path.join(self.models, "pub", "m1")))
 
 
@@ -68,6 +72,7 @@ class DeleteGuard(DeleteWhenDone):
         self.m2 = {"key": "m2", "type": "llm", "path": "pub/shared/b.gguf"}
 
     def run_guarded(self, entry, listed, cfg=None):
+        entry = dict({"backed_up": True}, **entry)  # these tests are about the other guards
         with open(os.path.join(self.data, "delete_when_done.json"), "w") as f:
             json.dump([entry], f)
         with mock.patch.object(B, "pending", lambda m, d: False), mock.patch.dict(B.CFG, cfg or {}):
@@ -90,7 +95,7 @@ class DeleteGuard(DeleteWhenDone):
 
     def test_a_model_that_never_runs_is_not_waited_for(self):
         # excluded or --only-filtered models are seen by the guard but can't hold a delete forever with "tests left"
-        self.assertEqual(self.reasons({"after": ["m1"], "paths": ["pub/shared/a.gguf"]}, [self.m1], runnable=set()), "")
+        self.assertEqual(self.reasons({"after": ["m1"], "paths": ["pub/shared/a.gguf"], "backed_up": True}, [self.m1], runnable=set()), "")
 
     def test_a_held_row_with_tests_left_holds_the_delete(self):
         # an @rt row waiting for an LM Studio restart is listed and runnable, though not in this pass's models
@@ -105,7 +110,7 @@ class DeleteGuard(DeleteWhenDone):
         # every quant row inherits the group's listed path (the first quant); its own files decide
         q4 = dict(self.m1, key="pub/x", files=["pub/shared/a.gguf"])
         q8 = dict(self.m1, key="pub/x@q8_0", files=["pub/shared/b.gguf"], quant_row=True)
-        self.assertEqual(self.reasons({"after": ["pub/x"], "paths": ["pub/shared/a.gguf"]}, [q4, q8], runnable=set()), "")
+        self.assertEqual(self.reasons({"after": ["pub/x"], "paths": ["pub/shared/a.gguf"], "backed_up": True}, [q4, q8], runnable=set()), "")
         self.assertIn("pub/x@q8_0", self.reasons({"after": ["pub/x"], "paths": ["pub/shared"]}, [q4, q8], runnable=set()))
 
     def test_quant_files_are_found_in_the_groups_own_folder_first(self):

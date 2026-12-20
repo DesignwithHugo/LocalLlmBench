@@ -231,7 +231,7 @@ struct ChangesPage: View {
                     if let t = m.proposalsChecked {
                         Text("Checked \(t.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(.tertiary).padding(.top, 8)
                     }
-                    Button("Check now") { Task { await m.refreshProposals() } }.buttonStyle(.link).font(.caption)
+                    Button("Check now") { Task { await m.refreshProposals() } }.buttonStyle(.borderless).font(.caption)
                 }
                 .padding(20)
             }
