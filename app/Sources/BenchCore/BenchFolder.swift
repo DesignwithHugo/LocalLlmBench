@@ -69,6 +69,12 @@ public struct BenchFolder {
         ((readJSON(config) as? [String: Any])?["priority"] as? [Any])?.compactMap { $0 as? String } ?? []
     }
 
+    /// Every setting in config.json, sorted by name.
+    public func settings() -> [(key: String, value: JSONValue)] {
+        guard let d = try? Data(contentsOf: config), let o = try? JSONDecoder().decode([String: JSONValue].self, from: d) else { return [] }
+        return o.keys.sorted().map { ($0, o[$0]!) }
+    }
+
     /// config.json "protect_models": models the bench and this app never remove.
     public func protectedModels() -> [String] {
         ((readJSON(config) as? [String: Any])?["protect_models"] as? [Any])?.compactMap { $0 as? String } ?? []
