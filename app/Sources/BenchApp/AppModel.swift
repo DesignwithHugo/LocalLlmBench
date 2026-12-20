@@ -37,6 +37,12 @@ final class AppModel: ObservableObject {
     private var proc: BenchProcess
 
     var folder: BenchFolder { BenchFolder(root: URL(fileURLWithPath: folderPath)) }
+    /// The chosen backup folder if it exists, else the shared Drive library once it has synced to this Mac.
+    var effectiveBackup: URL? {
+        let fm = FileManager.default
+        if !backupPath.isEmpty, fm.fileExists(atPath: backupPath) { return URL(fileURLWithPath: backupPath) }
+        return BenchFolder.driveCandidates().first { fm.fileExists(atPath: $0.path) }
+    }
     var pending: [Proposal] { proposals.filter { applied[$0.id] == nil } }
     var commandLine: String { proc.commandLine }
 
@@ -88,7 +94,7 @@ final class AppModel: ObservableObject {
     func stop() { proc.stop(); message = "Asked the bench to stop. The test it was on runs again next time."; refresh() }
 
     func approve(_ p: Proposal) {
-        let ap = Applier(folder: folder, modelBackup: backupPath.isEmpty ? nil : URL(fileURLWithPath: backupPath))
+        let ap = Applier(folder: folder, modelBackup: effectiveBackup)
         Task {
             let err: String? = await Task.detached { () -> String? in
                 do { try ap.apply(p); return nil } catch { return error.localizedDescription }
