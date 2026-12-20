@@ -80,7 +80,10 @@ final class ApplierTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data(repeating: 7, count: 4096).write(to: dir.appendingPathComponent("m.gguf"))
         let folder = BenchFolder(root: root, models: models)
-        XCTAssertEqual(folder.installedModels(), [InstalledModel(path: "org/Model-GGUF", bytes: 4096, modified: folder.installedModels().first?.modified)])
+        let found = folder.installedModels()
+        XCTAssertEqual(found.map(\.path), ["org/Model-GGUF"])
+        XCTAssertEqual(found.first?.bytes, 4096)
+        XCTAssertEqual(found.first?.files, ["m.gguf"])
         let c = Change(id: "c5", title: "Remove", actions: [ChangeAction(kind: .trashModel, path: "org/Model-GGUF", bytes: 4096)])
         XCTAssertEqual(c.actions[0].summary, "Back up model org/Model-GGUF (0.0 GB) to the backup folder, then move it to the Trash")
         // no backup folder: refused, model kept
