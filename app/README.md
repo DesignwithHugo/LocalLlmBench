@@ -32,7 +32,7 @@ The app needs macOS 14 or later and Python 3 (python.org or Homebrew), the same 
 
 ## Updates
 
-Every change merged to main that touches the app or the bench code is released automatically (`.github/workflows/auto-release.yml`, version `app/VERSION` + run number), so fixes reach the Mac as normal app updates. The app checks the latest GitHub release once a day ([Sparkle](https://sparkle-project.org)) and offers the update; you choose when to install. An update is installed only if `appcast.xml` carries a valid EdDSA signature for the zip, made with the private key kept in the repository secret `SPARKLE_ED_PRIVATE_KEY`. The matching public key is built into the app at release time. Without that secret, no release is made (so every published version can update itself); releases start on their own within 6 hours of the secret being added.
+Every change merged to main that touches the app or the bench code is released automatically (`.github/workflows/auto-release.yml`, version `app/VERSION` + run number), so fixes reach the Mac as normal app updates. The app checks the latest GitHub release once a day ([Sparkle](https://sparkle-project.org)) and offers the update; you choose when to install. An update is installed only if `appcast.xml` carries a valid EdDSA signature for the zip, made with the private key kept in the repository secret `SPARKLE_ED_PRIVATE_KEY`. The matching public key is built into the app at release time. Without that secret, no release is made (so every published version can update itself); releases start on their own within the hour after the secret is added.
 
 ## Build
 
