@@ -1,0 +1,28 @@
+name: app
+on:
+  push:
+    paths: ["app/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/app.yml"]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests
+        working-directory: app
+        run: swift test
+      - name: Build app
+        working-directory: app
+        run: scripts/bundle.sh 0.1.${{ github.run_number }}
+      - name: Screenshots with sample data
+        working-directory: app
+        run: build/LocalLlmBench.app/Contents/MacOS/LocalLlmBench --snapshot build/screens && ls build/screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LocalLlmBench-app
+          path: app/build/LocalLlmBench.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/screens
