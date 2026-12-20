@@ -1,38 +1,32 @@
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#endif
 
 public enum ApplyError: LocalizedError, Equatable {
-    case outsideFolder(String), hashMismatch(String), missingField(String), notObject(String), notArray(String),
-         download(String), alreadyHandled(String), noBackupFolder, backupIncomplete(String)
+    case outsideFolder(String), missingField(String), notObject(String), notArray(String),
+         alreadyHandled(String), noBackupFolder, backupIncomplete(String), noPython
     public var errorDescription: String? {
         switch self {
         case .outsideFolder(let p): return "\(p) is outside the allowed folder, so it was left alone."
-        case .hashMismatch(let p): return "The download for \(p) didn't match its checksum, so nothing was changed."
-        case .missingField(let f): return "The proposal is missing \(f)."
+        case .missingField(let f): return "The change is missing \(f)."
         case .notObject(let p): return "\(p) isn't a JSON object."
         case .notArray(let p): return "\(p) isn't a JSON list."
-        case .download(let m): return "Download failed: \(m)"
         case .alreadyHandled(let id): return "\(id) was already handled."
         case .noBackupFolder: return "Models are backed up before removal. Choose a model backup folder in Settings first."
         case .backupIncomplete(let p): return "The backup copy of \(p) didn't match the original, so the model was kept."
+        case .noPython: return "Python 3 wasn't found. Install it from python.org, then start the bench again."
         }
     }
 }
 
-/// Applies an approved proposal. Every action first checks its path, then backs up what it changes, then writes one
-/// activity line. If any check fails before writing, nothing in the proposal is changed.
+/// Applies a change the person made in the app. Every action first checks its path, then backs up what it changes,
+/// then writes one activity line. If any check fails before writing, nothing in the change is applied.
 public struct Applier {
     public let folder: BenchFolder
-    public var fetch: (URL) throws -> Data
     public var now: () -> Date
-    /// Where models are copied before they go to the Trash (Hugo's rule: back up every model first).
+    /// Where models are copied before they go to the Trash (the owner's rule: back up every model first).
     public var modelBackup: URL?
 
-    public init(folder: BenchFolder, modelBackup: URL? = nil, fetch: @escaping (URL) throws -> Data = Applier.download,
-                now: @escaping () -> Date = Date.init) {
-        self.folder = folder; self.modelBackup = modelBackup; self.fetch = fetch; self.now = now
+    public init(folder: BenchFolder, modelBackup: URL? = nil, now: @escaping () -> Date = Date.init) {
+        self.folder = folder; self.modelBackup = modelBackup; self.now = now
     }
 
     /// Total bytes of a file, or of every file in a folder.
@@ -69,27 +63,6 @@ public struct Applier {
         try fm.copyItem(at: u, to: dest)
         guard Self.size(dest) == Self.size(u) else { throw ApplyError.backupIncomplete(rel) }
         return dest
-    }
-
-    public static func download(_ url: URL) throws -> Data {
-        var out: Result<Data, Error> = .failure(ApplyError.download("no answer"))
-        let sem = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: url) { d, r, e in
-            if let e = e { out = .failure(ApplyError.download(e.localizedDescription)) }
-            else if let h = r as? HTTPURLResponse, h.statusCode != 200 { out = .failure(ApplyError.download("HTTP \(h.statusCode)")) }
-            else { out = .success(d ?? Data()) }
-            sem.signal()
-        }.resume()
-        sem.wait()
-        return try out.get()
-    }
-
-    public static func sha256(_ d: Data) -> String {
-        #if canImport(CryptoKit)
-        return SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined()
-        #else
-        return ""
-        #endif
     }
 
     /// Resolve a path inside `base`, refusing anything that escapes it (.., symlinks, absolute paths).
@@ -143,19 +116,12 @@ public struct Applier {
         try JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     }
 
-    /// Everything is fetched and checked first; only then are files written.
-    public func apply(_ p: Proposal) throws {
+    /// Everything is checked first; only then are files written.
+    public func apply(_ p: Change) throws {
         if folder.applied()[p.id] != nil { throw ApplyError.alreadyHandled(p.id) }
-        var plan: [(ProposalAction, URL, Data?)] = []
+        var plan: [(ChangeAction, URL, Data?)] = []
         for a in p.actions {
             switch a.kind {
-            case .replaceFile:
-                let u = try Self.inside(folder.root, a.path)
-                guard let s = a.url, let url = URL(string: s), url.scheme == "https" else { throw ApplyError.missingField("an https url") }
-                guard let want = a.sha256 else { throw ApplyError.missingField("sha256") }
-                let d = try fetch(url)
-                guard Self.sha256(d) == want.lowercased() else { throw ApplyError.hashMismatch(a.path) }
-                plan.append((a, u, d))
             case .jsonSet:
                 let u = try Self.inside(folder.root, a.path)
                 guard let k = a.key, !k.isEmpty, a.value != nil else { throw ApplyError.missingField("key and value") }
@@ -187,20 +153,16 @@ public struct Applier {
                         try FileManager.default.trashItem(at: u, resultingItemURL: nil)
                     } catch { result = "kept: \(error.localizedDescription)" }
                 } else { result = "already gone" }
-                log(ActivityEntry(ts: stamp, proposal: p.id, action: a.kind.rawValue, path: "~/.lmstudio/models/" + a.path,
-                                  result: result, backup: copy))
+                log(ActivityEntry(ts: stamp, change: p.id, title: p.title, action: a.kind.rawValue,
+                                  path: "~/.lmstudio/models/" + a.path, result: result, backup: copy))
             default:
                 let b = try backup(u, id: p.id)
                 try writeAtomic(d!, to: u)
-                log(ActivityEntry(ts: stamp, proposal: p.id, action: a.kind.rawValue, path: a.path, result: "written", backup: b))
+                log(ActivityEntry(ts: stamp, change: p.id, title: p.title, action: a.kind.rawValue, path: a.path,
+                                  result: "written", backup: b))
             }
         }
-        try mark(p.id, "approved")
-    }
-
-    public func decline(_ p: Proposal) throws {
-        try mark(p.id, "declined")
-        log(ActivityEntry(ts: stamp, proposal: p.id, action: "decline", path: "-", result: "nothing changed"))
+        try mark(p.id, "applied")
     }
 
     private func mark(_ id: String, _ status: String) throws {
@@ -211,25 +173,29 @@ public struct Applier {
 }
 
 extension Applier {
-    /// Put back every file the proposal replaced, from its backups. Models moved to the Trash stay there; the
-    /// activity log says so, and they can be put back from the Trash in Finder.
+    /// Put back every file the change wrote, from its backups; a file the change created is moved to the Trash.
+    /// Models moved to the Trash stay there (the activity log says so) and can be put back from the Trash in Finder.
     public func undo(_ id: String) throws -> [String] {
-        let entries = folder.activity().filter { $0.proposal == id && $0.backup != nil && $0.action != ActionKind.trashModel.rawValue }
+        let entries = folder.activity().filter {
+            $0.change == id && ($0.action == ActionKind.jsonSet.rawValue || $0.action == ActionKind.jsonAppend.rawValue)
+        }
         var restored: [String] = []
+        let f = ISO8601DateFormatter()
         for e in entries.reversed() where !restored.contains(e.path) {
-            let src = try Self.inside(folder.root, e.backup!)
             let dst = try Self.inside(folder.root, e.path)
-            let d = try Data(contentsOf: src)
-            try d.write(to: dst, options: .atomic)
-            restored.append(e.path)
-            let f = ISO8601DateFormatter()
-            let line = ActivityEntry(ts: f.string(from: now()), proposal: id, action: "undo", path: e.path, result: "restored from backup")
-            if let data = try? JSONEncoder().encode(line), let h = try? FileHandle(forWritingTo: folder.activityLog) {
-                _ = try? h.seekToEnd(); try? h.write(contentsOf: data + Data("\n".utf8)); try? h.close()
+            var result = "restored from backup"
+            if let b = e.backup {
+                let d = try Data(contentsOf: try Self.inside(folder.root, b))
+                try d.write(to: dst, options: .atomic)
+            } else {
+                try? FileManager.default.trashItem(at: dst, resultingItemURL: nil)
+                result = "removed (the change had created it)"
             }
+            restored.append(e.path)
+            log(ActivityEntry(ts: f.string(from: now()), change: id, title: e.title, action: "undo", path: e.path, result: result))
         }
         var a = folder.applied()
-        a[id] = ["status": "undone", "ts": ISO8601DateFormatter().string(from: now())]
+        a[id] = ["status": "undone", "ts": f.string(from: now())]
         try JSONEncoder().encode(a).write(to: folder.appliedFile, options: .atomic)
         return restored
     }

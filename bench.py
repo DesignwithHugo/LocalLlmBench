@@ -15,12 +15,14 @@ from datetime import datetime, timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# The Mac app ships this code inside the app and keeps data and config in the bench folder (LOCALLLMBENCH_HOME).
+HOME_DIR = os.environ.get("LOCALLLMBENCH_HOME") or HERE
 import lsclient as L  # noqa: E402
 import tasks as T  # noqa: E402
 import agent as A  # noqa: E402
 import summaries as S  # noqa: E402
 
-DATA = os.path.join(HERE, "data")
+DATA = os.path.join(HOME_DIR, "data")
 RESULTS = os.path.join(DATA, "results.jsonl")
 LOG = os.path.join(DATA, "run.log")
 os.makedirs(DATA, exist_ok=True)
@@ -96,7 +98,7 @@ DEFAULTS = {
     "stall_alert_h": 3, "stall_restart_h": 6, "stall_quiet_h": 2, "stall_restarts_per_day": 2, "health_tick_s": 300,
 }
 CFG = dict(DEFAULTS)
-_cfg_path = os.path.join(HERE, "config.json")
+_cfg_path = os.path.join(HOME_DIR, "config.json")
 if os.path.exists(_cfg_path):
     CFG.update(json.load(open(_cfg_path)))
 L.PROTECT = list(CFG.get("protect_models", []))
@@ -2308,7 +2310,7 @@ def run_summary_readers(models):
 
 ENV = {}
 JUDGED = [False]
-SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py", "config.json")]
+SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")] + [_cfg_path]
 SRC_MTIME = {p: os.path.getmtime(p) for p in SRC if os.path.exists(p)}
 
 

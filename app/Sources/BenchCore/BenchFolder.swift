@@ -1,6 +1,7 @@
 import Foundation
 
-/// The LocalLlmBench folder on this Mac: the bench code, config.json and data/.
+/// The bench folder on this Mac (default ~/LocalLlmBench): config.json and data/. The bench code itself ships inside
+/// the app, so updating the app is the only way the code changes.
 public struct BenchFolder {
     public let root: URL
     private let models: URL?
@@ -11,6 +12,7 @@ public struct BenchFolder {
     }
 
     public var data: URL { root.appendingPathComponent("data") }
+    public var config: URL { root.appendingPathComponent("config.json") }
     public var modelsRoot: URL {
         models ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".lmstudio/models")
     }
@@ -18,7 +20,11 @@ public struct BenchFolder {
     public var appliedFile: URL { data.appendingPathComponent("app_applied.json") }
     public var backups: URL { data.appendingPathComponent("app_backups") }
 
-    public var isValid: Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent("bench.py").path) }
+    /// A bench folder has its results or at least a config.
+    public var isValid: Bool {
+        let fm = FileManager.default
+        return fm.fileExists(atPath: config.path) || fm.fileExists(atPath: data.appendingPathComponent("results.jsonl").path)
+    }
 
     public func health() -> Health? {
         guard let d = try? Data(contentsOf: data.appendingPathComponent("health.json")) else { return nil }
@@ -46,11 +52,65 @@ public struct BenchFolder {
         Self.tail(url: activityLog, lines: 500).compactMap { try? JSONDecoder().decode(ActivityEntry.self, from: Data($0.utf8)) }
     }
 
-    /// Proposal id -> "approved" / "declined", with the time.
+    /// Change id -> status ("applied", "undone") with the time.
     public func applied() -> [String: [String: String]] {
         guard let d = try? Data(contentsOf: appliedFile),
               let o = try? JSONDecoder().decode([String: [String: String]].self, from: d) else { return [:] }
         return o
+    }
+
+    func readJSON(_ u: URL) -> Any? {
+        guard let d = try? Data(contentsOf: u) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d)
+    }
+
+    /// config.json "priority": model keywords tested first, in order.
+    public func priority() -> [String] {
+        ((readJSON(config) as? [String: Any])?["priority"] as? [Any])?.compactMap { $0 as? String } ?? []
+    }
+
+    /// config.json "protect_models": models the bench and this app never remove.
+    public func protectedModels() -> [String] {
+        ((readJSON(config) as? [String: Any])?["protect_models"] as? [Any])?.compactMap { $0 as? String } ?? []
+    }
+
+    func downloads(_ name: String) -> [QueuedDownload] {
+        guard let d = try? Data(contentsOf: data.appendingPathComponent(name)) else { return [] }
+        return (try? JSONDecoder().decode([Lenient<QueuedDownload>].self, from: d))?.compactMap { $0.value } ?? []
+    }
+
+    /// Downloads waiting in data/download_queue.json that the bench hasn't sent to LM Studio yet.
+    public func waitingDownloads() -> [QueuedDownload] {
+        let done = downloads("download_queue_done.json")
+        return downloads("download_queue.json").filter { q in
+            let tries = done.filter { $0.model == q.model && $0.quantization == q.quantization }
+            return !(tries.contains { $0.ok == true } || tries.count >= 3)
+        }
+    }
+
+    /// The latest downloads the bench sent to LM Studio, newest first.
+    public func recentDownloads(_ n: Int = 12) -> [QueuedDownload] {
+        Array(downloads("download_queue_done.json").reversed().prefix(n))
+    }
+
+    /// Model folders (publisher/repo) in LM Studio's models folder, largest first.
+    public func installedModels() -> [InstalledModel] {
+        let fm = FileManager.default
+        var out: [InstalledModel] = []
+        let pubs = ((try? fm.contentsOfDirectory(atPath: modelsRoot.path)) ?? []).filter { !$0.hasPrefix(".") }
+        for p in pubs {
+            let pu = modelsRoot.appendingPathComponent(p)
+            for r in ((try? fm.contentsOfDirectory(atPath: pu.path)) ?? []).filter({ !$0.hasPrefix(".") }) {
+                let u = pu.appendingPathComponent(r)
+                var isDir: ObjCBool = false
+                guard fm.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue else { continue }
+                let size = Applier.size(u)
+                guard size > 0 else { continue }
+                let mod = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                out.append(InstalledModel(path: "\(p)/\(r)", bytes: size, modified: mod))
+            }
+        }
+        return out.sorted { $0.bytes > $1.bytes }
     }
 
     /// Google Drive for desktop folders on this Mac, the info@ account first.
@@ -67,4 +127,10 @@ public struct BenchFolder {
               let b = v.volumeAvailableCapacityForImportantUsage else { return nil }
         return Double(b) / 1e9
     }
+}
+
+/// Decodes a list entry, or nil when one entry has an unexpected shape, so one odd line doesn't hide the rest.
+struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
 }

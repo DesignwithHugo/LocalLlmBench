@@ -6,7 +6,7 @@ LMS = os.path.join(HOME, ".lmstudio", "bin", "lms")
 BASE = os.environ.get("LMSTUDIO_URL", "http://127.0.0.1:1234")
 # never route localhost through a system proxy
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lmstudio_token.txt")
+TOKEN_FILE = os.path.join(os.environ.get("LOCALLLMBENCH_HOME") or os.path.dirname(os.path.abspath(__file__)), "lmstudio_token.txt")
 
 
 def token():
