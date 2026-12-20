@@ -195,3 +195,31 @@ public enum JSONValue: Codable, Equatable {
         return s.count > 160 ? String(s.prefix(157)) + "..." : s
     }
 }
+
+/// Where a download may come from: a Hugging Face link (https://huggingface.co/<publisher>/<repo>...) or an LM Studio
+/// id ("publisher/repo" or one word). The bench checks the same rule (bench.py model_source_ok) before it asks LM Studio.
+public enum ModelSource {
+    static let hf = "https://huggingface.co/"
+
+    static func idPart(_ s: Substring) -> Bool {
+        guard let f = s.first, f.isASCII, f.isLetter || f.isNumber, s.count <= 96 else { return false }
+        return s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }
+    }
+
+    public static func isAllowed(_ model: String, quantization: String? = nil) -> Bool {
+        let m = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let q = quantization, !q.isEmpty {
+            guard let f = q.first, f.isASCII, f.isLetter || f.isNumber, q.count <= 40,
+                  q.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else { return false }
+        }
+        if m.isEmpty || m.contains(where: { $0.isWhitespace }) || m.contains("..") { return false }
+        if m.hasPrefix(hf) {
+            var rest = Substring(m.dropFirst(hf.count))
+            if let i = rest.firstIndex(where: { $0 == "?" || $0 == "#" }) { rest = rest[..<i] }
+            let parts = rest.split(separator: "/", omittingEmptySubsequences: true)
+            return parts.count >= 2 && idPart(parts[0]) && idPart(parts[1])
+        }
+        let parts = m.split(separator: "/", omittingEmptySubsequences: false)
+        return (1...2).contains(parts.count) && parts.allSatisfy(idPart)
+    }
+}

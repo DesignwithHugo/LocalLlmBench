@@ -14,6 +14,8 @@ def token():
     t = os.environ.get("LM_API_TOKEN", "").strip()
     if not t and os.path.exists(TOKEN_FILE):
         try:
+            if os.stat(TOKEN_FILE).st_mode & 0o077:
+                os.chmod(TOKEN_FILE, 0o600)  # a key: readable by this user only
             t = open(TOKEN_FILE).read().strip().split()[0]
         except Exception:
             t = ""

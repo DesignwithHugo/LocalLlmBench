@@ -2508,7 +2508,7 @@ def findings(ok, agents):
     return out
 
 
-HARNESS_FILES = ["bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "cloud.py", "report.py", "run.sh", "README.md"]
+HARNESS_FILES = ["bench.py", "lsclient.py", "tasks.py", "agent.py", "sandbox.py", "summaries.py", "cloud.py", "report.py", "qa.py", "run.sh", "README.md"]
 
 
 HOME_RE = re.compile(r"(/|\\\\/)Users(?:/|\\\\/)[^/\\\\\"]+|(?:/|\\\\/)private(?:/|\\\\/)var(?:/|\\\\/)folders(?:/|\\\\/)[^/\\\\\"]+(?:(?:/|\\\\/)[^/\\\\\"]+(?:/|\\\\/)T)?")  # home folder and per-user temp folder, plain or JSON-escaped

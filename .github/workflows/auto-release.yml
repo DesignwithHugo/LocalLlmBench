@@ -19,13 +19,15 @@ jobs:
     runs-on: macos-latest
     env:
       HAS_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY != '' }}
-      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           fetch-depth: 0
+          persist-credentials: false  # the build steps get no GitHub token; only the steps that call GitHub do
       - name: Decide
         id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$HAS_KEY" != "true" ]; then echo "No SPARKLE_ED_PRIVATE_KEY secret yet: no release."; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           LAST="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
@@ -36,39 +38,54 @@ jobs:
           echo "go=true" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG (last: ${LAST:-none})"
       - if: steps.decide.outputs.go == 'true'
-        run: python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet cryptography
-      - name: Test and build
+        run: python3 -m pip install --quiet --break-system-packages cryptography==50.0.1 || python3 -m pip install --quiet cryptography==50.0.1
+      - name: Tests
+        if: steps.decide.outputs.go == 'true'
+        working-directory: app
+        run: swift test
+      - name: Public key
+        id: pub
         if: steps.decide.outputs.go == 'true'
         working-directory: app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: swift test && scripts/bundle.sh "${{ steps.decide.outputs.tag }}"
+        run: echo "key=$(python3 scripts/sparkle_sign.py pubkey)" >> "$GITHUB_OUTPUT"
+      # The build (SwiftPM, Sparkle's build, bundle.sh) sees only the public key; the private key is used by the small
+      # signing script alone, in the step after.
+      - name: Build
+        if: steps.decide.outputs.go == 'true'
+        working-directory: app
+        env:
+          SPARKLE_ED_PUBLIC_KEY: ${{ steps.pub.outputs.key }}
+        run: scripts/bundle.sh "${{ steps.decide.outputs.tag }}"
       - name: Bench tests
         if: steps.decide.outputs.go == 'true'
         run: python3 -m unittest discover -s tests
-      - name: Signed feed and release
+      - name: Sign
         if: steps.decide.outputs.go == 'true'
         working-directory: app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           TAG: ${{ steps.decide.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          V="${TAG#v}"
           LAST="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)"
-          { echo "Automatic release from main ($(git rev-parse --short HEAD))."; echo
-            if [ -n "$LAST" ]; then echo "Changes since $LAST:"; git log --no-merges --format='- %s' "$LAST"..HEAD -- app '*.py' assets run.sh config.example.json | head -40; fi
+          { echo "- Automatic release from main ($(git rev-parse --short HEAD))."
+            if [ -n "$LAST" ]; then git log --no-merges --format='- %s' "$LAST"..HEAD -- app '*.py' assets run.sh config.example.json | head -40; fi
           } > build/notes.md
-          SIG="$(python3 scripts/sparkle_sign.py sign build/LocalLlmBench.zip)"
-          LEN="$(stat -f%z build/LocalLlmBench.zip)"
-          cat > build/appcast.xml <<XML
-          <?xml version="1.0" encoding="utf-8"?>
-          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
-          <channel><title>LocalLlmBench</title>
-          <item><title>${TAG}</title><sparkle:version>${V}</sparkle:version><sparkle:shortVersionString>${V}</sparkle:shortVersionString>
-          <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-          <sparkle:releaseNotesLink>https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}</sparkle:releaseNotesLink>
-          <pubDate>$(date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
-          <enclosure url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/LocalLlmBench.zip" length="${LEN}" type="application/octet-stream" sparkle:edSignature="${SIG}"/>
-          </item></channel></rss>
-          XML
-          gh release create "$TAG" build/LocalLlmBench.zip build/appcast.xml --target "$GITHUB_SHA" --title "LocalLlmBench $TAG" --notes-file build/notes.md --repo "$GITHUB_REPOSITORY"
+          python3 scripts/sparkle_sign.py appcast build/appcast.xml "$TAG" build/LocalLlmBench.zip build/notes.md "$GITHUB_REPOSITORY" \
+            "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/LocalLlmBench.app/Contents/Info.plist)"
+      - name: Check and publish
+        if: steps.decide.outputs.go == 'true'
+        working-directory: app
+        env:
+          PUB: ${{ steps.pub.outputs.key }}
+          TAG: ${{ steps.decide.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' build/LocalLlmBench.app/Contents/Info.plist)" = "$PUB"
+          python3 scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"
+          SIG="$(grep -o 'sparkle:edSignature="[^"]*"' build/appcast.xml | cut -d'"' -f2)"
+          python3 scripts/sparkle_sign.py verify build/LocalLlmBench.zip "$SIG" "$PUB"
+          { echo "Automatic release from main ($(git rev-parse --short HEAD)). Signed with the project's update key; the app installs it only if the signatures check out."; echo; cat build/notes.md; } > build/release.md
+          gh release create "$TAG" build/LocalLlmBench.zip build/appcast.xml --target "$GITHUB_SHA" --title "LocalLlmBench $TAG" --notes-file build/release.md --repo "$GITHUB_REPOSITORY"

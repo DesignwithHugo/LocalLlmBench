@@ -11,8 +11,8 @@ rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bench" "
 cp "$BINDIR/LocalLlmBench" "$APP/Contents/MacOS/LocalLlmBench"
 
 # The bench code and its test material. Data and config stay in the bench folder (LOCALLLMBENCH_HOME).
-# Every file the published harness zip lists (report.py HARNESS_FILES), plus qa.py and the example config.
-for f in bench.py lsclient.py tasks.py agent.py summaries.py cloud.py report.py qa.py run.sh README.md config.example.json; do
+# Every file the published harness zip lists (report.py HARNESS_FILES), plus the example config.
+for f in bench.py lsclient.py tasks.py agent.py sandbox.py summaries.py cloud.py report.py qa.py run.sh README.md config.example.json; do
   cp "../$f" "$APP/Contents/Resources/bench/"
 done
 cp -R ../assets "$APP/Contents/Resources/bench/assets"
@@ -30,11 +30,23 @@ COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 cp -R "$BINDIR/Sparkle.framework" "$APP/Contents/Frameworks/"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/LocalLlmBench"
 
+# Release builds get only the public key (SPARKLE_ED_PUBLIC_KEY), so the private key never meets the build tools.
+# A private key (CI's throwaway test key) also works: the public key is derived from it.
 UPDATES=""
-if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
-  PUB="$(python3 scripts/sparkle_sign.py pubkey)"
+PUB="${SPARKLE_ED_PUBLIC_KEY:-}"
+if [ -z "$PUB" ] && [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then PUB="$(python3 scripts/sparkle_sign.py pubkey)"; fi
+if [ -n "$PUB" ]; then
+  # Updates are taken only from a signed feed that names this app, and each download is checked against the key
+  # before it is unpacked. No installer packages, no system profile sent with update checks.
   UPDATES="<key>SUFeedURL</key><string>https://github.com/DesignwithHugo/LocalLlmBench/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>${PUB}</string>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+<key>SUSignedFeedFailureExpirationInterval</key><real>0</real>
+<key>SUAllowsPackageUpdates</key><false/>
+<key>SUEnableSystemProfiling</key><false/>
 <key>SUEnableAutomaticChecks</key><true/>
 <key>SUScheduledCheckInterval</key><integer>86400</integer>"
 fi

@@ -7,7 +7,8 @@ let package = Package(
     products: [.executable(name: "LocalLlmBench", targets: ["BenchApp"])],
     dependencies: [
         // Signed in-app updates: the app checks the GitHub release feed and installs only updates signed with our key.
-        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.6.0"),
+        // Pinned to one reviewed version (2.11.0 brings signed feeds); raise it on purpose, never by drift.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
     ],
     targets: [
         .target(name: "BenchCore"),

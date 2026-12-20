@@ -1,6 +1,7 @@
 """Quality task set. Auto-graded where possible; 'judge' items are scored by local judge models.
 Every grader returns (score 0..1, note)."""
-import hashlib, json, os, re, subprocess, sys, tempfile, unicodedata
+import hashlib, json, os, re, sys, tempfile, unicodedata
+import sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "assets")
@@ -76,18 +77,17 @@ def extract_code(text):
 
 
 def run_py_tests(code, tests, timeout=20):
+    mark = "PASSED-" + os.urandom(8).hex()  # so stray output of the model's code isn't taken for the score
     src = code + "\n\n" + "_ok=0\n" + "".join(
-        f"try:\n    assert {t}\n    _ok+=1\nexcept Exception as _e:\n    pass\n" for t in tests) + "print('PASSED', _ok)\n"
+        f"try:\n    assert {t}\n    _ok+=1\nexcept Exception as _e:\n    pass\n" for t in tests) + f"print('{mark}', _ok)\n"
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.py")
-        open(p, "w").write(src)
-        try:
-            r = subprocess.run([sys.executable, "-I", p], capture_output=True, text=True, timeout=timeout, cwd=d,
-                               env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"})  # no API keys or tokens for model-written code
-            m = re.search(r"PASSED (\d+)", r.stdout)
-            n = int(m.group(1)) if m else 0
-        except subprocess.TimeoutExpired:
-            n = 0
+        with open(p, "w") as f:
+            f.write(src)
+        # model-written code: sandboxed (no network, no files outside d, no API keys or tokens), see sandbox.py
+        rc, out, _, timed_out = sandbox.run([sys.executable, "-I", p], d, timeout)
+        m = [] if timed_out else re.findall(rf"^{mark} (\d+)$", out, re.M)
+        n = int(m[-1]) if m else 0
     return n / len(tests), f"{n}/{len(tests)} tests"
 
 

@@ -1,14 +1,18 @@
 name: app
 on:
   push:
-    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**"]
+    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**", "tests/**"]
   pull_request:
-    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**"]
+    paths: ["app/**", ".github/workflows/app.yml", "*.py", "assets/**", "tests/**"]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
       - name: Tests
         working-directory: app
         run: swift test
@@ -25,21 +29,34 @@ jobs:
       - name: Signed-update build (throwaway key)
         working-directory: app
         run: |
-          python3 -m pip install --quiet --break-system-packages cryptography || python3 -m pip install --quiet cryptography
+          python3 -m pip install --quiet --break-system-packages cryptography==50.0.1 || python3 -m pip install --quiet cryptography==50.0.1
           export SPARKLE_ED_PRIVATE_KEY="$(python3 -c 'import os,base64;print(base64.b64encode(os.urandom(32)).decode())')"
           cp -R build /tmp/plain-build
           scripts/bundle.sh 0.2.${{ github.run_number }}
-          /usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" build/LocalLlmBench.app/Contents/Info.plist
-          python3 scripts/sparkle_sign.py sign build/LocalLlmBench.zip
+          PUB="$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" build/LocalLlmBench.app/Contents/Info.plist)"
+          for k in SURequireSignedFeed SURequireFeedBundleIdentifier SUVerifyUpdateBeforeExtraction; do
+            test "$(/usr/libexec/PlistBuddy -c "Print :$k" build/LocalLlmBench.app/Contents/Info.plist)" = true
+          done
+          test "$(/usr/libexec/PlistBuddy -c "Print :SUAllowsPackageUpdates" build/LocalLlmBench.app/Contents/Info.plist)" = false
+          printf -- '- Test release <notes> & more\n' > build/notes.md
+          python3 scripts/sparkle_sign.py appcast build/appcast.xml v0.2.0 build/LocalLlmBench.zip build/notes.md "$GITHUB_REPOSITORY" io.github.designwithhugo.localllmbench
+          python3 scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"
+          SIG="$(grep -o 'sparkle:edSignature="[^"]*"' build/appcast.xml | cut -d'"' -f2)"
+          python3 scripts/sparkle_sign.py verify build/LocalLlmBench.zip "$SIG" "$PUB"
+          sed -i '' 's/v0.2.0/v9.9.9/g' build/appcast.xml
+          if python3 scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"; then echo "a changed feed was accepted"; exit 1; fi
+          xmllint --noout build/appcast.xml
           rm -rf build && mv /tmp/plain-build build
+      - name: Model-written code is sandboxed on macOS (real escape attempts)
+        run: python3 -m unittest tests.test_sandbox -v
       - name: Screenshots with sample data
         working-directory: app
         run: build/LocalLlmBench.app/Contents/MacOS/LocalLlmBench --snapshot build/screens && ls build/screens
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: LocalLlmBench-app
           path: app/build/LocalLlmBench.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: screens
           path: app/build/screens
