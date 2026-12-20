@@ -6,8 +6,9 @@ on:
   push:
     branches: [main]
     paths: ["app/**", "*.py", "assets/**", "run.sh", "config.example.json", ".github/workflows/auto-release.yml"]
+  workflow_dispatch:
   schedule:
-    - cron: "17 */6 * * *"  # catches up, e.g. after the signing key is added
+    - cron: "17 * * * *"  # hourly catch-up, e.g. right after the signing key is added
 permissions:
   contents: write
 concurrency:
