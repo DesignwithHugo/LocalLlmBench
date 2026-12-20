@@ -59,7 +59,7 @@ public struct BenchFolder {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: cs.path)) ?? []
         return names.filter { $0.hasPrefix("GoogleDrive-") }
             .sorted { ($0.contains("GoogleDrive-info@") ? 0 : 1, $0) < ($1.contains("GoogleDrive-info@") ? 0 : 1, $1) }
-            .map { cs.appendingPathComponent($0).appendingPathComponent("My Drive/LocalLlmBench model backups") }
+            .map { cs.appendingPathComponent($0).appendingPathComponent("My Drive/04 Assets/AI model backups") }
     }
 
     public func freeGB() -> Double? {

@@ -51,10 +51,17 @@ public struct Applier {
         return total
     }
 
+    /// Where a model goes in the shared library: one folder per model, named after its repo folder, without the
+    /// publisher ("lmstudio-community/Qwen4-GGUF/x.gguf" -> "Qwen4-GGUF/x.gguf"), the same layout the other Macs use.
+    public static func backupName(_ rel: String) -> String {
+        let parts = rel.split(separator: "/").map(String.init)
+        return parts.count > 1 ? parts.dropFirst().joined(separator: "/") : rel
+    }
+
     /// Copy a model into the backup folder under the same relative path, and check the copy is whole.
     func backupModel(_ u: URL, rel: String) throws -> URL {
         guard let b = modelBackup else { throw ApplyError.noBackupFolder }
-        let dest = b.appendingPathComponent(rel)
+        let dest = b.appendingPathComponent(Self.backupName(rel))
         let fm = FileManager.default
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: dest.path), Self.size(dest) == Self.size(u) { return dest }

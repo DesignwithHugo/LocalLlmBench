@@ -99,7 +99,8 @@ final class ApplierTests: XCTestCase {
         try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
         let a = Applier(folder: BenchFolder(root: root, models: models), modelBackup: backup, fetch: { _ in Data() })
         try a.apply(p)
-        XCTAssertEqual(Applier.size(backup.appendingPathComponent("org/Model-GGUF")), 4096)
+        XCTAssertEqual(Applier.size(backup.appendingPathComponent("Model-GGUF")), 4096)
+        XCTAssertEqual(Applier.backupName("pub/Repo-GGUF/q4.gguf"), "Repo-GGUF/q4.gguf")
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
         XCTAssertEqual(BenchFolder(root: root).activity().last?.result, "backed up, then moved to Trash")
     }

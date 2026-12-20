@@ -308,7 +308,7 @@ def _retryable(r):
             and re.search(r"context (length|size)|exceeds", str(r.get("error", "")), re.I))
 
 
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|load failed on resume", re.I)
 OUTAGE_TRIES = 3
 
 
