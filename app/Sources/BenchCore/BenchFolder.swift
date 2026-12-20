@@ -128,12 +128,12 @@ public struct BenchFolder {
         return out.sorted { $0.bytes > $1.bytes }
     }
 
-    /// Google Drive for desktop folders on this Mac, the info@ account first.
+    /// Where a model library may already be in Google Drive for desktop on this Mac (used only if it exists; the app
+    /// never creates it).
     public static func driveCandidates() -> [URL] {
         let cs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/CloudStorage")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: cs.path)) ?? []
-        return names.filter { $0.hasPrefix("GoogleDrive-") }
-            .sorted { ($0.contains("GoogleDrive-info@") ? 0 : 1, $0) < ($1.contains("GoogleDrive-info@") ? 0 : 1, $1) }
+        return names.filter { $0.hasPrefix("GoogleDrive-") }.sorted()
             .map { cs.appendingPathComponent($0).appendingPathComponent("My Drive/04 Assets/AI models backup") }
     }
 

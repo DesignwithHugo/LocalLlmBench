@@ -2310,7 +2310,7 @@ def run_summary_readers(models):
 
 ENV = {}
 JUDGED = [False]
-SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")] + [_cfg_path]
+SRC = [os.path.join(HERE, f) for f in ("bench.py", "lsclient.py", "tasks.py", "agent.py", "sandbox.py", "summaries.py", "report.py", "qa.py")] + [_cfg_path]
 SRC_MTIME = {p: os.path.getmtime(p) for p in SRC if os.path.exists(p)}
 
 
@@ -2427,6 +2427,27 @@ def _fetch_pass(queue, done):
         return
 
 
+_ID_PART = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}")
+_QUANT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}")
+HF = "https://huggingface.co/"
+
+
+def model_source_ok(model, quantization=None):
+    """A download may only name a Hugging Face link (https://huggingface.co/<publisher>/<repo>...) or an LM Studio
+    id ("publisher/repo" or one word). LM Studio fetches it and loads only model weights (GGUF or MLX); anything else in
+    the queue file, such as another website, a local path or odd characters, is refused. The app checks the same rule."""
+    m = str(model or "").strip()
+    if quantization not in (None, "") and not _QUANT.fullmatch(str(quantization)):
+        return False
+    if any(c.isspace() for c in m) or ".." in m:
+        return False
+    if m.startswith(HF):
+        parts = m[len(HF):].split("?")[0].split("#")[0].strip("/").split("/")
+        return len(parts) >= 2 and all(_ID_PART.fullmatch(p) for p in parts[:2])
+    parts = m.split("/")
+    return 1 <= len(parts) <= 2 and all(_ID_PART.fullmatch(p) for p in parts)
+
+
 def _process_download_queue():
     """data/download_queue.json: [{"model": "<Hugging Face link or catalog id>", "quantization": "Q8_0"}, ...].
     Each entry is sent once to LM Studio's download API (up to 3 tries), so downloads can be added while nobody is at the Mac.
@@ -2458,7 +2479,13 @@ def _process_download_queue():
     committed = 0.0
     for q in sorted(pending_q, key=lambda q: q.get("need_gb") or q.get("size_gb") or 999):
         prev = [d for d in done if same(d, q)]
-        if any(d.get("ok") for d in prev) or len(prev) >= 3:
+        if any(d.get("ok") or d.get("rejected") for d in prev) or len(prev) >= 3:
+            continue
+        if not model_source_ok(q["model"], q.get("quantization")):
+            log(f"download refused (only Hugging Face links or LM Studio ids are allowed): {str(q['model'])[:200]}")
+            done.append(dict(q, ok=False, rejected=True, error="refused: not a Hugging Face link or LM Studio id",
+                             ts=datetime.now().isoformat(timespec="seconds")))
+            changed = True
             continue
         if slots <= 0:
             break
@@ -2733,7 +2760,7 @@ def note_pick_changes(new):
     return ch
 
 
-CODE_FILES = ("bench.py", "lsclient.py", "tasks.py", "agent.py", "summaries.py", "report.py", "qa.py")
+CODE_FILES = ("bench.py", "lsclient.py", "tasks.py", "agent.py", "sandbox.py", "summaries.py", "report.py", "qa.py")
 
 
 def code_sync_check():

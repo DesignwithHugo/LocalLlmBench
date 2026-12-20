@@ -144,6 +144,10 @@ final class AppModel: ObservableObject {
         let mdl = model.trimmingCharacters(in: .whitespacesAndNewlines)
         let q = quantization.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !mdl.isEmpty else { return }
+        guard ModelSource.isAllowed(mdl, quantization: q) else {
+            message = "Only a Hugging Face link (https://huggingface.co/...) or an LM Studio id like publisher/model can be downloaded."
+            return
+        }
         var v: [String: JSONValue] = ["model": .string(mdl), "why": .string("Added in the app"),
                                       "added": .string(ISO8601DateFormatter().string(from: Date()))]
         if !q.isEmpty { v["quantization"] = .string(q) }

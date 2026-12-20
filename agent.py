@@ -10,8 +10,9 @@ plus the final answer. Everything is deterministic, so a stored trace can be rep
 
 run_trial(task, chat, ...) -> dict with score, solved, steps, call stats, timing and the trace.
 """
-import ast, copy, json, operator, os, random, re, subprocess, sys, tempfile, time, unicodedata
+import ast, copy, json, operator, os, random, re, sys, tempfile, time, unicodedata
 from datetime import date, datetime, timedelta
+import sandbox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITE_VERSION = 2  # 2: text matching ignores special spaces/hyphens (U+202F etc.)
@@ -689,14 +690,13 @@ def run_suite(fs, test_file, timeout=30):
         for k, v in fs.items():
             with open(os.path.join(d, k), "w", encoding="utf-8") as f:
                 f.write(v)
-        try:
-            r = subprocess.run([sys.executable, "-m", "unittest", "-v", test_file[:-3]], cwd=d, capture_output=True,
-                               text=True, timeout=timeout, env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"})
-            out = (r.stdout + r.stderr)
-        except subprocess.TimeoutExpired:
+        # model-written code: sandboxed (no network, no files outside d, no API keys or tokens), see sandbox.py
+        rc, so, se, timed_out = sandbox.run([sys.executable, "-s", "-E", "-m", "unittest", "-v", test_file[:-3]], d, timeout)
+        if timed_out:
             return 0, "TIMEOUT: tests took longer than 30 s", 1
+        out = so + se
         passed = len(re.findall(r"^test_\w+ \(.*\) \.\.\. ok$|^test_\w+ .*\.\.\. ok$", out, re.M))
-        return passed, out, r.returncode
+        return passed, out, rc
 
 
 @tool("run_tests", "Run the repository's unit tests and return the output.", {})
