@@ -48,6 +48,15 @@ class OutageRetry(unittest.TestCase):
         with mock.patch.object(bench, "load_results", return_value=[r] * 2):
             self.assertEqual(bench.outage_tries("m", "load_std", 0), 2)
 
+    def test_outage_load_waits_before_next_try(self):
+        bench.OUTAGE_LOAD_FAILED["m"] = 1000.0
+        try:
+            self.assertTrue(bench.outage_cooling("m", now=1000.0 + bench.OUTAGE_COOLDOWN_S - 1))
+            self.assertFalse(bench.outage_cooling("m", now=1000.0 + bench.OUTAGE_COOLDOWN_S + 1))
+            self.assertFalse(bench.outage_cooling("other", now=1001.0))
+        finally:
+            bench.OUTAGE_LOAD_FAILED.pop("m", None)
+
     def test_ordinary_load_failure_counts(self):
         r = dict(row(test="load_std", rep=0), tried=[{"ctx": 65536, "ok": False, "error": "insufficient memory"}])
         self.assertIn(("m", "load_std", 0), done([r]))

@@ -331,6 +331,15 @@ def _outage(r):
     return bool(OUTAGE.search(_outage_text(r)))
 
 
+OUTAGE_COOLDOWN_S = 2 * 3600
+OUTAGE_LOAD_FAILED = {}  # model key -> time its load last failed for an outage reason
+
+
+def outage_cooling(key, now=None):
+    t = OUTAGE_LOAD_FAILED.get(key)
+    return t is not None and (now or time.time()) - t < OUTAGE_COOLDOWN_S
+
+
 def outage_tries(key, test, rep=0):
     return sum(1 for r in load_results() if r.get("final") and r.get("model") == key and r.get("test") == test
                and r.get("rep", 0) == rep and _outage(r))
@@ -1473,6 +1482,8 @@ def run_model(m, max_phase=2, phases=None):
 
 
 def _run_model(m, max_phase=2, phases=None):
+    if outage_cooling(m["key"]):
+        return
     c = Ctx(m)
     done = done_set()
     todo = pending(m, done, max_phase, phases)
@@ -1541,8 +1552,10 @@ def _run_model(m, max_phase=2, phases=None):
                 if rec and not rec["ok"]:
                     why = "settings not applied" if rec.get("not_applied") else "model failed to load"
                     if _outage(rec) and outage_tries(m["key"], test, rep) < OUTAGE_TRIES:
-                        # missing file or full disk: try again on a later pass instead of storing every test as failed
-                        log(f"  could not load ({why}, outage), skipping model for now; tests stay pending")
+                        # missing file or full disk: try again on a later pass instead of storing every test as failed,
+                        # and not before OUTAGE_COOLDOWN_S, so a long outage doesn't use up the tries within minutes
+                        OUTAGE_LOAD_FAILED[m["key"]] = time.time()
+                        log(f"  could not load ({why}, outage), skipping model for {OUTAGE_COOLDOWN_S // 3600} h; tests stay pending")
                         return
                     log(f"  could not load at any context ({why}), skipping model")
                     for t2, r2 in pending(m, done_set()):
