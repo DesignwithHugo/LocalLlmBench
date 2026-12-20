@@ -14,7 +14,7 @@ jobs:
         run: swift test
       - name: Build app
         working-directory: app
-        run: scripts/bundle.sh 0.2.${{ github.run_number }} && test -f build/LocalLlmBench.app/Contents/Resources/bench/bench.py
+        run: scripts/bundle.sh 0.2.${{ github.run_number }} && test -f build/LocalLlmBench.app/Contents/Resources/bench/bench.py && test -s build/LocalLlmBench.app/Contents/Resources/AppIcon.icns
       - name: Bundled bench code runs with data outside the app
         working-directory: app
         run: |
