@@ -2982,6 +2982,7 @@ def main():
                 delete_when_done(models, done, listed, runnable)
             except Exception as e:  # noqa
                 log(f"delete-after-testing error: {e}")
+            models = [m for m in models if not outage_cooling(m["key"])]  # failed outage load: others go first meanwhile
             phase, todo = 0, []
             # config defer_keywords: deferred models are left out of the phase choice too, so a deferred model with an
             # early phase pending can't hold the bench while other models only have later phases left (Dec 2026)
