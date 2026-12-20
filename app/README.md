@@ -39,4 +39,4 @@ Paths can't leave the bench folder (or `~/.lmstudio/models` for models); downloa
 
 ## Build
 
-`cd app && swift test && scripts/bundle.sh` on a Mac with Xcode. CI builds and tests every change (`.github/workflows/app.yml`); a `v*` tag publishes a release.
+`cd app && swift test && scripts/bundle.sh` on a Mac with Xcode. CI builds and tests every change (`.github/workflows/app.yml`); publishing a GitHub release attaches the built app to it.
