@@ -1,0 +1,15 @@
+{
+  "id": "2026-12-20-bench-backup-and-retry",
+  "title": "Update the bench: backups before deletes, and rerun tonight's 149 failed tests",
+  "why": "The bench won't delete a model until it's marked as backed up. Tests whose model failed to reload mid-run (tonight 9:06 to 9:30 PM, when LM Studio's temp folder went missing) are retried up to 3 times instead of counting as failures, so the 149 failed tests rerun by themselves. The bench restarts itself when this file changes.",
+  "created": "2026-12-20",
+  "actions": [
+    {
+      "kind": "replace_file",
+      "path": "bench.py",
+      "url": "https://raw.githubusercontent.com/DesignwithHugo/LocalLlmBench/aa80b570999a608fb246b0288344187cbdc0c31f/bench.py",
+      "sha256": "fcc8028ffcf65f142ebc54e5789733794335eae9de0f38aca75ba0c2a5c23579",
+      "note": "From main (PRs 71 and 73)."
+    }
+  ]
+}
