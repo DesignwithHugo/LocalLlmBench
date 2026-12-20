@@ -37,6 +37,9 @@ class OutageRetry(unittest.TestCase):
     def test_unresolved_model_metadata_is_outage(self):  # Dec 19 Ornith rows
         self.assertNotIn(("m", "q:write_email_es", 1), done([row(note="Failed to resolve model metadata for ornith-1.5-35b-a3b")]))
 
+    def test_load_failed_on_resume_retries(self):  # Dec 19: LM Studio's temp folder vanished, 149 rows
+        self.assertNotIn(("m", "fx:dry_run", 1), done([dict(row(test="fx:dry_run"), error="load failed on resume")]))
+
     def test_any_test_type_retries(self):  # Dec 19: speed, reload and agent rows were stored as final failures
         for t in ("short", "d8k", "reload", "ag:long_order", "fx:dry_run"):
             self.assertNotIn(("m", t, 1), done([dict(row(test=t), error="Model unloaded.")]))

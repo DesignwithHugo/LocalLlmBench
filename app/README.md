@@ -10,7 +10,7 @@ A native Mac app that runs the bench and is the only way its files change.
 
 ## Model backups
 
-A model is copied to the model backup folder, and the copy's size is checked, before the model goes to the Trash. Without a backup folder, removing a model is refused. It defaults to the shared library in Google Drive for desktop, `My Drive/04 Assets/AI models backup`, one folder per model (named after the model's repo folder), the same layout used on other Macs. The bench's own delete list (`data/delete_when_done.json`) also waits for `"backed_up": true`.
+A model is copied to the model backup folder, and the copy's size is checked, before the model goes to the Trash. Without a backup folder, removing a model is refused. It defaults to the shared library in Google Drive for desktop, `My Drive/04 Assets/AI model backups`, one folder per model (named after the model's repo folder), the same layout used on other Macs. The bench's own delete list (`data/delete_when_done.json`) also waits for `"backed_up": true`.
 
 ## Install
 

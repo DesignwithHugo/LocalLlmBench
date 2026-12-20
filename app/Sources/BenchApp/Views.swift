@@ -352,7 +352,7 @@ struct SettingsPage: View {
                 Card {
                     Text("Model backups").font(.headline)
                     LabeledLine(label: "Path", value: m.backupPath.isEmpty ? "Not set" : m.backupPath)
-                    Text("Every model is copied here and the copy is checked before the model goes to the Trash. Use the shared model library in your info@ Google Drive: My Drive/04 Assets/AI models backup.")
+                    Text("Every model is copied here and the copy is checked before the model goes to the Trash. Use the shared model library in your info@ Google Drive: My Drive/04 Assets/AI model backups.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("Choose backup folder...") {
                         let p = NSOpenPanel(); p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
