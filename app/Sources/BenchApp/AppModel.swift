@@ -44,6 +44,7 @@ final class AppModel: ObservableObject {
     var folder: BenchFolder { BenchFolder(root: URL(fileURLWithPath: folderPath)) }
     /// The chosen backup folder if it exists, else the shared Drive library once it has synced to this Mac.
     var effectiveBackup: URL? {
+        if demo { return URL(fileURLWithPath: "/Users/you/Library/CloudStorage/GoogleDrive-info/My Drive/04 Assets/AI models backup") }
         let fm = FileManager.default
         if !backupPath.isEmpty, fm.fileExists(atPath: backupPath) { return URL(fileURLWithPath: backupPath) }
         return BenchFolder.driveCandidates().first { fm.fileExists(atPath: $0.path) }

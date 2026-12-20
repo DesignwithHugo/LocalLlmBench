@@ -52,4 +52,4 @@ plutil -lint "$APP/Contents/Info.plist"
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 (cd build && ditto -c -k --keepParent LocalLlmBench.app LocalLlmBench.zip)
-echo "built $APP ${VERSION} (code ${COMMIT}, updates: ${UPDATES:+on}${UPDATES:-off})"
+echo "built $APP ${VERSION} (code ${COMMIT}, updates: $([ -n "$UPDATES" ] && echo on || echo off))"
