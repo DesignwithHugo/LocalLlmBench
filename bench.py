@@ -308,16 +308,32 @@ def _retryable(r):
             and re.search(r"context (length|size)|exceeds", str(r.get("error", "")), re.I))
 
 
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model", re.I)
 OUTAGE_TRIES = 3
 
 
+def _outage_text(r):
+    tried = " ".join(str(t.get("error") or "") for t in (r.get("tried") or []) if isinstance(t, dict))
+    return " ".join(str(r.get(f) or "") for f in ("note", "error", "skipped")) + " " + tried
+
+
 def _outage(r):
-    """A quality answer that never reached the model (LM Studio closed or unloaded mid-test; Dec 14: four ornith-1.5-9b
-    writing runs stored as finished with score 0). report.py already leaves these out of scores; here they don't count as
-    done, so the test runs again, up to OUTAGE_TRIES times per run."""
-    return (str(r.get("test", "")).startswith("q:") and not (r.get("answer") or "").strip()
-            and bool(OUTAGE.search(str(r.get("note") or "") + " " + str(r.get("error") or ""))))
+    """A test that never reached the model (LM Studio closed or unloaded mid-test, model file missing, disk full).
+    Dec 14: four ornith-1.5-9b writing runs stored as score 0; Dec 19: 112 rows (quality, speed, reload, load) stored as
+    failures after a cleanup removed the files and filled the disk. report.py leaves these out of scores; here they don't
+    count as done, so the test runs again, up to OUTAGE_TRIES times per run. Quality rows count when they hold no answer;
+    every other test counts when it failed."""
+    if str(r.get("test", "")).startswith("q:"):
+        if (r.get("answer") or "").strip():
+            return False
+    elif r.get("ok"):
+        return False
+    return bool(OUTAGE.search(_outage_text(r)))
+
+
+def outage_tries(key, test, rep=0):
+    return sum(1 for r in load_results() if r.get("final") and r.get("model") == key and r.get("test") == test
+               and r.get("rep", 0) == rep and _outage(r))
 
 
 def done_set():
@@ -1524,6 +1540,10 @@ def _run_model(m, max_phase=2, phases=None):
                 rec = run_with_retry(m, test, rep, f)
                 if rec and not rec["ok"]:
                     why = "settings not applied" if rec.get("not_applied") else "model failed to load"
+                    if _outage(rec) and outage_tries(m["key"], test, rep) < OUTAGE_TRIES:
+                        # missing file or full disk: try again on a later pass instead of storing every test as failed
+                        log(f"  could not load ({why}, outage), skipping model for now; tests stay pending")
+                        return
                     log(f"  could not load at any context ({why}), skipping model")
                     for t2, r2 in pending(m, done_set()):
                         finish(m, t2, r2, {"skipped": why}, ok=False)

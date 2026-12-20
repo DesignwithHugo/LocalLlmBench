@@ -824,7 +824,7 @@ def dedupe_names(M):
 _REGRADED = {}
 ROW_REGRADE = {}  # (model, test, rep, ts) -> the current grader's result for a run stored with an older grader version
 REGRADE_FIELDS = ("regraded_v", "regraded_score", "regraded_solved", "regraded_note")
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model", re.I)
 BARE_4XX = re.compile(r"HTTP Error 4\d\d: [A-Za-z ]+$")
 
 
