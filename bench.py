@@ -2574,6 +2574,8 @@ def delete_blockers(e, listed, done, runnable=None):
     targets = [os.path.realpath(os.path.join(root, rel)) for rel in e.get("paths") or []]
     named = {base_key(k) for k in e.get("after") or []}
     out = []
+    if not e.get("backed_up"):  # Hugo, Dec 20 2026: back up every model before it goes (the Mac app does both)
+        out.append('not marked "backed_up": true (every model is backed up first; the Mac app copies it to the backup folder)')
     for m in listed:
         fs = model_files(m, every=True)
         if not any(f == t or f.startswith(t + os.sep) for f in fs for t in targets):
