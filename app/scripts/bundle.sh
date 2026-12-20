@@ -16,6 +16,14 @@ for f in bench.py lsclient.py tasks.py agent.py summaries.py cloud.py report.py 
   cp "../$f" "$APP/Contents/Resources/bench/"
 done
 cp -R ../assets "$APP/Contents/Resources/bench/assets"
+# App icon: small master for 16/32 px, full master for the rest
+ICONSET="build/AppIcon.iconset"; mkdir -p "$ICONSET"
+for spec in "16 icon_16x16 small" "32 icon_16x16@2x small" "32 icon_32x32 small" "64 icon_32x32@2x big" "128 icon_128x128 big" \
+            "256 icon_128x128@2x big" "256 icon_256x256 big" "512 icon_256x256@2x big" "512 icon_512x512 big" "1024 icon_512x512@2x big"; do
+  set -- $spec; SRC="Icon/AppIcon.png"; [ "$3" = small ] && SRC="Icon/AppIcon-small.png"
+  sips -z "$1" "$1" "$SRC" --out "$ICONSET/$2.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 
 # Sparkle, for signed updates
@@ -38,6 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>LocalLlmBench</string>
 <key>CFBundleDisplayName</key><string>LocalLlmBench</string>
 <key>CFBundleIdentifier</key><string>io.github.designwithhugo.localllmbench</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>LocalLlmBench</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${VERSION}</string>
