@@ -38,7 +38,7 @@ jobs:
           echo "go=true" >> "$GITHUB_OUTPUT"; echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Releasing $TAG (last: ${LAST:-none})"
       - if: steps.decide.outputs.go == 'true'
-        run: python3 -m pip install --quiet --break-system-packages cryptography==50.0.1 || python3 -m pip install --quiet cryptography==50.0.1
+        run: python3 -m venv "$RUNNER_TEMP/sign" && "$RUNNER_TEMP/sign/bin/pip" install --quiet cryptography==50.0.1 && echo "SIGN_PYTHON=$RUNNER_TEMP/sign/bin/python" >> "$GITHUB_ENV"
       - name: Tests
         if: steps.decide.outputs.go == 'true'
         working-directory: app
@@ -49,7 +49,7 @@ jobs:
         working-directory: app
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: echo "key=$(python3 scripts/sparkle_sign.py pubkey)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$("$SIGN_PYTHON" scripts/sparkle_sign.py pubkey)" >> "$GITHUB_OUTPUT"
       # The build (SwiftPM, Sparkle's build, bundle.sh) sees only the public key; the private key is used by the small
       # signing script alone, in the step after.
       - name: Build
@@ -73,7 +73,7 @@ jobs:
           { echo "- Automatic release from main ($(git rev-parse --short HEAD))."
             if [ -n "$LAST" ]; then git log --no-merges --format='- %s' "$LAST"..HEAD -- app '*.py' assets run.sh config.example.json | head -40; fi
           } > build/notes.md
-          python3 scripts/sparkle_sign.py appcast build/appcast.xml "$TAG" build/LocalLlmBench.zip build/notes.md "$GITHUB_REPOSITORY" \
+          "$SIGN_PYTHON" scripts/sparkle_sign.py appcast build/appcast.xml "$TAG" build/LocalLlmBench.zip build/notes.md "$GITHUB_REPOSITORY" \
             "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/LocalLlmBench.app/Contents/Info.plist)"
       - name: Check and publish
         if: steps.decide.outputs.go == 'true'
@@ -84,8 +84,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' build/LocalLlmBench.app/Contents/Info.plist)" = "$PUB"
-          python3 scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"
+          "$SIGN_PYTHON" scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"
           SIG="$(grep -o 'sparkle:edSignature="[^"]*"' build/appcast.xml | cut -d'"' -f2)"
-          python3 scripts/sparkle_sign.py verify build/LocalLlmBench.zip "$SIG" "$PUB"
+          "$SIGN_PYTHON" scripts/sparkle_sign.py verify build/LocalLlmBench.zip "$SIG" "$PUB"
           { echo "Automatic release from main ($(git rev-parse --short HEAD)). Signed with the project's update key; the app installs it only if the signatures check out."; echo; cat build/notes.md; } > build/release.md
           gh release create "$TAG" build/LocalLlmBench.zip build/appcast.xml --target "$GITHUB_SHA" --title "LocalLlmBench $TAG" --notes-file build/release.md --repo "$GITHUB_REPOSITORY"

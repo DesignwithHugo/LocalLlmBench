@@ -34,7 +34,7 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/Mac
 # A private key (CI's throwaway test key) also works: the public key is derived from it.
 UPDATES=""
 PUB="${SPARKLE_ED_PUBLIC_KEY:-}"
-if [ -z "$PUB" ] && [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then PUB="$(python3 scripts/sparkle_sign.py pubkey)"; fi
+if [ -z "$PUB" ] && [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then PUB="$("${SIGN_PYTHON:-python3}" scripts/sparkle_sign.py pubkey)"; fi
 if [ -n "$PUB" ]; then
   # Updates are taken only from a signed feed that names this app, and each download is checked against the key
   # before it is unpacked. No installer packages, no system profile sent with update checks.
