@@ -655,13 +655,16 @@ def aggregate(rows):
 def needle_unfinished(r):
     """A long-prompt run that never got to answer: the output cap (512 tokens) went to reasoning, and the code isn't in it.
     Dec 22: muse-glimmer-1.5 scored 0 on 6 of 7 recall runs, 509 of 512 tokens spent reasoning. That is the bench's cap,
-    not a lost fact, so the run has no recall score. A model that started answering and missed the code still scores 0."""
-    out = r.get("completion_tokens") or 0
-    return r.get("needle") == 0 and r.get("finish") == "length" and out > 0 and (r.get("reasoning_tokens") or 0) >= 0.95 * out
+    not a lost fact, so the run has no recall score. A model that started answering and missed the code still scores 0.
+    Since Dec 23 bench.py asks such a run again with room to answer; that second answer (needle_retake) is then the score."""
+    r = dict(r, **(r.get("needle_retake") or {}))
+    return T.recall_unfinished(r)
 
 
 def needle_of(r):
-    return None if needle_unfinished(r) else r.get("needle")
+    if needle_unfinished(r):
+        return None
+    return (r.get("needle_retake") or r).get("needle")
 
 
 def est_confidence(text):
@@ -2925,7 +2928,7 @@ def build():
         rws.append([m["name"], ctxk(m.get("native_ctx")), ctxk(m.get("ctx_std")), f(m.get("mem_gb")), ctxk(m.get("ctx_max_loaded")),
                     f(m.get("mem_max_gb")), ctxk(m.get("dmax_tokens")), f(m.get("dmax_ttft"), 0), f(m.get("dmax_tg")), rec])
     L += fullctx_sections(ok)
-    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text; a run that spent its whole 512-token output on reasoning without naming the fact never got to answer, so it is left out. When most of a model's runs up to 60k ended that way it has no recall score (-): its quality leaves long context out, and it can't be Best overall. Memory at 64k is the larger of LM Studio's estimate and the GPU memory measured after loading (see How it was measured). LM Studio's estimate for MLX models doesn't grow with context, so on MLX expect more than the max-context figure when you actually fill a long context.", "", table(hdr, rws), ""]
+    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text; a run that spent its whole 512-token output on reasoning without naming the fact never got to answer, so it is left out. Since Dec 23 2026 the bench asks those runs up to 60k again with room for 4,096 tokens and scores that answer; speed always comes from the first one. When most of a model's runs up to 60k ended that way it has no recall score (-): its quality leaves long context out, and it can't be Best overall. Memory at 64k is the larger of LM Studio's estimate and the GPU memory measured after loading (see How it was measured). LM Studio's estimate for MLX models doesn't grow with context, so on MLX expect more than the max-context figure when you actually fill a long context.", "", table(hdr, rws), ""]
     # thinking
     hdr = ["Model", "Median seconds per task", "Avg reasoning tokens", "Time to first answer token (s)", "Ran out of tokens before answering", "Agent: tokens per task", "Agent: s per task"]
     rws = [[m["name"], f(m.get("sec_per_task")), f(m.get("reason_tokens"), 0), f(m.get("ttfa"), 1), m.get("capped") or "", f(m.get("agent_tokens"), 0), f(m.get("agent_sec"), 0)] for m in ok]
