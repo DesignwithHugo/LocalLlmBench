@@ -310,7 +310,7 @@ def _retryable(r):
             and re.search(r"context (length|size)|exceeds", str(r.get("error", "")), re.I))
 
 
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|load failed on resume", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|load failed on resume|'message': 'terminated'", re.I)
 OUTAGE_TRIES = 3
 
 
@@ -324,7 +324,8 @@ def _outage(r):
     Dec 14: four ornith-1.5-9b writing runs stored as score 0; Dec 19: 112 rows (quality, speed, reload, load) stored as
     failures after a cleanup removed the files and filled the disk. report.py leaves these out of scores; here they don't
     count as done, so the test runs again, up to OUTAGE_TRIES times per run. Quality rows count when they hold no answer;
-    every other test counts when it failed."""
+    every other test counts when it failed. "terminated" (Dec 19, NemoChonk): LM Studio closed three requests in a row after
+    5 minutes without a token, right after the image probe; after the reload the same kind of task took about 10 s."""
     if str(r.get("test", "")).startswith("q:"):
         if (r.get("answer") or "").strip():
             return False
