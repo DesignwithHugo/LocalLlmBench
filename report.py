@@ -2922,7 +2922,9 @@ def build():
             L.append(f"- {m['name']}: failed to load in LM Studio.")
         for m in excluded:
             k = (m["key"] + " " + str(m.get("path") or "")).lower()
-            if any(x in k for x in ("dspark", "dflash")):
+            if m.get("incomplete"):
+                why = "part of the file is missing, tested once it is complete"
+            elif any(x in k for x in ("dspark", "dflash")):
                 why = "speculative-decoding draft file"
             elif "mmproj" in k or str(m.get("arch", "")).lower() == "clip":
                 why = "vision projector file (part of another model, not a model itself)"
