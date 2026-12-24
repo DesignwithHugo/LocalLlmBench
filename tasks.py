@@ -331,6 +331,12 @@ def t_abstain(msg):
 
 # ---------------------------------------------------------------- task list
 
+def recall_unfinished(r):
+    """A long-prompt run that never got to answer: the whole output cap went to reasoning and the hidden code isn't in it."""
+    out = r.get("completion_tokens") or 0
+    return r.get("needle") == 0 and r.get("finish") == "length" and out > 0 and (r.get("reasoning_tokens") or 0) >= 0.95 * out
+
+
 def tasks():
     mol = _read("passage_molinos.txt")
     cap1 = _read("passage_cap1.txt")

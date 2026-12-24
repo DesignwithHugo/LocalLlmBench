@@ -96,6 +96,23 @@ class InUseMemory(unittest.TestCase):
         self.assertIn("1 llama.cpp run,", txt)
         self.assertIn("1 MLX run more than", txt)
 
+    def test_slow_runs_are_not_the_step(self):
+        # Dec 21: ornith-1.5-35b-a3b held 7.3 GB more at half its speed; the README dated the November step up to that day
+        E = "llama.cpp 2.76.0"
+        self.fix(row("m", 13.1, [("short", 13.8, E, "2026-11-16T10:00:00", 60.0)] * 6
+                     + [("short", 22.1, E, "2026-11-16T10:05:00", 59.0)] + [("short", 21.1, E, "2026-12-21T04:19:00", 27.0)] * 2, engine=E))
+        txt = report.step_sentence()
+        self.assertIn("on Nov 16, with llama.cpp 2.76, the GPU", txt)
+        self.assertIn("1 llama.cpp run, sized", txt)
+        self.assertIn("2 llama.cpp runs on Dec 21 held that much more", txt)
+
+    def test_recall_run_that_never_answered_has_no_score(self):
+        r = {"needle": 0.0, "finish": "length", "completion_tokens": 512, "reasoning_tokens": 509}
+        self.assertIsNone(report.needle_of(r))
+        self.assertEqual(report.needle_of(dict(r, reasoning_tokens=200)), 0.0)  # it answered, without the fact
+        self.assertEqual(report.needle_of(dict(r, finish="stop")), 0.0)
+        self.assertEqual(report.needle_of(dict(r, needle=1.0)), 1.0)
+
     def test_tier_cell_names_slips(self):
         self.assertEqual(report.cell_slips({"field_slips": 3, "field_runs": 30}), ", 3 serious slips in 30 runs")
         self.assertEqual(report.cell_slips({"field_slips": 1, "field_runs": 30}), ", 1 serious slip in 30 runs")

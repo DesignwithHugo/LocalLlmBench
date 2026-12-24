@@ -32,7 +32,7 @@ DEFAULTS = {
     "idle_to_start_s": 900, "idle_to_resume_s": 600, "active_if_idle_below_s": 60,
     "ctx_standard": 65536, "max_fill_cap_tokens": 131072,
     "short_reps": 5, "reps_8k": 3, "reps_32k": 2, "reps_60k": 1,
-    "gen_tokens_short": 256, "gen_tokens_long": 512,
+    "gen_tokens_short": 256, "gen_tokens_long": 512, "recall_retake_tokens": 4096,
     "exclude_keywords": ["flux", "qwen-image", "ltx", "minimax-h3", "dspark", "dflash", "mmproj"],
     "priority": ["qwen3.8-27b", "qwen3.6-35b", "holo4", "lfm2.5-24b", "muse-glimmer", "nemotron", "mimo",
                  "minicpm-v-4.7-35b", "bonsai", "qwen3-vl-4b", "minicpm-v-4.7-1b", "minicpm5", "d1-3b"],
@@ -310,7 +310,7 @@ def _retryable(r):
             and re.search(r"context (length|size)|exceeds", str(r.get("error", "")), re.I))
 
 
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|load failed on resume", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|load failed on resume|'message': 'terminated'", re.I)
 OUTAGE_TRIES = 3
 
 
@@ -324,7 +324,8 @@ def _outage(r):
     Dec 14: four ornith-1.5-9b writing runs stored as score 0; Dec 19: 112 rows (quality, speed, reload, load) stored as
     failures after a cleanup removed the files and filled the disk. report.py leaves these out of scores; here they don't
     count as done, so the test runs again, up to OUTAGE_TRIES times per run. Quality rows count when they hold no answer;
-    every other test counts when it failed."""
+    every other test counts when it failed. "terminated" (Dec 19, NemoChonk): LM Studio closed three requests in a row after
+    5 minutes without a token, right after the image probe; after the reload the same kind of task took about 10 s."""
     if str(r.get("test", "")).startswith("q:"):
         if (r.get("answer") or "").strip():
             return False
@@ -1451,9 +1452,11 @@ def _wait_for_disk():
         time.sleep(300)
 
 
-def run_with_retry(m, test, rep, fn, max_disturbed=2):
+def run_with_retry(m, test, rep, fn, max_disturbed=2, after=None):
     """fn() -> (ok, data). If the user touched the Mac during the test, pause and redo it later
-    (up to max_disturbed times, then keep the result with a 'disturbed' flag)."""
+    (up to max_disturbed times, then keep the result with a 'disturbed' flag).
+    after(data) -> extra fields: a follow-up call once the result is settled. Whatever happens during it (the user, the
+    safety guard, a blackout), the first result is saved."""
     check_pause()
     wait_for_disk()
     if GUARD:
@@ -1474,7 +1477,23 @@ def run_with_retry(m, test, rep, fn, max_disturbed=2):
         log(f"  {test}#{rep} disturbed by user activity, will redo later")
         raise Paused("Mac in use during test")
     data["disturbed"] = disturbed
-    return finish(m, test, rep, data, ok=ok)
+    if not (ok and after):
+        return finish(m, test, rep, data, ok=ok)
+    if GUARD:
+        GUARD.arm()
+    try:
+        extra = after(data)
+    except Exception as e:  # noqa
+        log(f"  {test}#{rep} follow-up failed: {str(e)[:200]}")
+        extra = None
+    tripped = GUARD.disarm() if GUARD else None
+    out = finish(m, test, rep, dict(data, **({} if tripped else extra or {})), ok=ok)
+    if tripped:
+        log(f"  {test}#{rep} follow-up stopped: {tripped}")
+        CURRENT_CTX_RESET[0] = True
+        if str(tripped).startswith("blackout"):
+            raise Paused(tripped)
+    return out
 
 
 def speed_prompt(kind, c, rep, target_tokens=None):
@@ -1500,6 +1519,22 @@ def needle_score(res, code):
     if code in (res.get("answer") or "") or code in (res.get("reasoning") or ""):
         return 1.0
     return 0.0
+
+
+def recall_retake(c, msgs, code, res):
+    """The same long prompt again with room to finish, when the first answer spent its whole cap on reasoning. Only for the
+    recall score: speed, memory and power stay from the first answer. None when not needed, no room, or the call failed."""
+    if not code or not T.recall_unfinished(dict(res, needle=needle_score(res, code))):
+        return None
+    cap = min(CFG["recall_retake_tokens"], (c.ctx or 0) - (res.get("prompt_tokens") or 0) - 64)
+    if not res.get("prompt_tokens") or cap <= CFG["gen_tokens_long"]:
+        return None
+    r2 = L.chat_stream(c.ident, msgs, max_tokens=cap, timeout=3600)
+    if r2.get("error") or not r2.get("finish"):
+        log(f"  recall retake failed: {(r2.get('error') or 'the stream ended early')[:200]}")
+        return None
+    return {"needle": needle_score(r2, code), "gen_limit": cap, "finish": r2.get("finish"),
+            "completion_tokens": r2.get("completion_tokens"), "reasoning_tokens": r2.get("reasoning_tokens")}
 
 
 def slim(res, keep_answer=False):
@@ -1636,7 +1671,8 @@ def _run_model(m, max_phase=2, phases=None):
                 if test == "d60k" and fill_too_slow(m, test, rep, target):
                     continue
                 gen = CFG["gen_tokens_short"] if test == "short" else CFG["gen_tokens_long"]
-                def f(test=test, rep=rep, target=target, gen=gen):
+                asked = {}
+                def f(test=test, rep=rep, target=target, gen=gen, asked=asked):
                     msgs, code = speed_prompt(test, c, rep, target)
                     unload_others(c.ident)
                     with L.MemSampler() as ms, L.PowerSampler() as pw:
@@ -1652,10 +1688,14 @@ def _run_model(m, max_phase=2, phases=None):
                               "hit_limit": (res.get("completion_tokens") or 0) >= gen - 1})
                     if code:
                         d["needle"] = needle_score(res, code)
+                        asked.update(msgs=msgs, code=code, res=res)
                     if pw.watts and res.get("decode_tps"):
                         d["tokens_per_joule"] = round(res["decode_tps"] / pw.watts, 3)
                     return True, d
-                run_with_retry(m, test, rep, f)
+                def again(data, asked=asked):
+                    r2 = recall_retake(c, asked["msgs"], asked["code"], asked["res"]) if asked else None
+                    return {"needle_retake": r2} if r2 else {}
+                run_with_retry(m, test, rep, f, after=again)
                 continue
 
             if test == "vis_encode":
