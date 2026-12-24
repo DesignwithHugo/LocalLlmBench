@@ -666,6 +666,48 @@ def expand_variants(models):
     return out
 
 
+_SPLIT = re.compile(r"(.+)-(\d{5})-of-(\d{5})\.gguf$", re.I)
+_SPLIT_LOGGED = set()
+
+
+def missing_parts(m):
+    """Names of the parts a split GGUF still lacks. LM Studio lists the model as soon as one part is there: on Dec 23 2026
+    a 60 GB Qwen4 Q8_0 with only part 2 of 2 on disk failed to load, and all 134 tests were stored as failed. A part may
+    sit in a subfolder, so the model's whole <publisher>/<repo> folder is searched."""
+    root = os.path.realpath(os.path.expanduser(MODELS_ROOT))
+    # the listed path may name a part that isn't there yet; then model_files() finds nothing and the name itself is checked
+    listed = m.get("files") or ([m["path"]] if m.get("path") else [])
+    out = set()
+    for f in model_files(m) or [os.path.realpath(os.path.join(root, str(p))) for p in listed]:
+        hit = _SPLIT.match(os.path.basename(f))
+        if not hit:
+            continue
+        repo = os.path.dirname(f)
+        rel = os.path.relpath(f, root).split(os.sep)
+        if ".." not in rel and len(rel) > 2:  # not behind a link to another disk
+            repo = os.path.join(root, *rel[:2])
+        have = {n.lower() for _, _, fs in os.walk(repo) for n in fs}
+        total = int(hit.group(3))
+        names = [f"{hit.group(1)}-{i:05d}-of-{total:05d}.gguf" for i in range(1, total + 1)]
+        out |= {n for n in names if n.lower() not in have}
+    return sorted(out)
+
+
+def split_waits(models):
+    """The models that lack a part of their split GGUF: still downloading, or a part was deleted. Each is logged once."""
+    out = []
+    for m in models:
+        lacks = missing_parts(m)
+        if not lacks:
+            _SPLIT_LOGGED.discard(m["key"])
+            continue
+        out.append(m)
+        if m["key"] not in _SPLIT_LOGGED:
+            _SPLIT_LOGGED.add(m["key"])
+            log(f"{m['key']} waits: missing {', '.join(lacks[:3])}{' and more' if len(lacks) > 3 else ''}")
+    return out
+
+
 def eligible(models):
     out = []
     for m in models:
@@ -3019,6 +3061,8 @@ def main():
             # the delete guard sees every listed model (also excluded or --only-filtered ones) and every row before holds
             listed = models + [m for m in allm if not any(m is x for x in models)]
             LISTED[0] = listed
+            partial = split_waits(models)
+            models = [m for m in models if not any(m is x for x in partial)]
             # After oMLX has run, LM Studio's normal MLX engine fails to load ("FileNotFoundError" from a deleted working
             # directory) until LM Studio restarts. So normal MLX rows wait until every oMLX row is finished; then the owner
             # restarts LM Studio once (data/mlx_hold.txt says so) and they run without further engine switches.
@@ -3036,11 +3080,14 @@ def main():
             try:
                 inv = [{"key": m["key"], "type": m["type"], "format": m["format"], "size_gb": round((m.get("size_bytes") or 0) / 1e9, 1),
                         "max_ctx": m.get("max_ctx"), "vision": m.get("vision"), "arch": m.get("arch"),
-                        "excluded": m not in models, "path": m.get("path")} for m in allm]
+                        "excluded": m not in models, "path": m.get("path"),
+                        **({"incomplete": True} if any(m is x for x in partial) else {})} for m in allm]
                 write_json(os.path.join(DATA, "inventory.json"),
                            {"models": inv, "downloading": active_downloads(), "ts": datetime.now().isoformat(timespec="seconds")}, indent=1)
             except Exception:
                 pass
+            if not models and partial and not ARGS.smoke:
+                time.sleep(300); continue
             if not models:
                 log("no models found"); break
             if ARGS.smoke:
