@@ -443,7 +443,7 @@ def aggregate(rows):
                 def eng_at(ts):
                     i = bisect.bisect_right(eng_ts, ts or "") - 1
                     return engine_str(eng_tl[i][1], fmt, key, live=eng_tl[i][2]) if i >= 0 else None
-                xs = [(t, round(v["gpu_peak_gb"] - base_at(v.get("ts")), 2), eng_at(v.get("ts")), v.get("ts")) for t in INUSE_DEPTHS
+                xs = [(t, round(v["gpu_peak_gb"] - base_at(v.get("ts")), 2), eng_at(v.get("ts")), v.get("ts"), v.get("decode_tps")) for t in INUSE_DEPTHS
                       for v in recs(t) if v.get("gpu_peak_gb") and v.get("ctx") in (None, l0.get("ctx"))
                       and v["gpu_peak_gb"] - base_at(v.get("ts")) > 0]
                 a["gpu_inuse"] = [r[1] for r in xs]
@@ -469,8 +469,14 @@ def aggregate(rows):
             a[f"ttft_{d}"] = med([r.get("ttft") for r in rr])
             a[f"pp_{d}"] = med([r.get("prefill_tps") for r in rr])
             a[f"tg_{d}"] = med([r.get("decode_tps") for r in rr])
-            a[f"needle_{d}"] = mean([r.get("needle") for r in rr])
+            a[f"needle_{d}"] = mean([needle_of(r) for r in rr])
             a[f"mem_peak_{d}"] = max([r.get("mem_peak_gb") or 0 for r in rr], default=None) or None
+        # most recall runs never got to answer: one lucky finish would read as 100, so the model has no recall score at all
+        rr = [r for d in ("d8k", "d32k", "d60k") for r in recs(d) if r.get("needle") is not None]
+        a["recall_open"] = sum(map(needle_unfinished, rr)) * 2 > len(rr)
+        if a["recall_open"]:
+            a.update({f"needle_{d}": None for d in ("d8k", "d32k", "d60k")})
+        a["needle_unfinished"] = sum(1 for d in ("d8k", "d32k", "d60k", "dmax", "dfull") for r in recs(d) if needle_unfinished(r))
         lm = recs("load_max")
         if lm:
             a["ctx_max_loaded"] = lm[0].get("ctx")
@@ -479,12 +485,12 @@ def aggregate(rows):
         dm = recs("dmax")
         if dm and not dm[0].get("skipped"):
             a.update({"dmax_tokens": dm[0].get("prompt_tokens") or dm[0].get("target_tokens"), "dmax_ttft": dm[0].get("ttft"),
-                      "dmax_tg": dm[0].get("decode_tps"), "dmax_needle": dm[0].get("needle"),
+                      "dmax_tg": dm[0].get("decode_tps"), "dmax_needle": needle_of(dm[0]),
                       "dmax_mem_peak": dm[0].get("mem_peak_gb"), "dmax_swap": dm[0].get("swap_delta_mb")})
         df = recs("dfull")
         if df and not df[0].get("skipped") and df[0].get("ok", True) and df[0].get("decode_tps"):
             a.update({"dfull_tokens": df[0].get("prompt_tokens") or df[0].get("target_tokens"), "dfull_ctx": df[0].get("ctx"), "dfull_native": df[0].get("native_ctx"), "dfull_ttft": df[0].get("ttft"),
-                      "dfull_pp": df[0].get("prefill_tps"), "dfull_tg": df[0].get("decode_tps"), "dfull_needle": df[0].get("needle"),
+                      "dfull_pp": df[0].get("prefill_tps"), "dfull_tg": df[0].get("decode_tps"), "dfull_needle": needle_of(df[0]),
                       "dfull_mem_peak": df[0].get("mem_peak_gb"), "dfull_swap": df[0].get("swap_delta_mb")})
         cl = recs("cache_long")
         if cl and not cl[0].get("skipped") and cl[0].get("cold_ttft"):
@@ -646,6 +652,21 @@ def aggregate(rows):
     return env, M
 
 
+def needle_unfinished(r):
+    """A long-prompt run that never got to answer: the output cap (512 tokens) went to reasoning, and the code isn't in it.
+    Dec 22: muse-glimmer-1.5 scored 0 on 6 of 7 recall runs, 509 of 512 tokens spent reasoning. That is the bench's cap,
+    not a lost fact, so the run has no recall score. A model that started answering and missed the code still scores 0.
+    Since Dec 23 bench.py asks such a run again with room to answer; that second answer (needle_retake) is then the score."""
+    r = dict(r, **(r.get("needle_retake") or {}))
+    return T.recall_unfinished(r)
+
+
+def needle_of(r):
+    if needle_unfinished(r):
+        return None
+    return (r.get("needle_retake") or r).get("needle")
+
+
 def est_confidence(text):
     """'LOW' for LM Studio's MLX estimates, which don't grow with context; None when the text has no confidence line."""
     m = re.search(r"Confidence:\s*(\w+)", text or "")
@@ -706,9 +727,14 @@ def step_sentence():
     mlx = s.get("mlx") or 0
     mlx_txt = (f"; {mlx} MLX run{'' if mlx == 1 else 's'} more than {STEP_GB} GB over the lowest at the same prompt length "
                f"{'is' if mlx == 1 else 'are'} left out the same way") if mlx else ""
+    day = lambda d: datetime.fromisoformat(d).strftime("%b %-d")  # noqa: E731
+    n_sh, sd = s.get("shared") or 0, s.get("shared_days") or []
+    if n_sh:
+        when = f" {'on' if len(sd) == 1 else 'between'} {day(sd[0])}" + (f" and {day(sd[-1])}" if len(sd) > 1 else "") if sd else ""
+        mlx_txt += (f"; {n_sh} llama.cpp run{'' if n_sh == 1 else 's'}{when} held that much more and ran under {SHARED_TPS:.0%} of the file's usual "
+                    f"speed, so something else was probably using the GPU: left out of memory too")
     if not s.get("n"):
         return mlx_txt
-    day = lambda d: datetime.fromisoformat(d).strftime("%b %-d")  # noqa: E731
     ds = s["days"]
     span = (f"from {day(ds[0])} to {day(ds[-1])}" if ds[0] != ds[-1] else f"on {day(ds[0])}") if ds else "in some sessions"
     lo, hi = (ds[len(ds) // 10], ds[(9 * len(ds)) // 10]) if ds else (None, None)
@@ -741,25 +767,30 @@ def fix_memory(M):
             sysl.setdefault(mk(a), []).append(a["mem_measured_gb"])
         if usable(a) and a.get("gpu_inuse_runs"):
             # no size bound: a small model's cache can hold several times its weights at 60k (qwen3-vl-4b MLX 34 GB)
-            for r in a["gpu_inuse_runs"]:  # (test, GB, engine at run time, ts)
-                inuse.setdefault(mk(a), {}).setdefault(engine_ver(r[2] or a.get("engine")), []).append((r[0], r[1], (r[3:] or [None])[0]))
+            for r in a["gpu_inuse_runs"]:  # (test, GB, engine at run time, ts, tok/s)
+                inuse.setdefault(mk(a), {}).setdefault(engine_ver(r[2] or a.get("engine")), []).append((r[0], r[1], *(tuple(r[3:]) + (None, None))[:2]))
             grows.add(mk(a)) if "MLX" in (a.get("format") or "") else None
     pick = {k: inuse_figure(v, k in grows) for k, v in inuse.items()}
     # what the left-out runs looked like, for the README's sentence (Dec 13 board review round 10: say the measured size)
     steps = []
     for k, by_ver in inuse.items():
-        for v, runs in by_ver.items():
-            kept, dropped = step_split(runs, k in grows)
-            for t, x, ts in dropped:
-                base = med([y for u, y, _ in kept if k not in grows or u == t])
-                steps.append((x - base, ts, v, k in grows))
+        split = {v: step_split(runs, k in grows) for v, runs in by_ver.items()}
+        for v, (kept, dropped) in split.items():
+            for t, x, ts, tps in dropped:
+                base = med([y for u, y, *_ in kept if k not in grows or u == t])
+                usual = med([z for ks, _ in split.values() for u, _, _, z in ks if u == t and z])
+                steps.append((x - base, ts, v, k in grows, bool(tps and usual and tps < SHARED_TPS * usual)))
     # the sentence describes the llama.cpp step; MLX runs left out at one prompt length are counted apart (round 11: one MLX
     # d8k run on Oct 20 stretched the window the sentence gave the llama.cpp builds)
-    gg = [s_ for s_ in steps if not s_[3]]
+    # runs that were also much slower are not that step: another program was on the GPU (Dec 21, ornith-1.5-35b-a3b: 7.3 GB
+    # more and about half the speed, from the middle of one re-run to the end of the next)
+    gg = [s_ for s_ in steps if not s_[3] and not s_[4]]
+    shared = [s_ for s_ in steps if not s_[3] and s_[4]]
     vv = [s_[2] for s_ in gg if s_[2]]
     STEP_SEEN.clear()
     if steps:
-        STEP_SEEN.update({"gb": med([s_[0] for s_ in gg]) if gg else None, "n": len(gg), "mlx": len(steps) - len(gg),
+        STEP_SEEN.update({"gb": med([s_[0] for s_ in gg]) if gg else None, "n": len(gg), "mlx": len(steps) - len(gg) - len(shared),
+                          "shared": len(shared), "shared_days": sorted({s_[1][:10] for s_ in shared if s_[1]}),
                           "days": sorted(s_[1][:10] for s_ in gg if s_[1]),
                           "llama": (min(vv), max(vv)) if vv else None})
     for a in rows:
@@ -825,7 +856,7 @@ def dedupe_names(M):
 _REGRADED = {}
 ROW_REGRADE = {}  # (model, test, rep, ts) -> the current grader's result for a run stored with an older grader version
 REGRADE_FIELDS = ("regraded_v", "regraded_score", "regraded_solved", "regraded_note")
-OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model", re.I)
+OUTAGE = re.compile(r"no models loaded|model unloaded|connection (refused|reset)|remote end closed|model\b.{0,80}\bnot found|model_not_found|no space left on device|failed to resolve model|'message': 'terminated'", re.I)  # Dec 19 NemoChonk: see bench.OUTAGE
 BARE_4XX = re.compile(r"HTTP Error 4\d\d: [A-Za-z ]+$")
 
 
@@ -1183,7 +1214,7 @@ def pros_cons(m, chat):
         if m["vision"] >= 80: pros.append(f"Strong vision ({f(m['vision'], 0)}%)")
         elif m["vision"] < 50: cons.append(f"Weak vision ({f(m['vision'], 0)}%)")
     nd = [m.get("needle_d8k"), m.get("needle_d32k"), m.get("needle_d60k")]
-    if all(x == 1 for x in nd if x is not None) and any(x is not None for x in nd):
+    if all(x == 1 for x in nd if x is not None) and any(x is not None for x in nd) and not m.get("needle_unfinished"):
         pros.append("Found the hidden fact at every context depth")
     elif any(x is not None and x < 1 for x in nd):
         cons.append("Lost the hidden fact in long context")
@@ -1760,6 +1791,7 @@ MEM_SRC_WORDS = {"measured in use (GPU)": "GPU memory in use while it runs",
 INUSE_MIN_RUNS = 6  # kept speed runs needed before one engine build's figure stands for the file
 INUSE_DEPTHS = ("short", "d8k", "d32k", "d60k")  # speed tests by prompt length, shortest first
 STEP_GB = 4  # a run this far over the lowest run at its prompt length had the November ~9 GB allocation beside the model
+SHARED_TPS = 0.75  # a left-out run slower than this share of the file's usual speed: another program was on the GPU
 STEP_SEEN = {}  # what fix_memory left out as that step: median size over the file's kept runs, dates, llama.cpp versions
 FAST_BAR, FAST_FLOOR = 85, 75  # "fastest that is still careful": real cases at least FAST_BAR, else at least FAST_FLOOR
 FAST_QUALITY = 80  # and quality at least this
@@ -2692,7 +2724,8 @@ def build():
         if m.get("quality") is None:
             return None
         return (m["quality"] + m["agent_score"]) / 2 if m.get("agent_n", 0) >= 12 else m["quality"]
-    bo_cond = lambda m: m.get("n_cats", 0) >= 5  # noqa: E731
+    # a quality score without the recall category isn't comparable at the top (Dec 23: muse-glimmer-1.5 would lead by 0.03)
+    bo_cond = lambda m: m.get("n_cats", 0) >= 5 and not m.get("recall_open")  # noqa: E731
     bo = best(pickable, overall, bo_cond)
     bo_tie = ""
     if bo:
@@ -2895,7 +2928,7 @@ def build():
         rws.append([m["name"], ctxk(m.get("native_ctx")), ctxk(m.get("ctx_std")), f(m.get("mem_gb")), ctxk(m.get("ctx_max_loaded")),
                     f(m.get("mem_max_gb")), ctxk(m.get("dmax_tokens")), f(m.get("dmax_ttft"), 0), f(m.get("dmax_tg")), rec])
     L += fullctx_sections(ok)
-    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text. Memory at 64k is the larger of LM Studio's estimate and the GPU memory measured after loading (see How it was measured). LM Studio's estimate for MLX models doesn't grow with context, so on MLX expect more than the max-context figure when you actually fill a long context.", "", table(hdr, rws), ""]
+    L += ["## Context", "", "Every model runs at a 64k agent context (65,536 tokens), then at the largest context that loads, filled up to 128k. Recall checks whether the model finds a fact hidden in the middle of the text; a run that spent its whole 512-token output on reasoning without naming the fact never got to answer, so it is left out. Since Dec 23 2026 the bench asks those runs up to 60k again with room for 4,096 tokens and scores that answer; speed always comes from the first one. When most of a model's runs up to 60k ended that way it has no recall score (-): its quality leaves long context out, and it can't be Best overall. Memory at 64k is the larger of LM Studio's estimate and the GPU memory measured after loading (see How it was measured). LM Studio's estimate for MLX models doesn't grow with context, so on MLX expect more than the max-context figure when you actually fill a long context.", "", table(hdr, rws), ""]
     # thinking
     hdr = ["Model", "Median seconds per task", "Avg reasoning tokens", "Time to first answer token (s)", "Ran out of tokens before answering", "Agent: tokens per task", "Agent: s per task"]
     rws = [[m["name"], f(m.get("sec_per_task")), f(m.get("reason_tokens"), 0), f(m.get("ttfa"), 1), m.get("capped") or "", f(m.get("agent_tokens"), 0), f(m.get("agent_sec"), 0)] for m in ok]
@@ -3198,7 +3231,7 @@ views:
                "## How it was measured", "",
                "- One model loaded at a time with an explicit 64k context (65,536). GGUF with flash attention, default KV cache.",
                "- Speed: short prompt (1 warmup + 5 runs), 8k (3 runs), 32k (2), 60k (1). Medians. Temperature 0, output capped at 256 or 512 tokens, unique prefix per run so nothing is cached.",
-               "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. "
+               "- Then each model is loaded at the largest context that fits (found by stepping up from 64k and measuring memory after each load) and filled up to 128k tokens once. Recall: a 6-digit code hidden halfway through Don Quijote text. A run that spent its whole output on reasoning without naming the code is left out; when most of a model's runs up to 60k ended that way (such as muse-glimmer-1.5), its quality leaves long context out and it can't be Best overall. "
                "The finalists were also filled to their real largest context (256k for most) and given a prompt-cache run with a 55k-token prefix, the size an agent app's system prompt reaches; one run each.",
                f"- Quality: {Q_N} short tasks (instruction following, JSON extraction, single tool calls, Python with unit tests, reasoning, Spanish writing and summaries, {Q_VIS} vision tasks). Mostly auto-graded; writing is also scored by local judge models from other families.",
                f"- Agents: native tool calls through LM Studio's OpenAI-compatible API, temperature {CFG.get('agent_temperature', 0.6)}, {CFG.get('agent_max_tokens', 8192)} output tokens per turn, "

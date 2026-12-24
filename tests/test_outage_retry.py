@@ -5,6 +5,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import bench
+import report
 
 
 def row(rep=1, note="", answer="", test="q:write_email_es"):
@@ -36,6 +37,13 @@ class OutageRetry(unittest.TestCase):
 
     def test_unresolved_model_metadata_is_outage(self):  # Dec 19 Ornith rows
         self.assertNotIn(("m", "q:write_email_es", 1), done([row(note="Failed to resolve model metadata for ornith-1.5-35b-a3b")]))
+
+    def test_terminated_request_is_an_outage(self):  # Dec 19 NemoChonk: three stalled requests in a row, stored as score 0
+        note = "error: {'message': 'terminated'}"
+        self.assertNotIn(("m", "q:write_email_es", 1), done([row(note=note)]))
+        self.assertIn(("m", "q:write_email_es", 1), done([row(note=note, answer="Hola")]))
+        self.assertTrue(report.OUTAGE.search(note))
+        self.assertFalse(report.OUTAGE.search("the run was terminated early"))
 
     def test_load_failed_on_resume_retries(self):  # Dec 19: LM Studio's temp folder vanished, 149 rows
         self.assertNotIn(("m", "fx:dry_run", 1), done([dict(row(test="fx:dry_run"), error="load failed on resume")]))
