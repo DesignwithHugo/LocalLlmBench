@@ -29,12 +29,12 @@ A model is copied to the model backup folder, and the copy's size is checked, be
 
 ## Install
 
-1. Download `LocalLlmBench.zip` from the latest release on GitHub, unzip it, and move `LocalLlmBench.app` to Applications.
+1. Download [LocalLlmBench.zip](https://github.com/DesignwithHugo/LocalLlmBench/releases/latest/download/LocalLlmBench.zip), unzip it, and move `LocalLlmBench.app` to Applications.
 2. The first time, open it, then go to **System Settings > Privacy & Security** and click **Open Anyway** (on macOS 14 you can also right-click the app and choose **Open**). macOS asks because the app is not notarized by Apple yet: it is signed only for updates (see Updates). The code it runs is all in this repository.
-3. In Settings, check the bench folder (default `~/LocalLlmBench`) and choose the model backup folder.
+3. In Settings, check the bench folder (default `~/LocalLlmBench`) and choose the model backup folder. If LM Studio's server asks for an API token, put it as the only line of `lmstudio_token.txt` in the bench folder.
 4. If a bench is already running from Terminal, the app shows it; stop it there or from the app, then start it from the app.
 
-The app needs macOS 14 or later and Python 3 (python.org or Homebrew), the same as the bench.
+The app needs an Apple Silicon Mac, macOS 14 or later, LM Studio and Python 3 (python.org or Homebrew), the same as the bench.
 
 ## Where things live
 

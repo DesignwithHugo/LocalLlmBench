@@ -1,6 +1,12 @@
 # LocalLlmBench
 
+[![checks](https://github.com/DesignwithHugo/LocalLlmBench/actions/workflows/checks.yml/badge.svg)](https://github.com/DesignwithHugo/LocalLlmBench/actions/workflows/checks.yml)
+[![latest release](https://img.shields.io/github/v/release/DesignwithHugo/LocalLlmBench)](https://github.com/DesignwithHugo/LocalLlmBench/releases/latest)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 An unattended benchmark for every model in your LM Studio library on an Apple Silicon Mac. It loads one model at a time, measures speed, memory and context, runs a small quality set, then puts each model to work as an **agent** in a simulated workspace and grades what actually happened. Python standard library only. Nothing leaves your Mac; the only network use is the optional download queue, which asks LM Studio to fetch models.
+
+**[Download the Mac app](https://github.com/DesignwithHugo/LocalLlmBench/releases/latest/download/LocalLlmBench.zip)** | [Which model should I run?](https://claude.ai/artifact/CZj8zyuA9GLMs9Weo54yKr) | [Full results](results/m1-max-64gb/README.md) | [Contributing](CONTRIBUTING.md)
 
 **Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 157 rows (105 distinct models plus quant, engine and MTP variants), 119 of them through the full agent suite and the real-world failure tier, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
@@ -14,13 +20,27 @@ I made this for myself first, as a practical guide and a record of which local m
 
 Tokens per second doesn't tell you whether a model can run an agent. So besides the usual speed and context numbers, every model here works through 16 multi-step tool tasks (calendar, email, files, meeting rooms, sales data, two small Python repos). Then come 10 more tasks rebuilt from mistakes real assistants made: stamping invoices without checking the purchase order, "tidying" a chart by moving its data, deleting when the backup check timed out, acting before the plan was approved. Grading is deterministic code that checks the final state of the workspace, so every run is replayable.
 
-## Run it on your own Mac
+## Install the Mac app
 
-1. Install [LM Studio](https://lmstudio.ai), download some models, and start the local server (Developer tab, default port 1234). If the server asks for an API token, create one and paste it as the only line of `lmstudio_token.txt` in this folder.
-2. Clone this repo and copy `config.example.json` to `config.json`.
-3. `./run.sh --smoke` runs a 2-minute check on your smallest model.
-4. `./run.sh --background --now` runs everything. It's resumable: stop it, restart the Mac, add models, run it again and it only does what's missing. Watch it with `tail -f data/run.log`.
-5. Your report lands in `report/`, and a shareable package in `report/community/`.
+Needs an Apple Silicon Mac with macOS 14 or later, [LM Studio](https://lmstudio.ai) with at least one model downloaded and its local server on (Developer tab, port 1234), and Python 3 from [python.org](https://www.python.org/downloads/macos/) or Homebrew.
+
+1. [Download LocalLlmBench.zip](https://github.com/DesignwithHugo/LocalLlmBench/releases/latest/download/LocalLlmBench.zip), unzip it and move `LocalLlmBench.app` to Applications.
+2. Open it. macOS will block it the first time because it is not notarized by Apple yet: go to **System Settings > Privacy & Security** and click **Open Anyway**.
+3. In **Settings**, check the bench folder (default `~/LocalLlmBench`). If your LM Studio server asks for an API token, put it as the only line of `lmstudio_token.txt` in that folder.
+4. Press **Start bench** on **Overview**.
+
+The app updates itself with signed releases. Details, safety and privacy: [app/README.md](app/README.md).
+
+![The app's Overview page, with sample data](docs/app-overview.jpg)
+
+## Or run it from Terminal
+
+1. Set up LM Studio and Python as above.
+2. `git clone https://github.com/DesignwithHugo/LocalLlmBench && cd LocalLlmBench`
+3. `cp config.example.json config.json`
+4. `./run.sh --smoke` runs a 2-minute check on your smallest model.
+5. `./run.sh --background --now` runs everything. It's resumable: stop it, restart the Mac, add models, run it again and it only does what's missing. Watch it with `tail -f data/run.log`.
+6. Your report lands in `report/`, and a shareable package in `report/community/`.
 
 Without `--now` it waits until the Mac has been idle for 15 minutes and stays inside the night window from `config.json`, and it redoes any test you interrupt by touching the keyboard.
 
@@ -148,4 +168,4 @@ The harness, the graders, the report and this repository were written and operat
 
 ## License
 
-MIT.
+[MIT](LICENSE).
