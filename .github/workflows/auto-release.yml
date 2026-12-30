@@ -87,5 +87,5 @@ jobs:
           "$SIGN_PYTHON" scripts/sparkle_sign.py verify-feed build/appcast.xml "$PUB"
           SIG="$(grep -o 'sparkle:edSignature="[^"]*"' build/appcast.xml | cut -d'"' -f2)"
           "$SIGN_PYTHON" scripts/sparkle_sign.py verify build/LocalLlmBench.zip "$SIG" "$PUB"
-          { echo "Automatic release from main ($(git rev-parse --short HEAD)). Signed with the project's update key; the app installs it only if the signatures check out."; echo; cat build/notes.md; } > build/release.md
+          { echo "Automatic release from main ($(git rev-parse --short HEAD)). Signed with the project's update key; the app installs it only if the signatures check out."; echo; cat build/notes.md; echo; echo "**Install:** download LocalLlmBench.zip below, unzip it, move the app to Applications, then follow [the install steps](https://github.com/$GITHUB_REPOSITORY#install-the-mac-app). Already installed? The app offers this update itself."; } > build/release.md
           gh release create "$TAG" build/LocalLlmBench.zip build/appcast.xml --target "$GITHUB_SHA" --title "LocalLlmBench $TAG" --notes-file build/release.md --repo "$GITHUB_REPOSITORY"
