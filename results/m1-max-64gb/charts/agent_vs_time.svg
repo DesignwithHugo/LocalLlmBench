@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 634" width="1000" height="634" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" aria-label="Agent score vs time per task. 139 models; 10 are on the best-trade-off line and 9 of those are labeled; hover any dot for its name.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 634" width="1000" height="634" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" aria-label="Agent score vs time per task. 142 models; 10 are on the best-trade-off line and 9 of those are labeled; hover any dot for its name.">
 <style>
 .bg{fill:#fbf6fc}.t{fill:#1a0f1f;font-size:19px;font-weight:600}.cap,.tick,.ax,.lg{fill:#6b5a75}
 .cap{font-size:13px}.tick{font-size:12px}.ax{font-size:12.5px}.lg{font-size:12.5px}
@@ -40,32 +40,33 @@
 <circle class="dot" cx="691.9" cy="167.5" r="3.6"><title>qwopus3.8-27b-coder-flash: 98% agent, 56 s per task, 96% real cases</title></circle>
 <circle class="dot" cx="524.3" cy="163.2" r="3.6"><title>ornith-1.5-35b-a3b Q4_K: 99% agent, 17 s per task, 94% real cases</title></circle>
 <circle class="dot" cx="500.2" cy="176.0" r="3.6"><title>ornith-1.5-35b-a3b Q4_K_M (ornith-ai): 96% agent, 14 s per task, 96% real cases</title></circle>
-<circle class="dot" cx="694.7" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_XL: 100% agent, 58 s per task, 98% real cases</title></circle>
 <circle class="dot" cx="475.7" cy="176.0" r="3.6"><title>clover-35b-a3b-preview IQ4_XS: 96% agent, 12 s per task, 76% real cases</title></circle>
+<circle class="dot" cx="694.7" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_XL: 100% agent, 58 s per task, 98% real cases</title></circle>
 <circle class="dot" cx="776.2" cy="176.0" r="3.6"><title>muse-glimmer: 96% agent, 103 s per task, 84% real cases</title></circle>
 <circle class="dot" cx="729.8" cy="159.0" r="3.6"><title>lbs-27b: 100% agent, 74 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="678.8" cy="180.3" r="3.6"><title>qwen3.8-27b: 95% agent, 51 s per task, 87% real cases</title></circle>
 <circle class="dot" cx="498.2" cy="163.2" r="3.6"><title>air-26b-a4b: 99% agent, 14 s per task, 79% real cases</title></circle>
 <circle class="dot" cx="697.7" cy="159.0" r="3.6"><title>qwen3.8-27b-uncensored: 100% agent, 59 s per task, 94% real cases</title></circle>
 <circle class="dot" cx="652.4" cy="163.2" r="3.6"><title>ornith-1.5-122b: 99% agent, 43 s per task, 97% real cases</title></circle>
-<circle class="dot" cx="676.8" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_M: 100% agent, 51 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="488.9" cy="159.0" r="3.6"><title>qwen4-35b-a3b-gsq-rco: 100% agent, 13 s per task, 97% real cases</title></circle>
+<circle class="dot" cx="676.8" cy="159.0" r="3.6"><title>qwen3.8-27b Q4_K_M: 100% agent, 51 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="489.3" cy="184.5" r="3.6"><title>holo4-35b-a3b: 94% agent, 13 s per task, 77% real cases</title></circle>
 <circle class="dot" cx="483.4" cy="159.0" r="3.6"><title>qwen4-35b-a3b Q4_K_S: 100% agent, 13 s per task, 97% real cases</title></circle>
 <circle class="dot" cx="477.3" cy="159.0" r="3.6"><title>qwen4-35b-a3b Q3_K_XL: 100% agent, 12 s per task, 99% real cases</title></circle>
 <circle class="dot" cx="699.9" cy="180.3" r="3.6"><title>baai_arex-2: 95% agent, 60 s per task, 87% real cases</title></circle>
 <circle class="dot" cx="665.7" cy="193.0" r="3.6"><title>ternary-bonsai-27b: 92% agent, 47 s per task, 69% real cases</title></circle>
 <circle class="dot" cx="558.4" cy="184.5" r="3.6"><title>zoomgain-9b: 94% agent, 22 s per task, 79% real cases</title></circle>
+<circle class="dot" cx="735.9" cy="239.7" r="3.6"><title>muse-glimmer-1.5-30b: 81% agent, 77 s per task, 95% real cases</title></circle>
 <circle class="dot" cx="738.7" cy="176.0" r="3.6"><title>qwen3.6-27b: 96% agent, 79 s per task, 78% real cases</title></circle>
 <circle class="dot" cx="696.8" cy="159.0" r="3.6"><title>ternary-bonsai-2.5-27b: 100% agent, 58 s per task, 96% real cases</title></circle>
-<circle class="dot" cx="735.9" cy="239.7" r="3.6"><title>muse-glimmer-1.5-30b: 81% agent, 77 s per task, 95% real cases</title></circle>
+<circle class="dot" cx="490.9" cy="167.5" r="3.6"><title>sage-evolve-35b: 98% agent, 14 s per task, 79% real cases</title></circle>
 <circle class="dot" cx="729.7" cy="159.0" r="3.6"><title>nousresearch_arete-27b: 100% agent, 74 s per task, 95% real cases</title></circle>
 <circle class="dot" cx="483.5" cy="167.5" r="3.6"><title>gemma-4-26b-a4b: 98% agent, 13 s per task, 71% real cases</title></circle>
 <circle class="dot" cx="503.1" cy="163.2" r="3.6"><title>sage-a1.5 Q4_K_M: 99% agent, 15 s per task, 74% real cases</title></circle>
 <circle class="dot" cx="512.8" cy="180.3" r="3.6"><title>logics-mllm_logics-swe-qwen3.6-35b-a3b: 95% agent, 16 s per task, 72% real cases</title></circle>
 <circle class="dot" cx="536.5" cy="163.2" r="3.6"><title>ornith-1.5-35b-a3b (oMLX): 99% agent, 19 s per task, 82% real cases</title></circle>
-<circle class="dot" cx="562.8" cy="184.5" r="3.6"><title>qwen3.5-9b: 94% agent, 23 s per task, 75% real cases</title></circle>
 <circle class="dot" cx="530.7" cy="176.0" r="3.6"><title>minicpm5-15b-a2.5b: 96% agent, 18 s per task, 91% real cases</title></circle>
+<circle class="dot" cx="562.8" cy="184.5" r="3.6"><title>qwen3.5-9b: 94% agent, 23 s per task, 75% real cases</title></circle>
 <circle class="dot" cx="737.1" cy="163.2" r="3.6"><title>gemma-4-31b: 99% agent, 78 s per task, 89% real cases</title></circle>
 <circle class="dot" cx="565.2" cy="231.2" r="3.6"><title>gemma-4-e4b-qat: 83% agent, 23 s per task, 68% real cases</title></circle>
 <circle class="dot" cx="678.8" cy="159.0" r="3.6"><title>qwen3.8-27b Q8_0: 100% agent, 51 s per task, 97% real cases</title></circle>
@@ -101,6 +102,7 @@
 <circle class="dot" cx="686.6" cy="163.2" r="3.6"><title>inkling-2-mini IQ4_XS (atomicchat): 99% agent, 54 s per task, 93% real cases</title></circle>
 <circle class="dot" cx="695.9" cy="188.7" r="3.6"><title>nanbeige4.3-3b: 93% agent, 58 s per task, 81% real cases</title></circle>
 <circle class="dot" cx="549.4" cy="171.8" r="3.6"><title>mellum2.1-12b-a2.5b-thinking: 97% agent, 21 s per task, 75% real cases</title></circle>
+<circle class="dot" cx="550.8" cy="180.3" r="3.6"><title>bienenelfe-mini: 95% agent, 21 s per task, 67% real cases</title></circle>
 <circle class="dot" cx="551.7" cy="193.0" r="3.6"><title>qwen3.5-4b: 92% agent, 21 s per task, 73% real cases</title></circle>
 <circle class="dot" cx="728.1" cy="159.0" r="3.6"><title>underdog-saluki-27b-1.0: 100% agent, 73 s per task, 88% real cases</title></circle>
 <circle class="dot" cx="423.6" cy="214.2" r="3.6"><title>lfm3-1.7b: 87% agent, 8 s per task, 77% real cases</title></circle>
@@ -108,6 +110,7 @@
 <circle class="dot" cx="544.6" cy="227.0" r="3.6"><title>ternary-bonsai-2-9b: 84% agent, 20 s per task, 60% real cases</title></circle>
 <circle class="dot" cx="720.4" cy="159.0" r="3.6"><title>holo4-27b: 100% agent, 69 s per task, 89% real cases</title></circle>
 <circle class="dot" cx="607.1" cy="210.0" r="3.6"><title>nanbeige_nanbeige4.2-3b: 88% agent, 31 s per task, 75% real cases</title></circle>
+<circle class="dot" cx="515.6" cy="167.5" r="3.6"><title>nemotron-labs-cascade-3-30b-a3b: 98% agent, 16 s per task, 72% real cases</title></circle>
 <circle class="dot" cx="816.6" cy="184.5" r="3.6"><title>nanbeige4.3-33b IQ4_XS: 94% agent, 137 s per task, 83% real cases</title></circle>
 <circle class="dot" cx="777.1" cy="159.0" r="3.6"><title>inkling-2-mini-gsq-rco: 100% agent, 103 s per task, 94% real cases</title></circle>
 <circle class="dot" cx="951.1" cy="545.8" r="3.6"><title>xingchen-agi_xing4.0-29b-a4b: 9% agent, 356 s per task, 18% real cases</title></circle>
