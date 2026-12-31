@@ -8,7 +8,7 @@ An unattended benchmark for every model in your LM Studio library on an Apple Si
 
 **[Download the Mac app](https://github.com/DesignwithHugo/LocalLlmBench/releases/latest/download/LocalLlmBench.zip)** | [Which model should I run?](https://claude.ai/artifact/CZj8zyuA9GLMs9Weo54yKr) | [Full results](results/m1-max-64gb/README.md) | [Contributing](CONTRIBUTING.md)
 
-**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 206 rows (116 distinct models plus quant, engine and MTP variants), 138 of them also tested as agents, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
+**Results so far:** [M1 Max 64 GB, December 2026](results/m1-max-64gb/README.md): 209 rows (119 distinct models plus quant, engine and MTP variants), 141 of them also tested as agents, three runs per task, and ten per real case for the finalists (the models I use most). It opens with [What to run](results/m1-max-64gb/README.md#what-to-run) and a [How to choose](results/m1-max-64gb/README.md#how-to-choose) guide by Mac RAM and use.
 
 ![Quality against generation speed at 8k context, one dot per model; rose dots are the best trade-offs, amber rings the current picks](results/m1-max-64gb/charts/speed_vs_quality.svg)
 
