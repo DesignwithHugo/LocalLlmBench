@@ -19,6 +19,10 @@ class Names(unittest.TestCase):
         self.assertEqual(M["x@q4_k_s"]["name"], "x Q4_K_S (GGUF, @q4_k_s)")
         self.assertEqual(M["solo"]["name"], "solo (GGUF)")
 
+    def test_obsidian_link_keeps_the_table_cell_whole(self):
+        cell = report.lk({"key": "solo", "name": "solo (GGUF)"})
+        self.assertEqual(cell, "[[solo-gguf\\|solo (GGUF)]]")
+
 
 class Invalidated(unittest.TestCase):
     def test_rule_drops_redone_rows_only(self):

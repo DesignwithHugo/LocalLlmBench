@@ -1512,8 +1512,8 @@ def nm(m):
 
 
 def lk(m):
-    """Wikilinked model name for the Obsidian report, bold when picked."""
-    t = f"[[{slug(m['name'])}|{m['name']}]]"
+    """Wikilinked model name for a table in the Obsidian report, bold when picked. The pipe is escaped so the cell doesn't split."""
+    t = f"[[{slug(m['name'])}\\|{m['name']}]]"
     return f"**{t}**" if m["key"] in PICKED else t
 
 
